@@ -517,14 +517,13 @@ s { opacity: .6; }
 /* ---------- úvodní obrazovka (načítání) – stejná vlna, logo S se nakreslí ---------- */
 .splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); color: var(--tx); overflow: hidden; transition: opacity .45s ease, visibility .45s; }
 .splash.out { opacity: 0; visibility: hidden; }
-.splash::before { content: ""; position: absolute; inset: -20%; background:
-  radial-gradient(38% 14% at 18% 72%, color-mix(in srgb, #2f6fc4 82%, transparent), transparent 70%),
-  radial-gradient(34% 12% at 50% 50%, color-mix(in srgb, #3f7fd6 70%, transparent), transparent 72%),
-  radial-gradient(22% 13% at 84% 28%, color-mix(in srgb, #e2934e 80%, transparent), transparent 72%);
- filter: blur(28px); transform: rotate(-16deg); animation: splwave 6s ease-in-out infinite alternate; }
-[data-theme="dark"] .splash::before { opacity: .95; }
-[data-theme="light"] .splash::before { opacity: .7; }
-@keyframes splwave { to { transform: rotate(-12deg) translate(2%, -2%) scale(1.04); } }
+.splash::before { content: ""; position: absolute; inset: -15%;
+ background: linear-gradient(40deg, #1d5cb3 0%, #2563b9 38%, #6f77b0 58%, #d0823f 76%, #d88a45 100%);
+ -webkit-mask-image: linear-gradient(130deg, transparent 33%, #000 46%, #000 54%, transparent 67%); mask-image: linear-gradient(130deg, transparent 33%, #000 46%, #000 54%, transparent 67%);
+ filter: blur(34px); animation: splwave 6s ease-in-out infinite alternate; }
+[data-theme="dark"] .splash::before { opacity: .9; }
+[data-theme="light"] .splash::before { opacity: .62; background: linear-gradient(40deg, #4f8bd3 0%, #6d9fe0 40%, #b3a2c4 60%, #f2a865 78%, #f2a865 100%); }
+@keyframes splwave { to { transform: translate(2%, -2%) scale(1.05); } }
 .splash-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 0 24px; text-align: center; }
 .splash-s { width: 76px; height: 76px; color: var(--tx); }
 .splash-s * { stroke-dasharray: 320; stroke-dashoffset: 320; animation: sdraw 1.4s .1s cubic-bezier(.65, 0, .35, 1) forwards; }
