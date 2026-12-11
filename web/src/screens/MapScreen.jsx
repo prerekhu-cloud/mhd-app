@@ -58,14 +58,22 @@ const fmtM = d => d < 950 ? Math.max(5, Math.round(d / 10) * 10) + ' m' : (d / 1
 function walkProgress(w, me) {
  const P = w.pts; if (!P || P.length < 2 || !me) return null;
  if (!w.cd) { w.cd = [0]; for (let i = 1; i < P.length; i++) w.cd.push(w.cd[i - 1] + MG.dist(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1])); }
- let bi = 0, bd = 1e12;
- for (let i = 0; i < P.length; i++) { const d = MG.dist(me.lat, me.lon, P[i][0], P[i][1]); if (d < bd) { bd = d; bi = i; } }
- const total = w.cd[w.cd.length - 1], left = Math.max(0, total - w.cd[bi] + (bi === P.length - 1 ? bd : 0));
- const man = (w.man || []).map(m => ({...m, at: m.i + 1})); /* +1: trasa začíná bodem A */
- let next = man.findIndex(m => m.at > bi);
+ /* poloha promítnutá na nejbližší úsek trasy (ne jen na nejbližší vrchol – jinak by pokyn
+    k odbočení zmizel už v půlce dlouhé rovinky) */
+ const kx = Math.cos(me.lat * Math.PI / 180) * 111320, ky = 110540;
+ let bi = 0, bd = 1e12, along = 0;
+ for (let i = 0; i < P.length - 1; i++) {
+  const ax = (P[i][1] - me.lon) * kx, ay = (P[i][0] - me.lat) * ky, dx = (P[i + 1][1] - P[i][1]) * kx, dy = (P[i + 1][0] - P[i][0]) * ky, L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+  if (d < bd) { bd = d; bi = i; along = w.cd[i] + t * (w.cd[i + 1] - w.cd[i]); }
+ }
+ const total = w.cd[w.cd.length - 1], left = Math.max(0, total - along);
+ const man = (w.man || []).map(m => ({...m, at: Math.min(m.i + 1, P.length - 1)})); /* +1: trasa začíná bodem A */
+ /* další pokyn = první, jehož bod je ještě před námi; úvodní „Vyjděte…“ přeskočíme, jakmile stojíme na startu */
+ let next = man.findIndex((m, j) => w.cd[m.at] > along + 4 && !(j === 0 && man.length > 1 && w.cd[m.at] - along < 25));
  if (next < 0) next = man.length - 1;
- const m = man[next], toNext = m ? Math.max(0, w.cd[Math.min(m.at, w.cd.length - 1)] - w.cd[bi]) : left;
- return {i: bi, off: bd, left, total, next, m, toNext, man, arrived: left < 20 || (bi >= P.length - 2 && bd < 25)};
+ const m = man[next], toNext = m ? Math.max(0, w.cd[m.at] - along) : left;
+ return {i: bi, off: bd, left, total, next, m, toNext, man, arrived: left < 20};
 }
 
 function WalkNav({info, nav, map, dest}) {
@@ -80,7 +88,7 @@ function WalkNav({info, nav, map, dest}) {
   if (!on || !voice || !pr) return;
   if (pr.arrived) { if (!spoke.current.end) { spoke.current.end = 1; say('Jste v cíli. ' + (dest && dest.name ? dest.name : '')); } return; }
   const m = pr.m; if (!m) return; const k = pr.next;
-  if (pr.toNext > 60 && !spoke.current['f' + k]) { spoke.current['f' + k] = 1; say('Za ' + fmtM(pr.toNext).replace(' m', ' metrů').replace(' km', ' kilometru') + ' ' + (m.v || m.t)); }
+  if (pr.toNext > 60 && !spoke.current['f' + k]) { spoke.current['f' + k] = 1; say('Za ' + fmtM(pr.toNext).replace(' m', ' metrů').replace(' km', ' kilometru') + ' ' + (m.v || m.t).replace(/^\p{Lu}(?!\p{Lu})/u, c => c.toLowerCase())); }
   else if (pr.toNext <= 25 && !spoke.current['n' + k]) { spoke.current['n' + k] = 1; say(m.v || m.t); }
  }, [on, voice, pr && pr.next, pr && Math.round(pr.toNext / 10), pr && pr.arrived]);
  const start = async () => { if (!geo.me) await geo.locate(); geo.watch(); spoke.current = {}; setOn(true); if (voice) say('Navigace spuštěna. ' + ((info.man && info.man[0] && (info.man[0].v || info.man[0].t)) || '')); };
@@ -151,9 +159,9 @@ export default function MapScreen({overlay}) {
  }, [geo.me && geo.me.lat, geo.me && geo.me.lon]);
  function drawStops() {
   const m = map.current; if (!m) return; const g = layers.current.stops; if (!g) return; g.clearLayers();
-  if (m.getZoom() < 15) return; const b = m.getBounds().pad(.1);
+  const z = m.getZoom(); if (z < 14) return; const b = m.getBounds().pad(.1);
   for (const s of stopsIn(b.getSouth(), b.getWest(), b.getNorth(), b.getEast())) {
-   const c = L.circleMarker([s.lat, s.lon], {radius: 5.5, color: stopCol(), weight: 2.5, fillColor: '#fff', fillOpacity: 1, pane: 'stops'});
+   const c = L.circleMarker([s.lat, s.lon], {radius: z < 15 ? 4.5 : 5.5, color: stopCol(), weight: z < 15 ? 2 : 2.5, fillColor: '#fff', fillOpacity: 1, pane: 'stops'});
    c.bindTooltip(MG.h(s.name), {direction: 'top', offset: [0, -6], className: 'mtip'});
    c.on('click', e => { L.DomEvent.stop(e); setVeh(null); setPop({g: s.g}); }); c.addTo(g);
   }
