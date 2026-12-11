@@ -1,0 +1,69 @@
+/* mhdGO 2 – společné jádro (stejné moduly jako mapová verze a verze bez mapy):
+   jízdní řády celé ČR, hledání spojení (RAPTOR), živé polohy a zpoždění, počasí, jízdné, AI rádce. */
+import '../../app/js/util.js';
+import '../../app/js/krovak.js';
+import '../../app/js/data.js';
+import '../../app/js/live.js';
+import '../../app/js/raptor.js';
+import '../../app/js/assist.js';
+import '../../app/js/tickets.js';
+import '../../app/js/lite-ai.js';
+
+export const MG = window.MG;
+export const D = MG.D, C = MG.core, LV = MG.live, AI = MG.ai, TK = MG.tickets;
+MG.app = MG.app || {}; /* sdílené moduly čtou MG.app.hideTrains apod. */
+MG.off = (n, f) => { if (MG.events[n]) MG.events[n] = MG.events[n].filter(x => x !== f); };
+export const h = MG.h;
+
+/* ---------- poloha uživatele ---------- */
+export const geo = {me: null, perm: 'prompt', watching: false};
+const setMe = (p) => { const c = p.coords; geo.me = {lat: c.latitude, lon: c.longitude, acc: c.accuracy, t: Date.now()}; geo.perm = 'granted'; MG.emit('me', geo.me); };
+geo.locate = () => new Promise(res => {
+ if (!navigator.geolocation) return res(null);
+ navigator.geolocation.getCurrentPosition(p => { setMe(p); geo.watch(); res(geo.me); }, e => { if (e.code === 1) geo.perm = 'denied'; MG.emit('me', geo.me); res(null); }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000});
+});
+geo.watch = () => { if (geo.watching || !navigator.geolocation) return; geo.watching = true; try { navigator.geolocation.watchPosition(p => { const had = geo.me; setMe(p); }, () => {}, {enableHighAccuracy: true, maximumAge: 10000}); } catch (_) {} };
+C.me = () => geo.me;
+C.locate = () => geo.locate();
+
+/* ---------- kontext pro rádce a živá data ---------- */
+export const ctx = {stop: null, conn: null, focus: []};
+C.ctx = () => ({stop: ctx.stop, conn: ctx.conn, center: ctx.focus[0] ? {lat: ctx.focus[0][0], lon: ctx.focus[0][1]} : null});
+C.wxPlace = () => ctx.wxPlace || (geo.me ? {name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : {name: 'Praha', lat: 50.0875, lon: 14.4213});
+/* oblast, pro kterou se stahují živé polohy: okolí polohy, otevřené zastávky, spojení, mapy */
+MG.liveBounds = (pad) => {
+ const pts = [...ctx.focus]; if (geo.me) pts.push([geo.me.lat, geo.me.lon]);
+ if (ctx.mapBounds) return ctx.mapBounds;
+ if (!pts.length) return null;
+ let s = 90, w = 180, n = -90, e = -180;
+ for (const [la, lo] of pts) { s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, lo); e = Math.max(e, lo); }
+ const py = .2 + (n - s) * (pad || 0), px = .3 + (e - w) * (pad || 0);
+ return [s - py, w - px, n + py, e + px];
+};
+export const setFocus = (pts) => { ctx.focus = (pts || []).filter(p => p && isFinite(p[0])).slice(0, 40); };
+
+/* ---------- start: kalendáře, hranice, jízdní řády celé ČR ---------- */
+let bootP = null;
+export const boot = (onStage) => bootP || (bootP = (async () => {
+ onStage && onStage('Načítám kalendáře…', .1);
+ await Promise.all([D.loadCore(), D.loadGeo()]);
+ onStage && onStage('Načítám jízdní řády celé ČR…', .35);
+ await D.loadAll();
+ onStage && onStage('Hotovo', 1);
+ D.loadIdx().catch(() => {});
+ LV.start();
+ return true;
+})());
+
+/* ---------- pomocné funkce pro zobrazení ---------- */
+export const KIND_CZ = {metro: 'metro', tram: 'tramvaj', trol: 'trolejbus', mhd: 'autobus MHD', regio: 'autobus', mezi: 'dálkový autobus', vlak: 'vlak', lan: 'lanovka', lod: 'přívoz'};
+export const KIND_IC = {metro: 'fa-train-subway', tram: 'fa-train-tram', trol: 'fa-bolt', mhd: 'fa-bus', regio: 'fa-bus-simple', mezi: 'fa-route', vlak: 'fa-train', lan: 'fa-cable-car', lod: 'fa-ferry'};
+export const lineLabel = (L, p, j) => L ? (L.k === 'vlak' ? D.trainLabel(L, p && p.n && p.n[j]) : D.lineText(L)) : '?';
+export const stIcon = m => m & 1 ? 'fa-train' : m & 4 ? 'fa-train-subway' : m & 2 ? 'fa-train-tram' : 'fa-bus-simple';
+export const hm = t => MG.hm2(t);
+export const fmtDist = d => MG.fmtDist(d);
+export const walkMin = d => Math.max(1, Math.round(d * 1.25 / 75));
+export const czN = (n, a, b, c) => n === 1 ? a : n >= 2 && n <= 4 ? b : c;
+export const fmtDur = m => C.fmtDur(m);
+export const clk = () => C.clk();
+export const shortName = (n, city) => D.shortName(n, city || '');

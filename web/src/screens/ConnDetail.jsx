@@ -1,0 +1,62 @@
+/* Detail spojení – časová osa jako v OpavaGO, « » posun jízdy na předchozí/další spoj, návaznost přestupů, mapa */
+import React, {useEffect, useRef, useState} from 'react';
+import {MG, D, C, TK, fmtDist, fmtDur, hm, KIND_CZ} from '../core.js';
+import {Ic, LineBadge, DelayPill, PageHead, Empty, useStagger} from '../ui.jsx';
+import {useNav} from '../App.jsx';
+import {useMGEvent, useNow} from '../hooks.js';
+import {walkTotal} from './Search.jsx';
+
+const czStops = n => n + (n === 1 ? ' zastávka' : n < 5 ? ' zastávky' : ' zastávek');
+
+export default function ConnDetail({i}) {
+ const nav = useNav(), S = nav.search, R = S.res;
+ useMGEvent('live'); useNow(30000);
+ const ref = useRef(null);
+ const [flash, setFlash] = useState(null);
+ const c = R && R.results[S.sel != null ? S.sel : i];
+ useStagger(ref, [c && c.legs.length]);
+ if (!c) return <div className="page"><PageHead eyebrow="Spojení" title="Detail" onClose={nav.pop} /><Empty icon="fa-route" title="Spojení už není k dispozici" /></div>;
+ const {dep, arr, rides} = C.connTimes(R, c), lv = C.connLive(R, c), byL = new Map(lv.map(x => [x.l, x]));
+ const ok = C.connOk(R, c), nm = k => D.stName(R.n.stArr[k]);
+ const shift = (li, dir) => {
+  const n = C.shiftLeg(R, c, li, dir);
+  if (!n) { setFlash(li + ':' + dir); setTimeout(() => setFlash(null), 900); return; }
+  nav.setSearch(s => { const results = s.res.results.slice(); results[s.sel != null ? s.sel : i] = n; return {...s, res: Object.assign(s.res, {results})}; });
+ };
+ const first = rides[0], pb0 = D.pl.get(first.p.s[first.bi]);
+ const walkIn = c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0);
+ const sys = TK && TK.forPoint(S.from.lat, S.from.lon);
+ let prev = null, walkBetween = 0;
+ return <div className="page conn">
+  <PageHead eyebrow={S.from.name + ' → ' + S.to.name} title={MG.hm(dep) + ' – ' + MG.hm(arr)} onClose={nav.pop}
+   sub={fmtDur(arr - dep) + ' · ' + (rides.length - 1 ? (rides.length - 1) + '× přestup' : 'přímo') + (c.shifted ? ' · upraveno' : '')}
+   actions={<button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map" /></button>} />
+  <button className="btn pink wide" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button>
+  {!ok ? <div className="warn"><Ic n="fa-triangle-exclamation" /> Po posunu některý přestup nenavazuje – posuň jízdu šipkami « ».</div> : null}
+  <div className="tl" ref={ref}>
+   {walkIn > 0 ? <div className="st walk"><span className="st-rail" /><div className="st-b"><Ic n="fa-person-walking" /> Pěšky {walkIn} min na zastávku <b>{D.stName(pb0.st)}</b>
+    <button className="btn xs" onClick={() => nav.openMap({walk: {from: S.from, to: {name: D.stName(pb0.st), lat: pb0.lat, lon: pb0.lon}}})}><Ic n="fa-diamond-turn-right" /> Navigovat</button></div></div> : null}
+   {c.legs.map((l, li) => {
+    if (l.walk) { if (l.from >= 0 && l.dur > 0) { walkBetween += l.dur; return <div key={li} className="st xfer"><span className="st-rail" /><div className="st-b"><Ic n="fa-person-walking" /> Přestup pěšky {l.dur} min · {nm(l.from)} → {nm(l.to)} · {fmtDist(l.dist)}</div></div>; } return null; }
+    const L = D.ln.get(l.p.l), info = byL.get(l) || {}, t = info.t || C.legTimes(R, l), pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
+    const dl = info.x && info.x.d > 0 ? info.x.d : 0;
+    let xfer = null;
+    if (prev) { const pa0 = C.legTimes(R, prev).arr, wait = Math.round(t.dep - pa0 - walkBetween), bad = t.dep < pa0 + walkBetween + 1 - .01; xfer = <div className={'st xfer' + (bad || info.risk ? ' bad' : '')}><span className="st-rail" /><div className="st-b"><Ic n="fa-arrow-right-arrow-left" /> Přestup – {D.stName(pb.st)}{wait > 0 ? ' · čekání ' + wait + ' min' : ''}{bad ? <span className="xbad">Přestup nenavazuje</span> : info.risk ? <span className="xbad">Ohrožen zpožděním (rezerva {Math.round(info.slack)} min)</span> : null}</div></div>; }
+    walkBetween = 0; prev = l;
+    const mids = l.p.s.slice(l.bi + 1, l.ai).map(pg => { const pl = D.pl.get(pg); return pl ? D.stName(pl.st) : ''; });
+    return <React.Fragment key={li}>{xfer}
+     <div className="st ride" style={{'--lc': L.c}}><span className="st-rail" /><div className="st-b">
+      <div className="st-top"><LineBadge L={L} p={l.p} j={l.j} big /><span className="st-dir">{(KIND_CZ[L.k] || '')} → {D.headsign(l.p, l.j)}</span><DelayPill x={info.x} />
+       <span className="sh"><button className={'sh-b' + (flash === li + ':-1' ? ' none' : '')} title="Předchozí spoj odsud" aria-label="Předchozí spoj" onClick={() => shift(li, -1)}><Ic n="fa-angles-left" /></button><button className={'sh-b' + (flash === li + ':1' ? ' none' : '')} title="Následující spoj odsud" aria-label="Následující spoj" onClick={() => shift(li, 1)}><Ic n="fa-angles-right" /></button></span></div>
+      <div className="st-stop"><span className="tm">{dl >= 1 ? <><s>{hm(t.dep)}</s> {hm(t.dep + dl)}</> : hm(t.dep)}</span><b>{D.stName(pb.st)}</b><button className="btn xs ghost" onClick={() => nav.openStop(pb.st)}><Ic n="fa-clock" s="regular" /> odjezdy</button></div>
+      {mids.length ? <details className="st-mid"><summary>{czStops(l.ai - l.bi)} · {fmtDur(t.arr - t.dep)}</summary>{mids.map((x, k) => <div key={k}>{x}</div>)}</details> : <div className="st-mid plain">{czStops(l.ai - l.bi)} · {fmtDur(t.arr - t.dep)}</div>}
+      <div className="st-stop"><span className="tm">{dl >= 1 ? <><s>{hm(t.arr)}</s> {hm(t.arr + dl)}</> : hm(t.arr)}</span><b>{D.stName(pa.st)}</b></div>
+     </div></div>
+    </React.Fragment>;
+   })}
+   {c.egress > 0 ? <div className="st walk"><span className="st-rail" /><div className="st-b"><Ic n="fa-flag-checkered" /> Pěšky {c.egress} min do cíle {S.to.name}</div></div> : null}
+  </div>
+  <div className="card tixline"><Ic n="fa-ticket" /><span>Jízdné: {sys ? <b>{sys.name}</b> : 'podle dopravce'}</span><button className="btn xs" onClick={() => nav.open('tix', {at: {lat: S.from.lat, lon: S.from.lon}})}>Ceny a nákup</button></div>
+  <div className="foot-note"><Ic n="fa-circle-info" /> Podle jízdního řádu CIS JŘ; zpoždění ze živých poloh (~ = odhad z polohy). <a target="_blank" rel="noopener" href={TK.idos(S.from.st != null ? D.stName(S.from.st) : S.from.name, S.to.st != null ? D.stName(S.to.st) : S.to.name, R.ymd, dep)}>Ověřit a koupit v IDOS</a></div>
+ </div>;
+}

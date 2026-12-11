@@ -1,13 +1,41 @@
 # mhdGO – veřejná doprava celé České republiky
 
-Nástupce aplikace **OpavaGO** pro celou ČR: stejný vzhled i ovládání jako OpavaGO (liquid glass, měděný akcent, písmo Outfit,
-síť jako jedna měděná čára, bublina vozidla nad vozidlem, odjezdy s odpočtem, na tabletu a počítači kulatá tlačítka v hlavičce
-a panely vpravo vedle mapy) – jen pro všechna města, regionální a meziregionální autobusy a všechny vlaky.
+Nástupce aplikace **OpavaGO** pro celou ČR – MHD všech měst, regionální a meziregionální autobusy a všechny vlaky.
 
-Aplikace je **jeden HTML soubor** – [`mhdgo.html`](mhdgo.html) (totéž je v `index.html` pro GitHub Pages).
-Jízdní řády si stahuje po okresech z adresáře [`data/`](data) tohoto repozitáře (přes `raw.githubusercontent.com`).
+- **[`mhdgo.html`](mhdgo.html)** (totéž `index.html` pro GitHub Pages) – **mhdGO 2**, hlavní aplikace: úvod bez mapy jako OpavaGO
+  na mobilu, hledání spojení a zastávek, odjezdy, AI rádce **Linka**, počasí, jízdné; mapa jen když trasu chceš vidět.
+- [`mhdgo-mapa.html`](mhdgo-mapa.html) – mapová verze (3D mapa, jízda vozidlem, bedekr, živá vozidla po celé ČR).
+- [`mhdgo-lite.html`](mhdgo-lite.html) – nejlehčí verze bez mapy (viz níže).
 
-Verze **bez mapy** je [`mhdgo-lite.html`](mhdgo-lite.html) – lehčí a rychlejší, pro každodenní cestování (viz níže).
+Jízdní řády si všechny verze stahují z adresáře [`data/`](data) tohoto repozitáře (přes `raw.githubusercontent.com`).
+
+## mhdGO 2 (`mhdgo.html`)
+
+Ovládání podle OpavaGO na mobilu, design ve stylu ciferníku hodinek (královská modř, růžové číslice, „duchové“ číslic v pozadí).
+
+- **Jízda (úvod)** – velké hodiny s počasím a datem, karta „Kam jedete?“ (odkud: moje poloha / změnit, kam: zastávka, adresa,
+  místo), přepínač **Oblíbené / V okolí** s kartami zastávek a nejbližšími odjezdy (barevné štítky linek), vstup k rádci Linka.
+- **Hledat** – **Spojení** (odkud/kam, prohození, odjezd teď / čas / příjezd, jen pěšky, filtry *Bez přestupu*, *Jen MHD*,
+  *Málo chůze*, sdílení, *Dřívější / Další spoje*, živé zpoždění, ohrožené přestupy) a **Zastávky** (najde zastávky u místa).
+- **Odjezdy ze zastávky** – odpočet m:ss, živé zpoždění, filtr linek, jiný čas a den, rozbalení spoje se zastávkami, spojení odsud.
+- **Detail spojení** – časová osa, posun jednotlivého úseku na dřívější/pozdější spoj (« »), pěší úseky s navigací, jízdné, IDOS.
+- **Mapa** jen na vyžádání („Ukázat trasu na mapě“, trasa spoje, zastávka): trasa se kreslí podle **skutečných tras linek
+  v OpenStreetMap** – aplikace se zeptá Overpass API na relaci linky (route=bus/tram/trolleybus/… se stejným číslem linky),
+  poskládá její úseky a ořízne je mezi nástupní a výstupní zastávkou; zastávky spoje se na trasu přichytí. Kde relace v OSM
+  není, použije se předpočítaná trasa po silnicích (Valhalla) a u vlaků trasa po kolejích; pěší úseky po chodnících (Valhalla).
+  U trasy je vždy napsáno, odkud pochází. (Jazykový model geometrii nekreslí – vymýšlel by ji; trasa je z reálných dat.)
+  Na mapě jsou i vozidla v okolí se zpožděním a nejbližšími zastávkami.
+- **Rádce Linka** – AI rádce jako Pávek v OpavaGO: návrhy otázek, odpovědi z dat aplikace (spojení, odjezdy se zpožděním,
+  počasí, jízdné, Moje místa). Zapíná se stejně jako u verze bez mapy (worker mhdGO nebo vlastní klíč).
+- **Oblíbené** (Domů, Práce, zastávky), **Více** (počasí, jízdné, nastavení, světlý vzhled, mapa 3D, verze bez mapy).
+
+Technologie: React 18, [GSAP](https://gsap.com) (animace, přechody, SplitText), [Lenis](https://lenis.darkroom.engineering)
+(plynulé posouvání), komponenty z [React Bits](https://reactbits.dev) (Counter, SplitText, TextType, ClickSpark,
+SpotlightCard, Magnet – MIT + Commons Clause, licence v `web/src/bits/`), Leaflet. Jádro (data, vyhledávání spojení RAPTOR,
+živá data, rádce) je sdílené s ostatními verzemi z `app/js/`.
+
+Sestavení: `cd web && npm install && npm run build` → `mhdgo.html` a `index.html` (jeden soubor, ~700 kB, zabalené ~240 kB).
+Vývoj: `cd web && npm run dev`.
 
 ## mhdGO bez mapy (`mhdgo-lite.html`)
 
@@ -33,7 +61,7 @@ Stejné jízdní řády a živá data jako mapová verze, ale bez mapy – jen t
     funguje všem rovnou, bez nastavování v aplikaci; s tajemstvím `AI_CODE` jen pro ty, kdo znají přístupový kód;
   - **vlastní API klíč** z console.anthropic.com (Rádce → Nastavení rádce) – uloží se jen v daném zařízení.
 
-## Funkce
+## Mapová verze (`mhdgo-mapa.html`)
 
 - **Celá republika najednou** – po startu se načtou jízdní řády celé ČR (bez výběru okresu), mapa se přiblíží na tvou polohu,
   bez polohy ukáže celou ČR. Skutečné trasy vozidel (po silnicích a kolejích) se dotahují podle výřezu mapy.
@@ -89,13 +117,14 @@ Struktura `data/`:
 
 ## Mapbox token
 
-GitHub (push protection) nedovolí uložit Mapbox token do repozitáře, proto v `mhdgo.html` v repozitáři není.
+Mapbox token potřebuje jen mapová verze `mhdgo-mapa.html` (mhdGO 2 používá podklady OpenStreetMap).
+GitHub (push protection) nedovolí uložit Mapbox token do repozitáře, proto v `mhdgo-mapa.html` v repozitáři není.
 Bez tokenu aplikace použije podklady OpenStreetMap (základní, světlá a tmavá varianta) a Esri (letecké) a 3D mapa nejde spustit.
 Token se dá zadat:
 
 - v aplikaci: **Více → Nastavení → Mapbox token** (uloží se v prohlížeči), nebo
-- jednorázově v adrese: `mhdgo.html#mapbox=pk.…`, nebo
-- při sestavení: `MAPBOX_TOKEN=pk.… python3 app/build.py` vytvoří `dist/mhdgo.html` s vloženým tokenem (není v gitu).
+- jednorázově v adrese: `mhdgo-mapa.html#mapbox=pk.…`, nebo
+- při sestavení: `MAPBOX_TOKEN=pk.… python3 app/build.py` vytvoří `dist/mhdgo-mapa.html` s vloženým tokenem (není v gitu).
 
 ## Živé polohy a AI rádce (worker)
 
@@ -138,12 +167,13 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
 6. `packs.py` – výstupní balíčky (barvy linek, klasifikace MHD/regio/meziregio/vlak), `netmerge.py` – sloučení souběžných tras
    a `national.py` – celostátní `cz.json` a dlaždice tras `shp/`
 7. `bedekr.py` – památky z Wikidat
-8. `app/build.py` – sestavení `mhdgo.html` a `mhdgo-lite.html` z `app/` (CSS, JS, ikona a logo)
+8. `app/build.py` – sestavení `mhdgo-mapa.html` a `mhdgo-lite.html` z `app/` (CSS, JS, ikona a logo); `mhdgo.html` staví `web/`
 
 ## Vývoj aplikace
 
 Zdrojové soubory jsou v `app/` (`index.html`, `css/`, `js/`; verze bez mapy `lite.html`, `css/lite.css`, `js/lite.js`,
-`js/lite-ai.js`, `js/tickets.js`), `python3 app/build.py` z nich vytvoří jednosouborové `mhdgo.html` a `mhdgo-lite.html`.
+`js/lite-ai.js`, `js/tickets.js`), `python3 app/build.py` z nich vytvoří jednosouborové `mhdgo-mapa.html` a `mhdgo-lite.html`.
+mhdGO 2 je v `web/` (React + Vite), `cd web && npm run build` z něj vytvoří `mhdgo.html` a `index.html`.
 Lokálně: `python3 -m http.server` v kořeni repozitáře a otevřít `http://localhost:8000/mhdgo.html`.
 
 Licence dat: CIS JŘ (veřejná data), PID (CC BY 4.0), OpenStreetMap (ODbL), Wikidata (CC0), Wikipedie/Commons (CC BY-SA, autoři u fotografií).

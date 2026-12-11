@@ -164,9 +164,10 @@
   catch (e) { return {type: 'tool_result', tool_use_id: tu.id, is_error: true, content: String(e.message || e)}; }
  }
  AI.tools = {TOOLS, RUN, runTool, resolvePlace};
+ AI.workerStatus = workerStatus; AI.ready = () => ready(); AI.saveCfg = () => saveCfg(); AI.MODELS = MODELS;
 
  /* ---------- výzva a kontext ---------- */
- const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO (verze bez mapy). Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
+ const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Uživatelé ti říkají Linka (maskot aplikace); když se představuješ, jsi Linka. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
   'Zásady:\n' +
   '- Odjezdy, spojení, zpoždění, pěší trasy, počasí a ceny nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
@@ -257,7 +258,7 @@
   }
  };
  AI.stop = () => { if (AI.stream) try { AI.stream.abort(); } catch (_) {} };
- AI.reset = () => { AI.stop(); AI.msgs = []; AI.log = []; saveChat(); AI.show(); };
+ AI.reset = () => { AI.stop(); AI.msgs = []; AI.log = []; saveChat(); notify(); if ($('ai-body')) AI.show(); };
  AI.prefill = (t) => { const i = $('ai-in'); if (i) { i.value = t; i.focus(); autoGrow(i); } };
 
  /* ---------- vykreslení ---------- */
@@ -282,11 +283,12 @@
   x.r === 'err' ? '<div class="msg a"><div class="bb err">' + H(x.t) + '</div></div>' :
   '<div class="msg a"><span class="av"><i class="fa-solid fa-wand-magic-sparkles"></i></span><div class="bb">' + (x.t ? md(x.t) : '') + (x.st ? '<div class="st-l"><span class="spin"></span>' + H(x.st) + '</div>' : '') + (x.err ? '<div class="err">' + H(x.err) + '</div>' : '') +
    (x.src && x.src.length ? '<div class="srcs"><small>Zdroje</small>' + x.src.slice(0, 6).map(s => '<a href="' + H(s.url) + '" target="_blank" rel="noopener">' + H(s.title.slice(0, 60)) + '</a>').join('') + '</div>' : '') + '</div></div>';
- function pushLog(x) { AI.log.push(x); const box = $('ai-log'); if (!box) return; const e = $('ai-empty'); if (e) e.remove(); box.insertAdjacentHTML('beforeend', bubble(x)); x._el = box.lastElementChild; scrollEnd(); }
+ const notify = () => { try { AI.onChange && AI.onChange(); } catch (_) {} };
+ function pushLog(x) { AI.log.push(x); notify(); const box = $('ai-log'); if (!box) return; const e = $('ai-empty'); if (e) e.remove(); box.insertAdjacentHTML('beforeend', bubble(x)); x._el = box.lastElementChild; scrollEnd(); }
  let raf = 0;
- function paintBot(x) { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (x._el && x._el.isConnected) { const n = document.createElement('div'); n.innerHTML = bubble(x); const ne = n.firstElementChild; x._el.replaceWith(ne); x._el = ne; } scrollEnd(); }); }
+ function paintBot(x) { notify(); if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (x._el && x._el.isConnected) { const n = document.createElement('div'); n.innerHTML = bubble(x); const ne = n.firstElementChild; x._el.replaceWith(ne); x._el = ne; } scrollEnd(); }); }
  function scrollEnd() { const box = $('ai-log'); if (box) box.scrollTop = box.scrollHeight; }
- function paintInput() { const b = $('ai-send'); if (!b) return; b.innerHTML = AI.busy ? '<i class="fa-solid fa-stop"></i>' : '<i class="fa-solid fa-arrow-up"></i>'; b.title = AI.busy ? 'Zastavit' : 'Odeslat'; b.classList.toggle('busy', AI.busy); }
+ function paintInput() { notify(); const b = $('ai-send'); if (!b) return; b.innerHTML = AI.busy ? '<i class="fa-solid fa-stop"></i>' : '<i class="fa-solid fa-arrow-up"></i>'; b.title = AI.busy ? 'Zastavit' : 'Odeslat'; b.classList.toggle('busy', AI.busy); }
  function autoGrow(i) { i.style.height = 'auto'; i.style.height = Math.min(140, i.scrollHeight) + 'px'; }
  const SUGG = [['fa-house', 'Jak se dostanu domů?'], ['fa-clock', 'Co mi jede z nejbližší zastávky?'], ['fa-umbrella', 'Budu dnes potřebovat deštník?'], ['fa-ticket', 'Kolik stojí jízdenka a kde ji koupím?'], ['fa-person-walking', 'Jak daleko je to pěšky na zastávku?']];
  AI.show = async (forceSet) => {

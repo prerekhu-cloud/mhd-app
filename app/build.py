@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sestaví jediný soubor mhdgo.html (a index.html) z app/ – vše vložené jako u OpavaGO."""
+"""Sestaví mapovou verzi mhdgo-mapa.html a verzi bez mapy mhdgo-lite.html z app/ (hlavní mhdgo.html staví web/)."""
 import os, json, re, sys
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(H)
 JS = ['util.js', 'thumbs.js', 'krovak.js', 'data.js', 'map2d.js', 'live.js', 'vehicles.js', 'ui.js', 'dep.js', 'raptor.js', 'search.js',
@@ -36,13 +36,14 @@ js = '\n'.join('/* ---- %s ---- */\n' % f + rd('js/' + f) for f in JS if os.path
 html = html.replace('/*@JS@*/', js.replace('</script>', '<\\/script>'))
 tok = os.environ.get('MAPBOX_TOKEN') or (open(os.path.join(H, '.mapbox-token')).read().strip() if os.path.exists(os.path.join(H, '.mapbox-token')) else '')
 # do repozitáře jde verze BEZ tokenu (GitHub push protection); verze s tokenem jen lokálně (dist/)
-for name in ('mhdgo.html', 'index.html'):
-    open(os.path.join(ROOT, name), 'w', encoding='utf-8').write(html.replace('@MAPBOX@', ''))
+# mapová verze (3D, jízda vozidlem, bedekr) je od mhdGO 2 v mhdgo-mapa.html;
+# hlavní mhdgo.html a index.html sestavuje web/ (React): cd web && npm run build
+open(os.path.join(ROOT, 'mhdgo-mapa.html'), 'w', encoding='utf-8').write(html.replace('@MAPBOX@', ''))
 if tok:
     os.makedirs(os.path.join(ROOT, 'dist'), exist_ok=True)
-    open(os.path.join(ROOT, 'dist', 'mhdgo.html'), 'w', encoding='utf-8').write(html.replace('@MAPBOX@', tok))
-    print('dist/mhdgo.html s tokenem')
-print('mhdgo.html', len(html), 'B')
+    open(os.path.join(ROOT, 'dist', 'mhdgo-mapa.html'), 'w', encoding='utf-8').write(html.replace('@MAPBOX@', tok))
+    print('dist/mhdgo-mapa.html s tokenem')
+print('mhdgo-mapa.html', len(html), 'B')
 # ---- verze bez mapy: odjezdy, spojení, navigace, počasí, jízdné, Moje místa, AI rádce ----
 LJS = ['util.js', 'krovak.js', 'data.js', 'live.js', 'raptor.js', 'assist.js', 'tickets.js', 'lite.js', 'lite-ai.js']
 lite = rd('lite.html')

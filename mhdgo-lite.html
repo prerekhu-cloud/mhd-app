@@ -2026,7 +2026,7 @@ MG.jtsk = function(ex, ny, H){
    '<div class="set-row"><span><b>Vzhled</b></span><div class="seg"><button type="button" data-dk="auto" class="' + (dark == null ? 'on' : '') + '">Auto</button><button type="button" data-dk="0" class="' + (dark === false ? 'on' : '') + '">Světlý</button><button type="button" data-dk="1" class="' + (dark === true ? 'on' : '') + '">Tmavý</button></div></div>' +
    '<div class="sec-t">Moje místa</div>' + (F.length ? F.map((f, i) => '<div class="set-fav"><i class="fa-solid ' + (f.icon || 'fa-star') + '"></i><span><b>' + H(f.label) + '</b><small>' + H(f.name) + '</small></span><button type="button" class="ib" data-fup="' + i + '" title="Posunout nahoru"' + (i ? '' : ' disabled') + '><i class="fa-solid fa-arrow-up"></i></button><button type="button" class="ib" data-fdel="' + i + '" title="Smazat"><i class="fa-solid fa-trash"></i></button></div>').join('') : '<small class="mut">Zatím nic. Ulož si Domů, Práci nebo oblíbenou zastávku.</small>') +
    '<button type="button" class="btn sm" id="st-addfav"><i class="fa-solid fa-plus"></i> Přidat místo</button>' +
-   '<div class="sec-t">Zdroje a informace</div><div class="about"><p>Jízdní řády: CIS JŘ (celostátní informační systém), platné ' + H(D.core ? D.core.d0.split('-').reverse().join('. ') : '') + ' + ' + (D.core ? D.core.nd : '') + ' dní. Živě: Správa železnic, PID (Golemio), IDS JMK (data.brno.cz), ODIS, celostátní GTFS-RT (Oběhy). Počasí: Open-Meteo. Pěší trasy: Valhalla / OpenStreetMap. Hledání adres: Photon.</p><p>Kde zdroj zpoždění nehlásí, odhadujeme ho z polohy vozidla (označeno „~“).</p><a class="btn sm" href="mhdgo.html"><i class="fa-solid fa-map"></i> Verze s mapou</a></div></div>');
+   '<div class="sec-t">Zdroje a informace</div><div class="about"><p>Jízdní řády: CIS JŘ (celostátní informační systém), platné ' + H(D.core ? D.core.d0.split('-').reverse().join('. ') : '') + ' + ' + (D.core ? D.core.nd : '') + ' dní. Živě: Správa železnic, PID (Golemio), IDS JMK (data.brno.cz), ODIS, celostátní GTFS-RT (Oběhy). Počasí: Open-Meteo. Pěší trasy: Valhalla / OpenStreetMap. Hledání adres: Photon.</p><p>Kde zdroj zpoždění nehlásí, odhadujeme ho z polohy vozidla (označeno „~“).</p><a class="btn sm" href="mhdgo.html"><i class="fa-solid fa-mobile-screen"></i> Plná aplikace mhdGO</a></div></div>');
   $('st-live').onchange = e => { LV.toggle(e.target.checked); updPill(); };
   MG.qsa('[data-dk]').forEach(b => b.onclick = () => { const v = b.dataset.dk; MG.store.set('dark', v === 'auto' ? null : v === '1'); applyDark(); A.settings(); });
   MG.qsa('[data-fdel]').forEach(b => b.onclick = () => { const F2 = A.favs(); F2.splice(+b.dataset.fdel, 1); A.saveFavs(F2); A.settings(); });
@@ -2266,9 +2266,10 @@ MG.jtsk = function(ex, ny, H){
   catch (e) { return {type: 'tool_result', tool_use_id: tu.id, is_error: true, content: String(e.message || e)}; }
  }
  AI.tools = {TOOLS, RUN, runTool, resolvePlace};
+ AI.workerStatus = workerStatus; AI.ready = () => ready(); AI.saveCfg = () => saveCfg(); AI.MODELS = MODELS;
 
  /* ---------- výzva a kontext ---------- */
- const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO (verze bez mapy). Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
+ const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Uživatelé ti říkají Linka (maskot aplikace); když se představuješ, jsi Linka. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
   'Zásady:\n' +
   '- Odjezdy, spojení, zpoždění, pěší trasy, počasí a ceny nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
@@ -2359,7 +2360,7 @@ MG.jtsk = function(ex, ny, H){
   }
  };
  AI.stop = () => { if (AI.stream) try { AI.stream.abort(); } catch (_) {} };
- AI.reset = () => { AI.stop(); AI.msgs = []; AI.log = []; saveChat(); AI.show(); };
+ AI.reset = () => { AI.stop(); AI.msgs = []; AI.log = []; saveChat(); notify(); if ($('ai-body')) AI.show(); };
  AI.prefill = (t) => { const i = $('ai-in'); if (i) { i.value = t; i.focus(); autoGrow(i); } };
 
  /* ---------- vykreslení ---------- */
@@ -2384,11 +2385,12 @@ MG.jtsk = function(ex, ny, H){
   x.r === 'err' ? '<div class="msg a"><div class="bb err">' + H(x.t) + '</div></div>' :
   '<div class="msg a"><span class="av"><i class="fa-solid fa-wand-magic-sparkles"></i></span><div class="bb">' + (x.t ? md(x.t) : '') + (x.st ? '<div class="st-l"><span class="spin"></span>' + H(x.st) + '</div>' : '') + (x.err ? '<div class="err">' + H(x.err) + '</div>' : '') +
    (x.src && x.src.length ? '<div class="srcs"><small>Zdroje</small>' + x.src.slice(0, 6).map(s => '<a href="' + H(s.url) + '" target="_blank" rel="noopener">' + H(s.title.slice(0, 60)) + '</a>').join('') + '</div>' : '') + '</div></div>';
- function pushLog(x) { AI.log.push(x); const box = $('ai-log'); if (!box) return; const e = $('ai-empty'); if (e) e.remove(); box.insertAdjacentHTML('beforeend', bubble(x)); x._el = box.lastElementChild; scrollEnd(); }
+ const notify = () => { try { AI.onChange && AI.onChange(); } catch (_) {} };
+ function pushLog(x) { AI.log.push(x); notify(); const box = $('ai-log'); if (!box) return; const e = $('ai-empty'); if (e) e.remove(); box.insertAdjacentHTML('beforeend', bubble(x)); x._el = box.lastElementChild; scrollEnd(); }
  let raf = 0;
- function paintBot(x) { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (x._el && x._el.isConnected) { const n = document.createElement('div'); n.innerHTML = bubble(x); const ne = n.firstElementChild; x._el.replaceWith(ne); x._el = ne; } scrollEnd(); }); }
+ function paintBot(x) { notify(); if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (x._el && x._el.isConnected) { const n = document.createElement('div'); n.innerHTML = bubble(x); const ne = n.firstElementChild; x._el.replaceWith(ne); x._el = ne; } scrollEnd(); }); }
  function scrollEnd() { const box = $('ai-log'); if (box) box.scrollTop = box.scrollHeight; }
- function paintInput() { const b = $('ai-send'); if (!b) return; b.innerHTML = AI.busy ? '<i class="fa-solid fa-stop"></i>' : '<i class="fa-solid fa-arrow-up"></i>'; b.title = AI.busy ? 'Zastavit' : 'Odeslat'; b.classList.toggle('busy', AI.busy); }
+ function paintInput() { notify(); const b = $('ai-send'); if (!b) return; b.innerHTML = AI.busy ? '<i class="fa-solid fa-stop"></i>' : '<i class="fa-solid fa-arrow-up"></i>'; b.title = AI.busy ? 'Zastavit' : 'Odeslat'; b.classList.toggle('busy', AI.busy); }
  function autoGrow(i) { i.style.height = 'auto'; i.style.height = Math.min(140, i.scrollHeight) + 'px'; }
  const SUGG = [['fa-house', 'Jak se dostanu domů?'], ['fa-clock', 'Co mi jede z nejbližší zastávky?'], ['fa-umbrella', 'Budu dnes potřebovat deštník?'], ['fa-ticket', 'Kolik stojí jízdenka a kde ji koupím?'], ['fa-person-walking', 'Jak daleko je to pěšky na zastávku?']];
  AI.show = async (forceSet) => {

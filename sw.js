@@ -1,6 +1,6 @@
 /* mhdGO – service worker: aplikace a knihovny z mezipaměti, data jízdních řádů nejdřív ze sítě */
-const SHELL = 'mhdgo-shell-v1', DATA = 'mhdgo-data-v1';
-const CORE = ['./', './mhdgo.html', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const SHELL = 'mhdgo-shell-v2', DATA = 'mhdgo-data-v1';
+const CORE = ['./', './mhdgo.html', './index.html', './mhdgo-mapa.html', './mhdgo-lite.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA && k.startsWith('mhdgo-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const LIB = /unpkg\.com\/leaflet|cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome|api\.mapbox\.com\/mapbox-gl-js|cdn\.jsdelivr\.net\/npm\/three|fonts\.(googleapis|gstatic)\.com/;

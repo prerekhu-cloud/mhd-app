@@ -1,0 +1,95 @@
+/* mhdGO 2 – drobné společné komponenty */
+import React, {useEffect, useRef, useState} from 'react';
+import {gsap} from 'gsap';
+import {D, MG, C, LV, lineLabel, KIND_IC} from './core.js';
+import {useMGEvent} from './hooks.js';
+
+export const Ic = ({n, s, className, style}) => <i className={'fa-' + (s || 'solid') + ' ' + n + (className ? ' ' + className : '')} style={style} aria-hidden="true" />;
+
+/* odznak linky v barvě linky */
+export function LineBadge({L, p, j, big, onClick}) {
+ if (!L) return null;
+ const train = L.k === 'vlak';
+ return <span className={'ln' + (big ? ' big' : '') + (train ? ' train' : '')} style={{'--lc': L.c, '--lt': L.tc}} onClick={onClick}>
+  {train ? <Ic n="fa-train" /> : L.k === 'lan' ? <Ic n="fa-cable-car" /> : L.k === 'lod' ? <Ic n="fa-ferry" /> : null}{lineLabel(L, p, j)}
+ </span>;
+}
+
+/* zpoždění: hlášené, odhad (~), živě bez údaje, nebo „v plánu“ */
+export function DelayPill({x, plan}) {
+ if (!x) return plan ? <span className="dp plan">v plánu</span> : null;
+ if (x.d == null) return <span className="dp live" title="vozidlo je na trase, zpoždění zdroj nehlásí"><Ic n="fa-tower-broadcast" /> živě</span>;
+ const d = x.d, t = x.est ? '~' : '';
+ const title = x.est ? 'odhad podle polohy vozidla' : 'hlášené zpoždění' + (x.v && x.v.src ? ' (' + x.v.src + ')' : '');
+ if (d < -1.5) return <span className="dp ok" title={title}>{t}{Math.round(d)} min</span>;
+ if (d <= .5) return <span className="dp ok" title={title}>{t}včas</span>;
+ return <span className={'dp ' + (d <= 3 ? 'mid' : 'bad')} title={title}>{t}+{Math.round(d)} min</span>;
+}
+
+/* záhlaví podstránky (jako v OpavaGO: nadpis, nad ním drobný štítek, vpravo akce a křížek) */
+export function PageHead({eyebrow, title, icon, onClose, actions, sub}) {
+ return <div className="phead">
+  {icon ? <span className="phead-ic">{icon}</span> : null}
+  <div className="phead-tx">{eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}<h1>{title}</h1>{sub ? <div className="phead-sub">{sub}</div> : null}</div>
+  <div className="phead-act">{actions}{onClose ? <button className="ib" onClick={onClose} aria-label="Zavřít" title="Zavřít"><Ic n="fa-xmark" /></button> : null}</div>
+ </div>;
+}
+
+/* přepínač (Spojení / Zastávky, Oblíbené / V okolí) s animovaným podkladem */
+export function Seg({items, value, onChange, className}) {
+ const ref = useRef(null), pill = useRef(null);
+ useEffect(() => {
+  const el = ref.current; if (!el) return;
+  const b = el.querySelector('[data-on="1"]'); if (!b || !pill.current) return;
+  gsap.to(pill.current, {x: b.offsetLeft - 4, width: b.offsetWidth, duration: .38, ease: 'power3.out'});
+ }, [value, items.length]);
+ return <div className={'seg ' + (className || '')} ref={ref} role="tablist">
+  <span className="seg-pill" ref={pill} />
+  {items.map(([k, label, ic]) => <button key={k} role="tab" aria-selected={value === k} data-on={value === k ? '1' : '0'} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{ic ? <Ic n={ic} /> : null}{label}</button>)}
+ </div>;
+}
+
+export function Chip({on, children, onClick, icon, className}) {
+ return <button className={'chip' + (on ? ' on' : '') + (className ? ' ' + className : '')} onClick={onClick}>{icon ? <Ic n={icon} /> : null}{children}</button>;
+}
+
+export function Empty({icon, title, children, action}) {
+ return <div className="empty"><Ic n={icon || 'fa-circle-info'} /><b>{title}</b>{children ? <p>{children}</p> : null}{action}</div>;
+}
+
+export const Spinner = ({label}) => <div className="spin-row"><span className="spin" />{label ? <span>{label}</span> : null}</div>;
+
+/* spodní list (výběr času, uložení místa) */
+export function Sheet({open, onClose, title, children}) {
+ const ref = useRef(null);
+ useEffect(() => { if (open && ref.current) gsap.fromTo(ref.current, {y: 60, opacity: 0}, {y: 0, opacity: 1, duration: .35, ease: 'power3.out'}); }, [open]);
+ useEffect(() => { if (!open) return; const k = e => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [open]);
+ if (!open) return null;
+ return <div className="sheet-bg" onClick={e => e.target === e.currentTarget && onClose()}>
+  <div className="sheet" ref={ref} role="dialog" aria-modal="true" data-lenis-prevent>
+   <div className="sheet-h"><b>{title}</b><button className="ib" onClick={onClose} aria-label="Zavřít"><Ic n="fa-xmark" /></button></div>
+   {children}
+  </div>
+ </div>;
+}
+
+/* stav živých dat (zelená tečka) */
+export function LiveDot() {
+ useMGEvent('live');
+ const ok = LV.st.sz === 'ok' || LV.st.worker === 'ok' || LV.st.jmk === 'ok' || LV.st.odis === 'ok';
+ return <span className={'livedot' + (!LV.on ? ' off' : ok ? ' ok' : '')} title={!LV.on ? 'Živé polohy vypnuty' : ok ? 'Živé polohy a zpoždění' : 'Připojuji živá data…'}><i />{!LV.on ? 'JŘ' : 'Živě'}</span>;
+}
+
+/* „za 3 min“ / „teď“ / čas */
+export const until = (t, nowM) => { const x = Math.round(t - nowM); return x <= 0 ? 'teď' : x < 60 ? x + ' min' : MG.hm2(t); };
+
+/* stagger animace seznamu při prvním vykreslení (GSAP) */
+export function useStagger(ref, deps, sel) {
+ useEffect(() => {
+  const el = ref.current; if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const items = el.querySelectorAll(sel || ':scope > *'); if (!items.length) return;
+  const tw = gsap.fromTo(items, {y: 18, opacity: 0}, {y: 0, opacity: 1, duration: .5, ease: 'power3.out', stagger: .045, clearProps: 'transform,opacity'});
+  return () => tw.kill();
+ }, deps);
+}
+export {KIND_IC};
