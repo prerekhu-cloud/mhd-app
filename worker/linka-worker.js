@@ -1,104 +1,609 @@
 /**
- * mhdGO – pan Linka (AI rádce) – Cloudflare Worker
+ * mhdGO – pan Linka (AI rádce), účty a oznámení – Cloudflare Worker „mhdgo-linka“
  *
- * Stejně jako Pávek v OpavaGO: klíč k AI je jen tady na Cloudflare, aplikace žádný klíč nepotřebuje
- * a pan Linka funguje všem uživatelům automaticky.
+ * Stejně jako Pávek v OpavaGO běží všechno jen na Cloudflare: aplikace nepotřebuje žádný klíč.
+ *  • AI rádce pan Linka – Cloudflare Workers AI (model GLM-4.7-Flash, bez klíče Anthropic),
+ *    nebo Claude, pokud je nastavené tajemství ANTHROPIC_API_KEY,
+ *  • účty mhdGO (oblíbené napříč zařízeními) – stejné rozhraní jako účty OpavaGO,
+ *  • upozornění na odjezd a výstup jako push oznámení – přijdou i po zavření aplikace a prohlížeče
+ *    a každou minutu se aktualizují (odpočet, zpoždění).
  *
- * NASAZENÍ (přes web, bez instalace):
- *  1. dash.cloudflare.com → Workers & Pages → Create → Create Worker
- *     → název přesně „mhdgo-linka“ (aplikace ho hledá na https://mhdgo-linka.prerekhu.workers.dev/) → Deploy.
- *  2. Edit code → smaž celý obsah editoru → vlož celý tento soubor → Deploy.
- *  3. Settings → Variables and Secrets → Add:
- *       typ Secret, název ANTHROPIC_API_KEY, hodnota = klíč z console.anthropic.com (začíná sk-ant-) → Deploy.
- *  4. (volitelně) Add → typ Text, název MAPBOX_TOKEN, hodnota = Mapbox token pk.… (stejný jako v OpavaGO)
- *     → mapa a 3D mapa v mhdGO pak jedou přes Mapbox i ve verzi z GitHubu, kde token být nesmí.
- *  5. Ověření: otevři https://mhdgo-linka.prerekhu.workers.dev/ai/status → {"enabled":true,"open":true,…}
- *  6. Doporučeno: v console.anthropic.com → Limits nastav měsíční limit útraty.
+ * NASAZENÍ (vše přes web dash.cloudflare.com, bez instalace):
+ *  1. Workers & Pages → mhdgo-linka → Edit code → smaž obsah editoru → vlož celý tento soubor → Deploy.
+ *  2. Workers AI: mhdgo-linka → Settings → Bindings → Add binding → Workers AI → Variable name: AI → Add.
+ *  3. Databáze pro účty a oznámení: Storage & Databases → D1 SQL database → Create → název „mhdgo“ → Create.
+ *     Pak mhdgo-linka → Settings → Bindings → Add binding → D1 database → Variable name: DB, databáze mhdgo → Add.
+ *     (Tabulky si worker vytvoří sám.)
+ *  4. Oznámení každou minutu: mhdgo-linka → Settings → Trigger events (Triggers) → Add → Cron Triggers →
+ *     „* * * * *“ (každou minutu) → Add.
+ *  5. Živá zpoždění v oznámeních: mhdgo-linka → Settings → Runtime → Compatibility flags → Add →
+ *     global_fetch_strictly_public → Save (worker pak smí číst workery mhdgo-live a opavago na stejném účtu).
+ *  6. Ověření: https://mhdgo-linka.prerekhu.workers.dev/ai/status → {"enabled":true,"engine":"cloudflare",…}
+ *             https://mhdgo-linka.prerekhu.workers.dev/push/stav → {"db":true,"vapid":true,…}
  *
- * Volitelné proměnné:
- *  AI_MODEL       vynutí model (výchozí podle aplikace claude-opus-5-5; levnější: claude-sonnet-5-5, claude-haiku-5-5)
- *  AI_CODE        (Secret) přístupový kód – pak rádce funguje jen tomu, kdo kód zadá; bez něj je otevřený všem
- *  AI_IP_LIMIT    dotazů z jedné IP adresy za 10 minut (výchozí 40)
- *  AI_HOUR_LIMIT  dotazů za hodinu na instanci workeru (výchozí 600)
- *  ALLOWED_ORIGINS čárkami oddělené adresy, ze kterých smí aplikace volat (např. https://prerekhu-cloud.github.io);
- *                 bez ní smí odkudkoli (i soubor otevřený z disku nebo z Netlify)
+ * Volitelné proměnné (Settings → Variables and Secrets):
+ *  CF_MODEL        jiný model Workers AI (výchozí @cf/zai-org/glm-4.7-flash)
+ *  ANTHROPIC_API_KEY (Secret) – když je nastavený, pan Linka používá Claude místo Workers AI
+ *  AI_MODEL        vynutí model Claude (claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5)
+ *  AI_CODE         (Secret) přístupový kód – rádce pak funguje jen tomu, kdo kód zadá
+ *  AI_IP_LIMIT     dotazů na rádce z jedné IP adresy za 10 minut (výchozí 40)
+ *  AI_HOUR_LIMIT   dotazů na rádce za hodinu na instanci workeru (výchozí 600)
+ *  MAPBOX_TOKEN    Mapbox token pk.… – mapa a 3D mapa pak jedou přes Mapbox i ve verzi z GitHubu
+ *  LIVE_URL        worker živých poloh (výchozí https://mhdgo-live.prerekhu.workers.dev/)
+ *  ODIS_URL        živé polohy ODIS (výchozí https://opavago.prerekhu.workers.dev/, "" = vypnout)
+ *  ALLOWED_ORIGINS čárkami oddělené adresy, ze kterých smí aplikace volat; bez ní odkudkoli
+ *  Místo příznaku z kroku 5 lze přidat Service binding LIVE → mhdgo-live a ODIS → opavago.
  *
- * Co worker propustí: jen streamované dotazy pana Linky (jeho systémová výzva a nástroje aplikace), povolené modely
- * a omezený počet tokenů – není to obecná brána na Claude API. Klíč se do aplikace nikdy nedostane.
- *
- * Rozhraní (stejné jako /ai u workeru mhdgo-live, aplikace používá oficiální Anthropic SDK s baseURL …/ai):
- *  GET  /ai/status        → {enabled, open, code, model, mapbox}
- *  POST /ai/v1/messages   → průchozí proxy na https://api.anthropic.com/v1/messages (SSE stream)
+ * Rozhraní:
+ *  GET  /ai/status                → {enabled, open, code, engine, model, mapbox, accounts, push}
+ *  POST /ai/v1/messages           → rádce (formát Claude Messages API, SSE stream)
+ *  POST /registrace {email,heslo} → {email, token}      POST /prihlaseni {email,heslo} → {email, token}
+ *  GET  /data  (Bearer token)     → {data, updated}     PUT  /data {data}  → {ok, updated}
+ *  POST /odhlaseni                 POST /smazat-ucet {heslo}
+ *  GET  /push/klic                → {klic}  (veřejný klíč VAPID, vytvoří se sám při prvním použití)
+ *  POST /push/cesta {sub,id,lead,exit,dark,legs} – živé upozornění na spojení
+ *  POST /push/zrusit {endpoint,id}  POST /push/test {sub}  GET /push/stav
  */
+const CF_MODEL = '@cf/zai-org/glm-4.7-flash';
 const AI_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
 const AI_TOOLS = new Set(['plan_trip', 'get_departures', 'nearby_stops', 'walking_route', 'get_weather', 'get_ticket_info', 'list_favorites', 'web_search']);
 const SYSTEM_PREFIX = 'Jsi Rádce mhdGO';
-const HITS = new Map(); let HOUR = {t: 0, n: 0};
+const HITS = new Map(), AUTH_HITS = new Map(); let HOUR = {t: 0, n: 0};
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.api\.chromium\.org)$/;
+const enc = new TextEncoder();
 
 export default {
- async fetch(req, env) {
+ async fetch(req, env, ctx) {
   const url = new URL(req.url), h = corsHeaders(req, env);
   const json = (o, st) => new Response(JSON.stringify(o), {status: st || 200, headers: Object.assign({'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}, h)});
   const err = (st, type, message) => json({type: 'error', error: {type, message}}, st);
+  const fail = (st, msg) => json({error: msg}, st);
   if (req.method === 'OPTIONS') return new Response(null, {headers: h});
   if (!originOk(req, env)) return err(403, 'permission_error', 'Origin not allowed');
-  const on = !!env.ANTHROPIC_API_KEY, open = on && !env.AI_CODE;
+  const engine = env.ANTHROPIC_API_KEY ? 'claude' : env.AI ? 'cloudflare' : null;
+  const on = !!engine, open = on && !env.AI_CODE;
   const mapbox = env.MAPBOX_TOKEN && /^pk\./.test(env.MAPBOX_TOKEN) ? env.MAPBOX_TOKEN : null;
+  const p = url.pathname.replace(/\/+$/, '') || '/';
+  try {
+   if (p === '/' && req.method === 'GET') return new Response('mhdGO – pan Linka (AI rádce), účty a oznámení.\nRádce: ' + (engine === 'claude' ? 'Claude' : engine === 'cloudflare' ? 'Cloudflare Workers AI (' + (env.CF_MODEL || CF_MODEL) + ')' : 'vypnutý – přidej vazbu Workers AI s názvem AI') + '\nÚčty a oznámení: ' + (env.DB ? 'zapnuté' : 'chybí vazba D1 s názvem DB') + '\n', {headers: Object.assign({'Content-Type': 'text/plain; charset=utf-8'}, h)});
+   if (p === '/ai/status' || p === '/status') return json({enabled: on, open, code: on && !open, engine, model: engine === 'cloudflare' ? (env.CF_MODEL || CF_MODEL) : env.AI_MODEL || null, mapbox, accounts: !!env.DB, push: !!env.DB});
+   if (p === '/config') return json({mapbox});
 
-  if (url.pathname === '/' && req.method === 'GET') return new Response('mhdGO – pan Linka (AI rádce). Stav: ' + (on ? 'zapnutý' : 'chybí tajemství ANTHROPIC_API_KEY') + '\n', {headers: Object.assign({'Content-Type': 'text/plain; charset=utf-8'}, h)});
-  if (url.pathname === '/ai/status' || url.pathname === '/status') return json({enabled: on, open, code: on && !open, model: env.AI_MODEL || null, mapbox});
-  if (url.pathname === '/config') return json({mapbox});
-  if (url.pathname !== '/ai/v1/messages' || req.method !== 'POST') return err(404, 'not_found_error', 'Not found');
-  if (!on) return err(403, 'permission_error', 'AI advisor is not enabled on this worker (missing ANTHROPIC_API_KEY)');
-  if (!open) {
-   const auth = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
-   if (!safeEq(auth, env.AI_CODE)) return err(401, 'authentication_error', 'Invalid access code');
-  }
-  const raw = await req.text();
-  if (raw.length > 400000) return err(413, 'request_too_large', 'Request too large');
-  let body; try { body = JSON.parse(raw); } catch (_) { return err(400, 'invalid_request_error', 'Invalid JSON'); }
-  if (env.AI_MODEL) body.model = env.AI_MODEL;
-  if (!AI_MODELS.has(body.model)) return err(400, 'invalid_request_error', 'Model not allowed');
-  if (!body.stream) return err(400, 'invalid_request_error', 'Only streaming requests are allowed');
-  const sys = typeof body.system === 'string' ? body.system : Array.isArray(body.system) ? body.system.map(b => b && b.text || '').join('') : '';
-  if (!sys.startsWith(SYSTEM_PREFIX)) return err(403, 'permission_error', 'Only the mhdGO advisor may use this worker');
-  if (!Array.isArray(body.tools) || body.tools.some(t => !t || !AI_TOOLS.has(t.name))) return err(403, 'permission_error', 'Tools not allowed');
-  for (const t of body.tools) if (t.name === 'web_search') t.max_uses = Math.min(+t.max_uses || 3, 3);
-  if (!Array.isArray(body.messages) || body.messages.length > 80) return err(400, 'invalid_request_error', 'Too many messages');
-  if (open) { const lim = limit(req, env); if (lim) return err(429, 'rate_limit_error', lim); }
-  body.max_tokens = Math.min(+body.max_tokens || 4000, 16000);
+   /* ---------- AI rádce ---------- */
+   if (p === '/ai/v1/messages' && req.method === 'POST') {
+    if (!on) return err(403, 'permission_error', 'AI advisor is not enabled on this worker (add the Workers AI binding AI)');
+    if (!open) {
+     const auth = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || '';
+     if (!safeEq(auth, env.AI_CODE)) return err(401, 'authentication_error', 'Invalid access code');
+    }
+    const raw = await req.text();
+    if (raw.length > 400000) return err(413, 'request_too_large', 'Request too large');
+    let body; try { body = JSON.parse(raw); } catch (_) { return err(400, 'invalid_request_error', 'Invalid JSON'); }
+    if (!body.stream) return err(400, 'invalid_request_error', 'Only streaming requests are allowed');
+    const sys = sysText(body.system);
+    if (!sys.startsWith(SYSTEM_PREFIX)) return err(403, 'permission_error', 'Only the mhdGO advisor may use this worker');
+    if (!Array.isArray(body.tools) || body.tools.some(t => !t || !AI_TOOLS.has(t.name))) return err(403, 'permission_error', 'Tools not allowed');
+    if (!Array.isArray(body.messages) || body.messages.length > 80) return err(400, 'invalid_request_error', 'Too many messages');
+    if (open) { const lim = limit(HITS, req, +env.AI_IP_LIMIT || 40, true, env); if (lim) return err(429, 'rate_limit_error', lim); }
+    if (engine === 'cloudflare') return cfMessages(body, sys, env, ctx, h);
+    return claudeProxy(req, body, env, h, err);
+   }
 
-  const fh = {'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': req.headers.get('anthropic-version') || '2023-06-01'};
-  const beta = req.headers.get('anthropic-beta'); if (beta) fh['anthropic-beta'] = beta;
-  if (body.model === 'claude-haiku-5-5') { /* Haiku nemá záložní model na serveru */
-   delete body.fallbacks;
-   if (beta) { const b = beta.split(',').map(x => x.trim()).filter(x => !/^server-side-fallback/.test(x)); if (b.length) fh['anthropic-beta'] = b.join(','); else delete fh['anthropic-beta']; }
+   /* ---------- účty (stejné rozhraní jako OpavaGO) ---------- */
+   if (['/registrace', '/prihlaseni', '/data', '/odhlaseni', '/smazat-ucet'].includes(p)) {
+    if (!env.DB) return fail(503, 'Účty nejsou na serveru zapnuté.');
+    await initDb(env);
+    return accounts(p, req, env, json, fail);
+   }
+
+   /* ---------- push oznámení ---------- */
+   if (p.startsWith('/push/')) {
+    if (!env.DB) return fail(503, 'Oznámení nejsou na serveru zapnutá.');
+    await initDb(env);
+    return pushApi(p, req, env, ctx, json, fail, url);
+   }
+   return err(404, 'not_found_error', 'Not found');
+  } catch (e) {
+   return fail(500, 'Chyba serveru: ' + String(e && e.message || e).slice(0, 200));
   }
-  const r = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: fh, body: JSON.stringify(body)});
-  const oh = new Headers(h);
-  oh.set('Content-Type', r.headers.get('content-type') || 'text/event-stream'); oh.set('Cache-Control', 'no-store');
-  const rid = r.headers.get('request-id'); if (rid) oh.set('request-id', rid);
-  return new Response(r.body, {status: r.status, headers: oh});
+ },
+ async scheduled(ev, env, ctx) {
+  if (!env.DB) return;
+  ctx.waitUntil(initDb(env).then(() => pushTick(env)).catch(e => console.log('push tick', e)));
  }
 };
 
+/* =====================================================================
+   AI: Claude (průchozí proxy) nebo Cloudflare Workers AI (převod formátu)
+   ===================================================================== */
+const sysText = s => typeof s === 'string' ? s : Array.isArray(s) ? s.map(b => b && b.text || '').join('') : '';
+
+async function claudeProxy(req, body, env, h, err) {
+ if (env.AI_MODEL) body.model = env.AI_MODEL;
+ if (!AI_MODELS.has(body.model)) return err(400, 'invalid_request_error', 'Model not allowed');
+ for (const t of body.tools) if (t.name === 'web_search') t.max_uses = Math.min(+t.max_uses || 3, 3);
+ body.max_tokens = Math.min(+body.max_tokens || 4000, 16000);
+ const fh = {'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': req.headers.get('anthropic-version') || '2023-06-01'};
+ const beta = req.headers.get('anthropic-beta'); if (beta) fh['anthropic-beta'] = beta;
+ if (body.model === 'claude-haiku-5-5') { /* Haiku nemá záložní model na serveru */
+  delete body.fallbacks;
+  if (beta) { const b = beta.split(',').map(x => x.trim()).filter(x => !/^server-side-fallback/.test(x)); if (b.length) fh['anthropic-beta'] = b.join(','); else delete fh['anthropic-beta']; }
+ }
+ const r = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: fh, body: JSON.stringify(body)});
+ const oh = new Headers(h);
+ oh.set('Content-Type', r.headers.get('content-type') || 'text/event-stream'); oh.set('Cache-Control', 'no-store');
+ const rid = r.headers.get('request-id'); if (rid) oh.set('request-id', rid);
+ return new Response(r.body, {status: r.status, headers: oh});
+}
+
+const CF_EXTRA = '\n\nPravidla odpovědi: piš vždy česky a spisovně, bez úvah nahlas. Když potřebuješ data, zavolej nástroj (argumenty přesně podle schématu, jen uvedená pole). Po výsledku nástroje odpověz uživateli stručně a věcně. Nikdy si nevymýšlej časy odjezdů, linky ani zpoždění.';
+const trunc = (s, n) => (s = String(s == null ? '' : s)).length > n ? s.slice(0, n) + '…' : s;
+const rid = (pre) => pre + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+
+/* zprávy ve formátu Claude → chat completions (OpenAI) pro Workers AI */
+function toChat(body, sys) {
+ const out = [{role: 'system', content: sys + CF_EXTRA}];
+ for (const m of body.messages) {
+  const blocks = typeof m.content === 'string' ? [{type: 'text', text: m.content}] : Array.isArray(m.content) ? m.content : [];
+  if (m.role === 'user') {
+   const txt = [];
+   for (const b of blocks) {
+    if (!b) continue;
+    if (b.type === 'text') txt.push(b.text || '');
+    else if (b.type === 'tool_result') {
+     const c = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map(x => x && x.text || '').join('') : '';
+     out.push({role: 'tool', tool_call_id: b.tool_use_id, content: trunc((b.is_error ? 'CHYBA: ' : '') + c, 14000)});
+    }
+   }
+   if (txt.length) out.push({role: 'user', content: txt.join('\n\n')});
+  } else if (m.role === 'assistant') {
+   const txt = [], calls = [];
+   for (const b of blocks) {
+    if (!b) continue;
+    if (b.type === 'text') txt.push(b.text || '');
+    else if (b.type === 'tool_use') calls.push({id: b.id, type: 'function', function: {name: b.name, arguments: JSON.stringify(b.input || {})}});
+   }
+   const o = {role: 'assistant', content: txt.join('')};
+   if (calls.length) o.tool_calls = calls;
+   if (o.content || calls.length) out.push(o);
+  }
+ }
+ return out;
+}
+function cleanSchema(s) {
+ if (!s || typeof s !== 'object') return s;
+ if (Array.isArray(s)) return s.map(cleanSchema);
+ const o = {};
+ for (const [k, v] of Object.entries(s)) if (k !== 'additionalProperties' && k !== 'cache_control') o[k] = cleanSchema(v);
+ return o;
+}
+function parseArgs(a) {
+ if (a && typeof a === 'object') return a;
+ try { const v = JSON.parse(String(a || '{}')); return v && typeof v === 'object' ? v : {}; } catch (_) { return null; }
+}
+async function cfMessages(body, sys, env, ctx, h) {
+ const model = env.CF_MODEL || CF_MODEL;
+ const tools = body.tools.filter(t => t.input_schema && t.name !== 'web_search').map(t => ({type: 'function', function: {name: t.name, description: t.description || '', parameters: cleanSchema(t.input_schema)}}));
+ const input = {messages: toChat(body, sys), max_completion_tokens: 2048, temperature: 0.3};
+ if (tools.length) input.tools = tools;
+ if (!env.CF_THINKING) input.chat_template_kwargs = {enable_thinking: false};
+ let out;
+ try { out = await env.AI.run(model, input); }
+ catch (e) {
+  const msg = String(e && e.message || e);
+  const st = /limit|quota|neuron|capacity|429/i.test(msg) ? 429 : 529;
+  return new Response(JSON.stringify({type: 'error', error: {type: st === 429 ? 'rate_limit_error' : 'overloaded_error', message: 'Workers AI: ' + msg.slice(0, 300)}}), {status: st, headers: Object.assign({'Content-Type': 'application/json'}, h)});
+ }
+ const ch = out && Array.isArray(out.choices) ? out.choices[0] : null, msg = ch ? (ch.message || {}) : (out || {});
+ let text = typeof msg.content === 'string' ? msg.content : typeof out.response === 'string' ? out.response : '';
+ text = text.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*<\/think>/, '').trim();
+ const calls = [];
+ for (const c of (msg.tool_calls || out.tool_calls || [])) {
+  const name = c.function ? c.function.name : c.name, input = parseArgs(c.function ? c.function.arguments : c.arguments);
+  if (!name || !AI_TOOLS.has(name) || name === 'web_search' || !input) continue;
+  calls.push({id: 'toolu_' + String(c.id || rid('')).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), name, input});
+ }
+ const stop = calls.length ? 'tool_use' : ch && ch.finish_reason === 'length' ? 'max_tokens' : 'end_turn';
+ const usage = out.usage || {};
+ const {readable, writable} = new TransformStream(), w = writable.getWriter();
+ const ev = (type, data) => w.write(enc.encode('event: ' + type + '\ndata: ' + JSON.stringify(Object.assign({type}, data)) + '\n\n'));
+ const run = (async () => {
+  try {
+   await ev('message_start', {message: {id: rid('msg_'), type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: {input_tokens: usage.prompt_tokens || 0, output_tokens: 1}}});
+   let i = 0;
+   if (text) {
+    await ev('content_block_start', {index: i, content_block: {type: 'text', text: ''}});
+    const parts = text.match(/\S+\s*|\s+/g) || [text];
+    for (let k = 0; k < parts.length; k += 3) { await ev('content_block_delta', {index: i, delta: {type: 'text_delta', text: parts.slice(k, k + 3).join('')}}); if (parts.length < 400) await new Promise(r => setTimeout(r, 12)); }
+    await ev('content_block_stop', {index: i}); i++;
+   }
+   for (const c of calls) {
+    await ev('content_block_start', {index: i, content_block: {type: 'tool_use', id: c.id, name: c.name, input: {}}});
+    await ev('content_block_delta', {index: i, delta: {type: 'input_json_delta', partial_json: JSON.stringify(c.input)}});
+    await ev('content_block_stop', {index: i}); i++;
+   }
+   await ev('message_delta', {delta: {stop_reason: stop, stop_sequence: null}, usage: {output_tokens: usage.completion_tokens || 1}});
+   await ev('message_stop', {});
+  } finally { try { await w.close(); } catch (_) {} }
+ })();
+ if (ctx && ctx.waitUntil) ctx.waitUntil(run);
+ const oh = new Headers(h); oh.set('Content-Type', 'text/event-stream; charset=utf-8'); oh.set('Cache-Control', 'no-store');
+ return new Response(readable, {headers: oh});
+}
+
+/* =====================================================================
+   Databáze (D1)
+   ===================================================================== */
+let DB_READY = null;
+function initDb(env) {
+ if (!DB_READY) DB_READY = env.DB.batch([
+  env.DB.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)'),
+  env.DB.prepare('CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, salt TEXT, hash TEXT, it INTEGER, created INTEGER)'),
+  env.DB.prepare('CREATE TABLE IF NOT EXISTS tokens (th TEXT PRIMARY KEY, email TEXT, exp INTEGER)'),
+  env.DB.prepare('CREATE TABLE IF NOT EXISTS udata (email TEXT PRIMARY KEY, data TEXT, updated INTEGER)'),
+  env.DB.prepare('CREATE TABLE IF NOT EXISTS alerts (ep TEXT, id TEXT, sub TEXT, cfg TEXT, f TEXT, t0 INTEGER, t1 INTEGER, PRIMARY KEY (ep, id))'),
+  env.DB.prepare('CREATE INDEX IF NOT EXISTS alerts_t0 ON alerts (t0)')
+ ]).catch(e => { DB_READY = null; throw e; });
+ return DB_READY;
+}
+const kvGet = async (env, k) => { const r = await env.DB.prepare('SELECT v FROM kv WHERE k = ?').bind(k).first(); return r ? r.v : null; };
+const kvSet = (env, k, v) => env.DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v).run();
+
+/* =====================================================================
+   Účty
+   ===================================================================== */
+const b64u = buf => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = s => { s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+const sha = async s => b64u(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+async function pwHash(pw, salt, it) {
+ const key = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+ return b64u(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: unb64u(salt), iterations: it}, key, 256));
+}
+const TOKEN_DAYS = 180;
+async function newToken(env, email) {
+ const tok = b64u(crypto.getRandomValues(new Uint8Array(32)));
+ await env.DB.prepare('INSERT INTO tokens (th, email, exp) VALUES (?, ?, ?)').bind(await sha(tok), email, Date.now() + TOKEN_DAYS * 864e5).run();
+ return tok;
+}
+async function who(req, env) {
+ const tok = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+ if (!tok || tok.length > 100) return null;
+ const r = await env.DB.prepare('SELECT email, exp FROM tokens WHERE th = ?').bind(await sha(tok)).first();
+ if (!r || r.exp < Date.now()) return null;
+ return {email: r.email, th: await sha(tok)};
+}
+async function accounts(p, req, env, json, fail) {
+ const body = req.method === 'POST' || req.method === 'PUT' ? await req.json().catch(() => ({})) : {};
+ if (p === '/registrace' || p === '/prihlaseni') {
+  if (req.method !== 'POST') return fail(405, 'Použij POST.');
+  const lim = limit(AUTH_HITS, req, 12, false, env); if (lim) return fail(429, 'Příliš mnoho pokusů. Zkuste to za pár minut.');
+  const email = String(body.email || '').trim().toLowerCase(), heslo = String(body.heslo || '');
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(email)) return fail(400, 'Zadejte platný e-mail.');
+  if (heslo.length < 8 || heslo.length > 200) return fail(400, 'Heslo musí mít aspoň 8 znaků.');
+  const it = Math.min(100000, Math.max(5000, +env.PW_ITER || 20000));
+  if (p === '/registrace') {
+   const ex = await env.DB.prepare('SELECT email FROM users WHERE email = ?').bind(email).first();
+   if (ex) return fail(409, 'Účet s tímto e-mailem už existuje. Přihlaste se.');
+   const salt = b64u(crypto.getRandomValues(new Uint8Array(16)));
+   await env.DB.prepare('INSERT INTO users (email, salt, hash, it, created) VALUES (?, ?, ?, ?, ?)').bind(email, salt, await pwHash(heslo, salt, it), it, Date.now()).run();
+   return json({email, token: await newToken(env, email)});
+  }
+  const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
+  if (!u || !safeEq(await pwHash(heslo, u.salt, u.it || it), u.hash)) return fail(401, 'Špatný e-mail nebo heslo.');
+  return json({email, token: await newToken(env, email)});
+ }
+ const me = await who(req, env);
+ if (!me) return fail(401, 'Přihlášení vypršelo. Přihlaste se znovu.');
+ if (p === '/data') {
+  if (req.method === 'GET') { const r = await env.DB.prepare('SELECT data, updated FROM udata WHERE email = ?').bind(me.email).first(); return json({data: r ? JSON.parse(r.data) : {}, updated: r ? r.updated : 0}); }
+  if (req.method !== 'PUT' && req.method !== 'POST') return fail(405, 'Použij GET nebo PUT.');
+  const d = body && body.data;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return fail(400, 'Chybí data.');
+  const s = JSON.stringify(d); if (s.length > 300000) return fail(413, 'Uložených dat je příliš mnoho.');
+  const now = Date.now();
+  await env.DB.prepare('INSERT INTO udata (email, data, updated) VALUES (?, ?, ?) ON CONFLICT(email) DO UPDATE SET data = excluded.data, updated = excluded.updated').bind(me.email, s, now).run();
+  return json({ok: true, updated: now});
+ }
+ if (p === '/odhlaseni') { await env.DB.prepare('DELETE FROM tokens WHERE th = ?').bind(me.th).run(); return json({ok: true}); }
+ if (p === '/smazat-ucet') {
+  const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(me.email).first();
+  if (!u || !safeEq(await pwHash(String(body.heslo || ''), u.salt, u.it || 20000), u.hash)) return fail(401, 'Špatné heslo.');
+  await env.DB.batch([env.DB.prepare('DELETE FROM users WHERE email = ?').bind(me.email), env.DB.prepare('DELETE FROM tokens WHERE email = ?').bind(me.email), env.DB.prepare('DELETE FROM udata WHERE email = ?').bind(me.email)]);
+  return json({ok: true});
+ }
+ return fail(404, 'Not found');
+}
+
+/* =====================================================================
+   Push oznámení (Web Push: RFC 8291 šifrování, RFC 8292 VAPID)
+   ===================================================================== */
+async function vapid(env) {
+ let raw = await kvGet(env, 'vapid');
+ if (!raw) {
+  const kp = await crypto.subtle.generateKey({name: 'ECDSA', namedCurve: 'P-256'}, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey), pub = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+  await env.DB.prepare('INSERT OR IGNORE INTO kv (k, v) VALUES (?, ?)').bind('vapid', JSON.stringify({jwk, pub})).run();
+  raw = await kvGet(env, 'vapid');
+ }
+ const v = JSON.parse(raw);
+ if (!v.key) v.key = await crypto.subtle.importKey('jwk', v.jwk, {name: 'ECDSA', namedCurve: 'P-256'}, false, ['sign']);
+ return v;
+}
+const JWT_CACHE = new Map();
+async function vapidAuth(env, endpoint) {
+ const aud = new URL(endpoint).origin, c = JWT_CACHE.get(aud);
+ if (c && c.exp - Date.now() > 3600e3) return c.h;
+ const v = await vapid(env), exp = Math.floor(Date.now() / 1000) + 12 * 3600;
+ const head = b64u(enc.encode(JSON.stringify({typ: 'JWT', alg: 'ES256'}))), claims = b64u(enc.encode(JSON.stringify({aud, exp, sub: env.VAPID_SUB || 'https://mhdgo-linka.prerekhu.workers.dev/'})));
+ const sig = await crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, v.key, enc.encode(head + '.' + claims));
+ const hv = 'vapid t=' + head + '.' + claims + '.' + b64u(sig) + ', k=' + v.pub;
+ JWT_CACHE.set(aud, {h: hv, exp: exp * 1000});
+ return hv;
+}
+const cat = (...a) => { const n = a.reduce((s, x) => s + x.length, 0), o = new Uint8Array(n); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+async function hkdf(salt, ikm, info, len) {
+ const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+ return new Uint8Array(await crypto.subtle.deriveBits({name: 'HKDF', hash: 'SHA-256', salt, info}, k, len * 8));
+}
+export async function encryptPush(sub, payload) {
+ const ua = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+ const as = await crypto.subtle.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']);
+ const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', as.publicKey));
+ const uaKey = await crypto.subtle.importKey('raw', ua, {name: 'ECDH', namedCurve: 'P-256'}, false, []);
+ const secret = new Uint8Array(await crypto.subtle.deriveBits({name: 'ECDH', public: uaKey}, as.privateKey, 256));
+ const ikm = await hkdf(auth, secret, cat(enc.encode('WebPush: info\0'), ua, asPub), 32);
+ const salt = crypto.getRandomValues(new Uint8Array(16));
+ const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+ const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+ const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+ const ct = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv: nonce}, key, cat(enc.encode(payload), new Uint8Array([2]))));
+ const head = new Uint8Array(21); head.set(salt, 0); new DataView(head.buffer).setUint32(16, 4096); head[20] = 65;
+ return cat(head, asPub, ct);
+}
+async function sendPush(env, sub, msg, opt) {
+ const body = await encryptPush(sub, JSON.stringify(msg));
+ const hd = {'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String((opt && opt.ttl) || 90), Urgency: 'high', Authorization: await vapidAuth(env, sub.endpoint)};
+ if (opt && opt.topic) hd.Topic = String(opt.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+ const r = await fetch(sub.endpoint, {method: 'POST', headers: hd, body});
+ return r.status;
+}
+function validSub(s) {
+ try {
+  if (!s || typeof s.endpoint !== 'string' || !s.keys || !s.keys.p256dh || !s.keys.auth) return false;
+  const u = new URL(s.endpoint); if (u.protocol !== 'https:' || !PUSH_HOSTS.test(u.hostname)) return false;
+  return unb64u(s.keys.p256dh).length === 65 && unb64u(s.keys.auth).length >= 16;
+ } catch (_) { return false; }
+}
+const num = x => Number.isFinite(+x) ? +x : null;
+function cleanLegs(legs) {
+ if (!Array.isArray(legs) || !legs.length || legs.length > 8) return null;
+ const out = [];
+ for (const g of legs) {
+  if (!g) return null;
+  const dep = num(g.dep), arr = num(g.arr);
+  if (dep == null || arr == null || arr < dep) return null;
+  const s = x => trunc(String(x == null ? '' : x), 60);
+  const lv = g.lv && typeof g.lv === 'object' ? {n: s(g.lv.n), cis: Array.isArray(g.lv.cis) ? g.lv.cis.slice(0, 6).map(s) : [], spoj: num(g.lv.spoj), line: s(g.lv.line), sys: s(g.lv.sys), city: s(g.lv.city), head: s(g.lv.head), odis: !!g.lv.odis} : null;
+  const pts = Array.isArray(g.pts) ? g.pts.slice(0, 80).filter(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite)) : [];
+  out.push({kind: s(g.kind), line: s(g.line), from: s(g.from), to: s(g.to), head: s(g.head), dep, arr, lv, pts});
+ }
+ return out;
+}
+async function pushApi(p, req, env, ctx, json, fail, url) {
+ if (p === '/push/klic') { const v = await vapid(env); return json({klic: v.pub}); }
+ if (p === '/push/stav') {
+  const st = JSON.parse(await kvGet(env, 'stav') || '{}'), n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts').first();
+  let v = false; try { v = !!(await vapid(env)).pub; } catch (_) {}
+  return json({db: true, vapid: v, cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
+ }
+ if (req.method !== 'POST') return fail(405, 'Použij POST.');
+ const lim = limit(AUTH_HITS, req, 60, false, env); if (lim) return fail(429, 'Příliš mnoho požadavků.');
+ const b = await req.json().catch(() => null); if (!b) return fail(400, 'Neplatný požadavek.');
+ if (p === '/push/zrusit') {
+  if (typeof b.endpoint !== 'string') return fail(400, 'Chybí endpoint.');
+  await env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(b.endpoint, String(b.id || '')).run();
+  return json({ok: true});
+ }
+ if (!validSub(b.sub)) return fail(400, 'Neplatný odběr oznámení.');
+ if (p === '/push/test') {
+  const st = await sendPush(env, b.sub, {title: 'Oznámení mhdGO fungují', body: 'Upozornění na odjezd přijde i po zavření aplikace.', tag: 'mhdgo-test', dark: !!b.dark}, {ttl: 300});
+  return st >= 200 && st < 300 ? json({ok: true}) : fail(502, 'Push služba odpověděla ' + st);
+ }
+ if (p === '/push/cesta') {
+  const legs = cleanLegs(b.legs), id = String(b.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  if (!legs || !id) return fail(400, 'Neplatné spojení.');
+  const lead = Math.min(120, Math.max(0, Math.round(+b.lead || 10)));
+  const last = legs[legs.length - 1];
+  if (last.arr < Date.now() - 300e3) return fail(400, 'Spojení už proběhlo.');
+  const cfg = {lead, exit: !!b.exit, dark: !!b.dark, legs, dl: Array.isArray(b.dl) ? b.dl.slice(0, 8).map(x => num(x)) : []};
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts WHERE ep = ?').bind(b.sub.endpoint).first();
+  if (n && n.n >= 20) return fail(429, 'Příliš mnoho upozornění najednou.');
+  const old = await env.DB.prepare('SELECT f FROM alerts WHERE ep = ? AND id = ?').bind(b.sub.endpoint, id).first();
+  await env.DB.prepare('INSERT INTO alerts (ep, id, sub, cfg, f, t0, t1) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ep, id) DO UPDATE SET sub = excluded.sub, cfg = excluded.cfg, t0 = excluded.t0, t1 = excluded.t1')
+   .bind(b.sub.endpoint, id, JSON.stringify(b.sub), JSON.stringify(cfg), old ? old.f : '{}', legs[0].dep - (lead + 1) * 60e3, last.arr + 120 * 60e3).run();
+  return json({ok: true, id});
+ }
+ return fail(404, 'Not found');
+}
+
+/* ---------- texty oznámení ---------- */
+const TZ = 'Europe/Prague';
+const hm = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: TZ, hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
+const minOf = ms => Math.floor(ms / 60000);
+const stavTxt = d => d == null ? '' : d <= 0 ? 'včas' : 'zpoždění ' + d + ' min';
+const za = m => m <= 0 ? 'teď' : 'za ' + m + ' min';
+export function alertState(cfg, now, delays) {
+ const L = cfg.legs, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0);
+ const nowM = minOf(now);
+ for (let i = 0; i < L.length; i++) {
+  const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
+  if (nowM <= depM) {
+   const m = depM - nowM, st = stavTxt(di);
+   return {phase: i ? 'prestup-odjezd' : 'odjezd', i, m, title: za(m) + ' odjezd' + (st ? ' ' + st : ''),
+    body: (g.kind ? g.kind + ' ' : '') + g.line + '\n' + hm(g.dep) + (pos(di) ? ' (+' + pos(di) + ')' : '') + ' ' + g.from + '\n' + hm(g.arr) + (pos(di) ? ' (+' + pos(di) + ')' : '') + ' ' + g.to};
+  }
+  if (nowM < arrM) {
+   const m = arrM - nowM, st = stavTxt(di), nx = L[i + 1];
+   return {phase: nx ? 'jizda-prestup' : 'jizda', i, m, title: za(m) + (nx ? ' přestup' : ' příjezd') + (st ? ' ' + st : ''),
+    body: '→ ' + hm(g.arr) + (pos(di) ? ' (+' + pos(di) + ')' : '') + ' ' + g.to + (nx ? '\npak ' + (nx.kind ? nx.kind + ' ' : '') + nx.line + ' v ' + hm(nx.dep) : '')};
+  }
+ }
+ const g = L[L.length - 1];
+ return {phase: 'cil', i: L.length - 1, m: 0, title: 'příjezd do cíle', body: hm(g.arr) + ' ' + g.to};
+}
+
+/* ---------- živá zpoždění pro oznámení ---------- */
+const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const dist = (a, b, c, d) => { const R = 6371000, p = Math.PI / 180, x = (d - b) * p * Math.cos((a + c) / 2 * p), y = (c - a) * p; return R * Math.sqrt(x * x + y * y); };
+async function getJson(env, bind, url, ms) {
+ const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || 8000);
+ try {
+  const r = bind ? await bind.fetch(url, {signal: ctl.signal}) : await fetch(url, {signal: ctl.signal, cf: {cacheTtl: 0}});
+  if (!r.ok) throw Error('HTTP ' + r.status);
+  return await r.json();
+ } finally { clearTimeout(t); }
+}
+/* plánovaná poloha spoje v minutě t (pts = [[lat, lon, min od odjezdu z první zastávky úseku]]) */
+function planPos(g, t) {
+ const P = g.pts; if (!P || !P.length) return null;
+ const m = (t - g.dep) / 60000;
+ if (m <= P[0][2]) return [P[0][0], P[0][1]];
+ for (let i = 1; i < P.length; i++) if (m <= P[i][2]) { const a = P[i - 1], b = P[i], f = (m - a[2]) / ((b[2] - a[2]) || 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+ const z = P[P.length - 1]; return [z[0], z[1]];
+}
+function matchDelay(g, live, now) {
+ const lv = g.lv; if (!lv) return undefined;
+ if (lv.n) { const t = (live.trains || []).find(x => String(x.num) === lv.n); return t ? (t.delay == null ? null : +t.delay) : undefined; }
+ const V = live.vehicles || [];
+ for (const v of V) {
+  if (lv.spoj && v.spoj && +v.spoj === lv.spoj && ((v.cis && lv.cis.includes(String(v.cis))) || (v.src === 'PID' && String(v.line) === lv.line) || (v.city && lv.city && v.city === lv.city && String(v.line) === lv.line)))
+   return v.delay == null ? null : +v.delay;
+ }
+ /* bez přesného klíče: stejná linka a směr, nejblíž plánované poloze posunuté o hlášené zpoždění */
+ let best = null, bd = 1e9;
+ const hf = fold(lv.head || g.head).split(' ').pop();
+ for (const v of V) {
+  if (String(v.line) !== lv.line || (v.cis && v.spoj) || v.delay == null) continue;
+  const q = planPos(g, now - Math.max(-5, +v.delay) * 60000); if (!q) continue;
+  const vf = fold(v.head), ok = !hf || vf.includes(hf);
+  const dd = dist(v.lat, v.lon, q[0], q[1]) * (ok ? 1 : 4);
+  if (dd < bd) { bd = dd; best = v; }
+ }
+ return best && bd < 2500 ? +best.delay : undefined;
+}
+function bboxOf(g, pad) {
+ let s = 90, w = 180, n = -90, e = -180;
+ for (const q of (g.pts || [])) { s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }
+ if (s > n) return null;
+ return [w - pad, s - pad, e + pad, n + pad].map(x => x.toFixed(2)).join(',');
+}
+
+/* ---------- každou minutu (Cron Trigger) ---------- */
+export async function pushTick(env, nowArg) {
+ const now = nowArg || Date.now();
+ const rows = (await env.DB.prepare('SELECT * FROM alerts WHERE t0 <= ?').bind(now + 30e3).all()).results || [];
+ const stat = {at: now, sent: 0, live: null, odis: null};
+ if (!rows.length) { await kvSet(env, 'stav', JSON.stringify(stat)); return stat; }
+ const jobs = [];
+ for (const r of rows) {
+  let cfg, f, sub; try { cfg = JSON.parse(r.cfg); f = JSON.parse(r.f || '{}'); sub = JSON.parse(r.sub); } catch (_) { jobs.push({r, drop: true}); continue; }
+  if (now > r.t1) { jobs.push({r, drop: true}); continue; }
+  jobs.push({r, cfg, f, sub});
+ }
+ /* živá data: jeden dotaz na oblast aktuálního úseku každého upozornění */
+ const need = new Map(); let odis = false;
+ for (const j of jobs) {
+  if (j.drop) continue;
+  const st0 = alertState(j.cfg, now, j.cfg.dl || []), g = j.cfg.legs[st0.i];
+  j.li = st0.i;
+  if (!g || !g.lv || st0.phase === 'cil') continue;
+  if (g.lv.odis) odis = true;
+  const bb = g.lv.n ? 'trains' : bboxOf(g, .04);
+  if (bb && !need.has(bb)) need.set(bb, null);
+ }
+ const liveBase = String(env.LIVE_URL || 'https://mhdgo-live.prerekhu.workers.dev/').replace(/\/?$/, '/');
+ await Promise.all([...need.keys()].slice(0, 30).map(async bb => {
+  try {
+   const u = bb === 'trains' ? liveBase + '?bbox=12,48.5,18.9,51.1' : liveBase + '?bbox=' + bb + '&trains=0';
+   need.set(bb, await getJson(env, env.LIVE, u, 9000)); stat.live = 'ok';
+  } catch (e) { stat.live = 'chyba: ' + String(e.message || e).slice(0, 80); }
+ }));
+ let odisList = [];
+ const odisUrl = env.ODIS_URL == null ? 'https://opavago.prerekhu.workers.dev/' : env.ODIS_URL;
+ if (odis && odisUrl) {
+  try {
+   const j = await getJson(env, env.ODIS, odisUrl, 8000), list = Array.isArray(j) ? j : (j.transmitters || j.odis || []);
+   for (const t of list) {
+    if (!t || !Number.isFinite(t.x) || t.cat === 1 || (t.t && t.t !== 'H')) continue;
+    const f = String(t.cn || '').split('|'), cis = /^\d{6}$/.test(f[0]) ? f[0] : '';
+    odisList.push({src: 'ODIS', cis, line: cis ? String(+cis.slice(3)) : f[0], spoj: +f[2] || 0, lat: t.x, lon: t.y, delay: Number.isFinite(t.dm) ? t.dm : null, head: f[9] || ''});
+   }
+   stat.odis = 'ok';
+  } catch (e) { stat.odis = 'chyba: ' + String(e.message || e).slice(0, 80); }
+ }
+ const sends = [], writes = [];
+ for (const j of jobs) {
+  if (j.drop) { writes.push(env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(j.r.ep, j.r.id)); continue; }
+  const {cfg, f, sub} = j, delays = (cfg.dl || []).slice();
+  const g = cfg.legs[j.li];
+  if (g && g.lv) {
+   const src = g.lv.n ? need.get('trains') : need.get(bboxOf(g, .04));
+   const live = {trains: src ? src.trains || [] : [], vehicles: (src ? src.vehicles || [] : []).concat(g.lv.odis ? odisList : [])};
+   const d = matchDelay(g, live, now);
+   if (d !== undefined) delays[j.li] = d;
+   if (d != null && d !== cfg.dl[j.li]) { cfg.dl[j.li] = d; j.dirty = true; }
+  }
+  const s = alertState(cfg, now, delays);
+  let loud = false;
+  if (s.phase === 'odjezd') {
+   if (s.m > cfg.lead) continue;               /* ještě není čas */
+   if (!f.lead) { f.lead = 1; loud = true; }
+   else if (s.m <= 1 && !f.j1 && cfg.lead > 2) { f.j1 = 1; loud = true; }
+  } else if (s.phase === 'jizda' || s.phase === 'jizda-prestup') {
+   if (cfg.exit && s.m <= 2 && !f['v' + s.i]) { f['v' + s.i] = 1; loud = true; }
+  } else if (s.phase === 'prestup-odjezd') {
+   if (cfg.exit && s.m <= 1 && !f['p' + s.i]) { f['p' + s.i] = 1; loud = true; }
+  } else if (s.phase === 'cil') {
+   if (f.cil) { writes.push(env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(j.r.ep, j.r.id)); continue; }
+   f.cil = 1; loud = !!cfg.exit;
+  }
+  const msg = {title: s.title, body: s.body, tag: 'mhdgo-' + j.r.id, silent: !loud, renotify: loud, dark: !!cfg.dark, ts: now, phase: s.phase};
+  sends.push(sendPush(env, sub, msg, {topic: 'mg' + j.r.id, ttl: 75}).then(st => {
+   stat.sent++;
+   if (st === 404 || st === 410) writes.push(env.DB.prepare('DELETE FROM alerts WHERE ep = ?').bind(j.r.ep));
+  }).catch(() => {}));
+  if (loud || j.dirty || s.phase === 'cil') writes.push(env.DB.prepare('UPDATE alerts SET f = ?, cfg = ? WHERE ep = ? AND id = ?').bind(JSON.stringify(f), JSON.stringify(cfg), j.r.ep, j.r.id));
+ }
+ await Promise.all(sends);
+ if (writes.length) await env.DB.batch(writes);
+ await kvSet(env, 'stav', JSON.stringify(stat));
+ return stat;
+}
+
+/* =====================================================================
+   pomocné
+   ===================================================================== */
 function corsHeaders(req, env) {
  const o = req.headers.get('Origin') || '*', list = allowed(env);
  return {'Access-Control-Allow-Origin': list.length ? (list.includes(o) ? o : list[0]) : '*', 'Vary': 'Origin',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   'Access-Control-Allow-Headers': req.headers.get('Access-Control-Request-Headers') || 'authorization, content-type, anthropic-version, anthropic-beta, x-api-key',
   'Access-Control-Max-Age': '86400'};
 }
 const allowed = env => String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
 function originOk(req, env) { const list = allowed(env); if (!list.length) return true; const o = req.headers.get('Origin'); return !o || list.includes(o); }
 function safeEq(a, b) { a = String(a || ''); b = String(b || ''); let r = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) r |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return r === 0; }
-function limit(req, env) {
- const now = Date.now(), ip = req.headers.get('cf-connecting-ip') || 'x', per = +env.AI_IP_LIMIT || 40, hour = +env.AI_HOUR_LIMIT || 600;
- const a = (HITS.get(ip) || []).filter(t => now - t < 600000);
+function limit(map, req, per, hourly, env) {
+ const now = Date.now(), ip = req.headers.get('cf-connecting-ip') || 'x';
+ const a = (map.get(ip) || []).filter(t => now - t < 600000);
  if (a.length >= per) return 'Too many requests from this address, try again in a few minutes';
- if (now - HOUR.t > 3600000) HOUR = {t: now, n: 0};
- if (HOUR.n >= hour) return 'The advisor is busy, try again later';
- a.push(now); HITS.set(ip, a); HOUR.n++;
- if (HITS.size > 5000) HITS.clear();
+ if (hourly) {
+  const hour = +(env && env.AI_HOUR_LIMIT) || 600;
+  if (now - HOUR.t > 3600000) HOUR = {t: now, n: 0};
+  if (HOUR.n >= hour) return 'The advisor is busy, try again later';
+  HOUR.n++;
+ }
+ a.push(now); map.set(ip, a);
+ if (map.size > 5000) map.clear();
  return '';
 }
