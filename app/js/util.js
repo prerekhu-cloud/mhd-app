@@ -21,6 +21,8 @@ const MG = window.MG = window.MG || {};
   ODIS: saved.odis ?? 'https://opavago.prerekhu.workers.dev/',
   /* worker mhdGO pro živé polohy celé ČR (worker/mhdgo-worker.js nasazený jako „mhdgo-live“) */
   WORKER: saved.worker != null && saved.worker !== '' ? saved.worker : 'https://mhdgo-live.prerekhu.workers.dev/',
+  /* worker pana Linky (worker/linka-worker.js nasazený jako „mhdgo-linka“): AI rádce bez klíče v aplikaci a Mapbox token */
+  AI_WORKER: saved.aiWorker || 'https://mhdgo-linka.prerekhu.workers.dev/',
   SZ: 'https://mapy.spravazeleznic.cz/serverside/request2.php?module=Layers\\OsVlaky&&action=load',
   PHOTON: 'https://photon.komoot.io/api/',
   VERSION: '1.4'

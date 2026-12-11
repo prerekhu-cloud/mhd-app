@@ -1,6 +1,6 @@
 /* Odjezdy ze zastávky – jako v OpavaGO: hledání zastávky, Moje místa, čas a den, živý stav, filtr linek, odpočet */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {MG, D, C, LV, geo, fmtDist, walkMin, setFocus, ctx, hm, KIND_CZ, shortName} from '../core.js';
+import {MG, D, C, LV, geo, fmtDist, walkMin, setFocus, ctx, hm, KIND_CZ, shortName, stIcon} from '../core.js';
 import {Ic, LineBadge, DelayPill, PageHead, Chip, Empty, Spinner, useStagger, until} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
@@ -27,17 +27,46 @@ function TripStops({d, dl, ymd}) {
  </div>;
 }
 
-export default function StopBoard({g}) {
+const recent = () => (MG.store.get('v2-recent-stops', []) || []).filter(g => D.st.has(g));
+const addRecent = g => MG.store.set('v2-recent-stops', [g, ...recent().filter(x => x !== g)].slice(0, 8));
+
+/* výběr zastávky, když poloha není: hledání, Moje místa, naposledy otevřené */
+function StopChooser({onPick, locating}) {
+ const nav = useNav(); useMGEvent('favs');
+ const favs = C.favs().filter(f => f.st != null && D.st.has(f.st)), rec = recent();
+ return <div className="page board">
+  <PageHead eyebrow="Odjezdy ze zastávky" title="Odjezdy" icon={<Ic n="fa-clock" />} onClose={nav.pop} />
+  <PlaceInput value={null} placeholder="Najít zastávku…" autoFocus={!locating} onPick={r => { if (r.st != null) onPick(r.st); else C.nearestStops(r.lat, r.lon, 1, 3000).then(n => n.length && onPick(n[0][1].g)); }} />
+  {locating ? <Spinner label="Hledám nejbližší zastávku…" /> : <Empty icon="fa-location-crosshairs" title="Nejbližší zastávka" action={geo.perm !== 'denied' ? <button className="btn pink" onClick={async () => { const me = await geo.locate(); if (me) { const n = await C.nearestStops(me.lat, me.lon, 1, 3000); if (n.length) onPick(n[0][1].g); } }}><Ic n="fa-location-arrow" /> Použít moji polohu</button> : null}>{geo.perm === 'denied' ? 'Poloha je v prohlížeči zakázaná – vyhledejte zastávku nahoře.' : 'Povolte polohu, nebo vyhledejte zastávku nahoře.'}</Empty>}
+  {favs.length ? <><div className="sec-t">Moje zastávky</div><div className="near-row" data-lenis-prevent>{favs.map(f => <Chip key={'f' + f.st} icon="fa-star" onClick={() => onPick(f.st)}>{f.label}</Chip>)}</div></> : null}
+  {rec.length ? <><div className="sec-t">Naposledy</div><div className="near-row" data-lenis-prevent>{rec.map(g => <Chip key={g} icon="fa-clock-rotate-left" onClick={() => onPick(g)}>{D.st.get(g).name}</Chip>)}</div></> : null}
+ </div>;
+}
+
+export default function StopBoard({g, near: nearMode}) {
  const nav = useNav();
  const [stop, setStop] = useState(g), [lines, setLines] = useState(null), [when, setWhen] = useState(null), [ymd, setYmd] = useState(null), [open, setOpen] = useState(null);
+ const [near, setNear] = useState(null), [locating, setLocating] = useState(g == null);
  useMGEvent(['live', 'favs']); useNow(20000);
- const s = D.st.get(stop);
- useEffect(() => { if (s) { setFocus([[s.lat, s.lon]]); ctx.stop = stop; MG.live.tick(); } return () => { if (ctx.stop === stop) ctx.stop = null; }; }, [stop]);
+ const s = stop != null ? D.st.get(stop) : null;
+ useEffect(() => { if (s) { setFocus([[s.lat, s.lon]]); ctx.stop = stop; addRecent(stop); MG.live.tick(); } return () => { if (ctx.stop === stop) ctx.stop = null; }; }, [stop]);
+ /* Odjezdy: nejbližší zastávka a další v okolí (přepínání jedním klepnutím) */
+ useEffect(() => {
+  if (!nearMode) return; let ok = true;
+  (async () => {
+   const me = geo.me || (geo.perm !== 'denied' ? await geo.locate() : null);
+   if (!ok) return; if (!me) { setLocating(false); return; }
+   const n = await C.nearestStops(me.lat, me.lon, 8, 2500); if (!ok) return;
+   setNear(n); setStop(x => x != null ? x : n.length ? n[0][1].g : null); setLocating(false);
+  })();
+  return () => { ok = false; };
+ }, []);
+ const pick = (x) => { setStop(x); setLines(null); setOpen(null); };
  const listRef = useRef(null);
  const c = C.clk(), day = ymd || c.ymd, today = day === c.ymd && when == null;
  const items = useMemo(() => s ? C.depItems(stop, {ymd: day, from: when, lines, limit: 60}) : [], [stop, day, when, lines, LV.at.worker, LV.at.sz, LV.at.jmk, LV.at.odis, Math.floor(Date.now() / 20000)]);
  useStagger(listRef, [stop, lines && lines.size, when, ymd]);
- if (!s) return <div className="page"><PageHead eyebrow="Odjezdy ze zastávky" title="Zastávka" onClose={nav.pop} /><Empty icon="fa-circle-exclamation" title="Zastávku se nepodařilo načíst" /></div>;
+ if (!s) return <StopChooser onPick={pick} locating={locating} />;
  const all = D.stLines(stop);
  const isFav = C.favs().some(f => f.st === stop);
  const dist = geo.me ? MG.dist(geo.me.lat, geo.me.lon, s.lat, s.lon) : null;
@@ -51,7 +80,8 @@ export default function StopBoard({g}) {
     <button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({stop: stop})}><Ic n="fa-map-location-dot" /></button>
     <button className={'ib' + (isFav ? ' on' : '')} title="Uložit do Mých míst" aria-label="Uložit" onClick={() => { if (isFav) C.saveFavs(C.favs().filter(f => f.st !== stop)); else C.addFav({name: s.name, lat: s.lat, lon: s.lon, st: stop, icon: 'fa-bus-simple'}, s.name); }}><Ic n="fa-star" s={isFav ? 'solid' : 'regular'} /></button>
    </>} />
-  <PlaceInput value={null} placeholder="Vyberte zastávku…" onPick={r => { if (r.st != null) { setStop(r.st); setLines(null); setOpen(null); } else C.nearestStops(r.lat, r.lon, 1, 3000).then(n => n.length && setStop(n[0][1].g)); }} />
+  <PlaceInput value={null} placeholder="Najít jinou zastávku…" onPick={r => { if (r.st != null) pick(r.st); else C.nearestStops(r.lat, r.lon, 1, 3000).then(n => n.length && pick(n[0][1].g)); }} />
+  {near && near.length > 1 ? <div className="near-row" data-lenis-prevent aria-label="Zastávky v okolí">{near.map(([d, x]) => <Chip key={x.g} on={x.g === stop} icon={stIcon(x.m || 0)} onClick={() => pick(x.g)}>{x.name} <small>{walkMin(d)} min</small></Chip>)}</div> : null}
   <div className="board-ctl">
    <Chip on={when == null && !ymd} onClick={() => { setWhen(null); setYmd(null); }}>Nyní</Chip>
    <input type="time" value={MG.hm2(when != null ? when : c.m)} onChange={e => { const [hh, mm] = e.target.value.split(':').map(Number); if (isFinite(hh)) setWhen(hh * 60 + mm); }} />
@@ -59,8 +89,8 @@ export default function StopBoard({g}) {
    <button className="btn sm ghost" onClick={() => nav.connTo(null, {kind: 'stop', name: s.name, lat: s.lat, lon: s.lon, st: stop})}><Ic n="fa-route" /> Spojení odsud</button>
   </div>
   <div className="board-st">
-   <span className={'livedot' + (LV.on ? ' ok' : ' off')}><i /></span>
-   <span>{LV.on ? (nLive ? 'Živě: ' + nLive + ' ' + (nLive === 1 ? 'spoj' : nLive < 5 ? 'spoje' : 'spojů') + ' na trase' : 'Živě – vozidla těchto spojů zatím nevidíme') + (upd ? ' · ' + MG.hm2(MG.nowMin() - (Date.now() - upd) / 60000) : '') : 'Podle jízdního řádu'}</span>
+   <span className="livedot ok"><i /></span>
+   <span>{(nLive ? 'Živě: ' + nLive + ' ' + (nLive === 1 ? 'spoj' : nLive < 5 ? 'spoje' : 'spojů') + ' na trase' : 'Živě – vozidla těchto spojů zatím nevidíme') + (upd ? ' · ' + MG.hm2(MG.nowMin() - (Date.now() - upd) / 60000) : '')}</span>
    <button className="link" onClick={() => MG.live.tick()}><Ic n="fa-rotate" /> Obnovit</button>
   </div>
   {wx ? <div className="board-wx"><Ic n={wx.ic} /> {wx.t} °C · {wx.txt}</div> : null}

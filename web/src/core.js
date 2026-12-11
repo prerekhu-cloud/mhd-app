@@ -51,7 +51,11 @@ export const boot = (onStage) => bootP || (bootP = (async () => {
  await D.loadAll();
  onStage && onStage('Hotovo', 1);
  D.loadIdx().catch(() => {});
+ /* živé polohy a zpoždění jsou v mhdGO 2 vždy zapnuté */
+ LV.on = true; MG.store.set('live', true);
  LV.start();
+ /* worker pana Linky: stav rádce a případně Mapbox token (proměnná MAPBOX_TOKEN na workeru) */
+ setTimeout(() => { try { AI.workerStatus(); } catch (_) {} }, 1500);
  return true;
 })());
 
@@ -67,3 +71,6 @@ export const czN = (n, a, b, c) => n === 1 ? a : n >= 2 && n <= 4 ? b : c;
 export const fmtDur = m => C.fmtDur(m);
 export const clk = () => C.clk();
 export const shortName = (n, city) => D.shortName(n, city || '');
+
+/* Mapbox token (jako v OpavaGO): vložený při sestavení, uložený v Nastavení, z adresy #mapbox=… nebo z workeru pana Linky */
+export const mbToken = () => { const t = MG.cfg.MAPBOX || ''; return /^pk\./.test(t) ? t : ''; };

@@ -1,14 +1,14 @@
 {
  "name": "mhdGO – doprava v celé ČR",
  "short_name": "mhdGO",
- "description": "MHD, regionální autobusy a vlaky celé České republiky: odjezdy, spojení, živá zpoždění, AI rádce Linka, počasí a mapa s trasami.",
+ "description": "MHD, regionální autobusy a vlaky celé České republiky: odjezdy, spojení, živá zpoždění, AI rádce pan Linka, počasí a mapa s trasami (2D i 3D).",
  "lang": "cs",
  "start_url": "./mhdgo.html",
  "scope": "./",
  "display": "standalone",
  "orientation": "any",
- "background_color": "#1219b8",
- "theme_color": "#1219b8",
+ "background_color": "#f6f6f6",
+ "theme_color": "#f73b20",
  "icons": [
   {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
   {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}

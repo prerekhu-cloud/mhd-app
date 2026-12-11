@@ -89,7 +89,7 @@ async function aiProxy(req, env, url) {
  const json = (o, st) => new Response(JSON.stringify(o), {status: st || 200, headers: Object.assign({'Content-Type': 'application/json'}, h)});
  const err = (st, type, message) => json({type: 'error', error: {type, message}}, st);
  if (req.method === 'OPTIONS') return new Response(null, {headers: h});
- if (url.pathname === '/ai/status') return json({enabled: on, open, code: on && !open, model: env.AI_MODEL || null});
+ if (url.pathname === '/ai/status') return json({enabled: on, open, code: on && !open, model: env.AI_MODEL || null, mapbox: env.MAPBOX_TOKEN && /^pk\./.test(env.MAPBOX_TOKEN) ? env.MAPBOX_TOKEN : null});
  if (url.pathname !== '/ai/v1/messages' || req.method !== 'POST') return err(404, 'not_found_error', 'Not found');
  if (!on) return err(403, 'permission_error', 'AI proxy is disabled on this worker');
  if (!open) { const auth = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.headers.get('x-api-key') || ''; if (!timingSafeEq(auth, env.AI_CODE)) return err(401, 'authentication_error', 'Invalid access code'); }

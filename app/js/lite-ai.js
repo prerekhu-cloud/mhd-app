@@ -13,8 +13,11 @@
   cfg: Object.assign({mode: '', key: '', code: '', model: 'claude-opus-5-5', web: true}, MG.store.get('ai', {}) || {})};
  const saveCfg = () => MG.store.set('ai', AI.cfg);
  try { const s = MG.store.get('ai-chat', null); if (s && Array.isArray(s.msgs) && Array.isArray(s.log)) { AI.msgs = s.msgs; AI.log = s.log; } } catch (_) {}
- const saveChat = () => { try { const o = {msgs: AI.msgs, log: AI.log.map(x => ({r: x.r, t: x.t, err: x.err, src: x.src}))}; if (JSON.stringify(o).length < 300000) MG.store.set('ai-chat', o); else MG.store.set('ai-chat', null); } catch (_) {} };
- const workerBase = () => { const w = MG.cfg.WORKER || ''; return w ? w.replace(/\/?(\?.*)?$/, '/') : ''; };
+ const saveChat = () => { try { const o = {msgs: AI.msgs, log: AI.log.map(x => ({r: x.r, t: x.t, err: x.err, src: x.src, act: x.act}))}; if (JSON.stringify(o).length < 300000) MG.store.set('ai-chat', o); else MG.store.set('ai-chat', null); } catch (_) {} };
+ const norm = w => w ? String(w).replace(/\/?(\?.*)?$/, '/') : '';
+ /* worker s rádcem: nejdřív worker pana Linky, jinak worker živých poloh (oba mají /ai) */
+ const workers = () => [...new Set([MG.cfg.AI_WORKER, MG.cfg.WORKER].map(norm).filter(Boolean))];
+ const workerBase = () => AI.base || workers()[0] || '';
 
  /* ---------- SDK a klient ---------- */
  let SDKP = null;
@@ -27,11 +30,21 @@
  }
  /* připraveno: vlastní klíč, nebo worker (otevřený rádce bez kódu, případně s přístupovým kódem) */
  const ready = () => (AI.cfg.mode === 'key' && /^sk-ant-/.test(AI.cfg.key || '')) || (AI.cfg.mode !== 'key' && !!AI.status && AI.status.enabled && (AI.status.open || !!AI.cfg.code));
- async function workerStatus() {
-  if (AI.status) return AI.status;
-  try { const r = await fetch(workerBase() + 'ai/status', {cache: 'no-store'}); const j = await r.json(); AI.status = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model}; }
-  catch (_) { AI.status = {enabled: false, open: false}; }
-  return AI.status;
+ async function workerStatus(fresh) {
+  if (AI.status && !(fresh && !AI.status.enabled)) return AI.status;
+  let first = null;
+  for (const b of workers()) {
+   try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
+    const r = await fetch(b + 'ai/status', {cache: 'no-store', signal: ac.signal}); clearTimeout(tm);
+    const j = await r.json(), st = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model, base: b};
+    if (j && j.mapbox && /^pk\./.test(j.mapbox) && !MG.cfg.MAPBOX) { MG.cfg.MAPBOX = j.mapbox; MG.emit && MG.emit('mapbox'); }
+    if (st.enabled && (st.open || AI.cfg.code)) { AI.base = b; return AI.status = st; }
+    if (!first) first = st;
+   } catch (_) {}
+  }
+  AI.base = first ? first.base : workers()[0];
+  return AI.status = first || {enabled: false, open: false};
  }
 
  /* ---------- nástroje (spouští je prohlížeč) ---------- */
@@ -155,6 +168,14 @@
   },
   async list_favorites() { return {favorites: A.favs().map(f => ({label: f.label, address_or_stop: f.name}))}; }
  };
+ /* tlačítka pod odpovědí (jako u Pávka v OpavaGO): otevřít spojení, odjezdy, trasu, počasí, jízdné */
+ function addAct(bot, tu) {
+  const i = tu.input || {}, a = tu.name === 'plan_trip' ? {k: 'conn', from: i.from || '', to: i.to} : tu.name === 'get_departures' ? {k: 'deps', stop: i.stop || ''} :
+   tu.name === 'walking_route' ? {k: 'walk', to: i.to, from: i.from || ''} : tu.name === 'get_weather' ? {k: 'wx'} : tu.name === 'get_ticket_info' ? {k: 'tix'} : tu.name === 'nearby_stops' ? {k: 'deps', stop: i.place || ''} : null;
+  if (!a) return; bot.act = bot.act || [];
+  const key = JSON.stringify(a); if (!bot.act.some(x => JSON.stringify(x) === key) && bot.act.length < 4) bot.act.push(a);
+ }
+ AI.resolve = resolvePlace;
  const toolLabel = (tu) => { const i = tu.input || {}; return ({plan_trip: 'Hledám spojení' + (i.from || i.to ? ' ' + (i.from || '') + ' → ' + (i.to || '') : ''), get_departures: 'Načítám odjezdy ' + (i.stop || ''), nearby_stops: 'Hledám zastávky v okolí', walking_route: 'Počítám pěší trasu', get_weather: 'Zjišťuji počasí', get_ticket_info: 'Zjišťuji jízdné', list_favorites: 'Dívám se do Mých míst'})[tu.name] || tu.name; };
  async function runTool(tu) {
   const t = TOOLS.find(x => x.name === tu.name);
@@ -167,7 +188,7 @@
  AI.workerStatus = workerStatus; AI.ready = () => ready(); AI.saveCfg = () => saveCfg(); AI.MODELS = MODELS;
 
  /* ---------- výzva a kontext ---------- */
- const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Uživatelé ti říkají Linka (maskot aplikace); když se představuješ, jsi Linka. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
+ const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Jmenuješ se pan Linka (maskot aplikace, zdvořilý pán v čepici průvodčího); když se představuješ, jsi pan Linka a uživateli vykáš. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
   'Zásady:\n' +
   '- Odjezdy, spojení, zpoždění, pěší trasy, počasí a ceny nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
@@ -204,7 +225,7 @@
  /* ---------- konverzace ---------- */
  AI.send = async (text) => {
   text = String(text || '').trim(); if (!text || AI.busy) return;
-  if (!ready()) { await workerStatus(); if (!ready()) { AI.show(true); return; } }
+  if (!ready()) { await workerStatus(true); if (!ready()) { if ($('ai-body')) AI.show(true); else { pushLog({r: 'u', t: text}); pushLog({r: 'err', t: 'Pan Linka se teď nemůže připojit (worker rádce neodpovídá). Zkuste to prosím za chvíli.'}); } return; } }
   const Anthropic = await sdk().catch(() => null);
   if (!Anthropic) { pushLog({r: 'err', t: 'Knihovnu rádce se nepodařilo načíst – zkontroluj připojení.'}); return; }
   AI.busy = true; paintInput();
@@ -237,7 +258,7 @@
     if (!tus.length) break;
     if (msg.stop_reason === 'max_tokens') { bot.err = 'Odpověď byla příliš dlouhá – zkus otázku zúžit.'; break; }
     const res = [];
-    for (const tu of tus) { bot.st = toolLabel(tu) + '…'; paintBot(bot); res.push(await runTool(tu)); }
+    for (const tu of tus) { bot.st = toolLabel(tu) + '…'; paintBot(bot); const r = await runTool(tu); res.push(r); if (!r.is_error) addAct(bot, tu); }
     if (bot.t && !/\n$/.test(bot.t)) bot.t += '\n\n';
     AI.msgs.push({role: 'user', content: res});
    }

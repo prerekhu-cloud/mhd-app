@@ -26,15 +26,29 @@ export const useNav = () => useContext(Nav);
 
 const TABS = [['home', 'Jízda', 'fa-bus-simple'], ['search', 'Hledat', 'fa-magnifying-glass'], ['map', 'Mapa', 'fa-map'], ['favs', 'Oblíbené', 'fa-star'], ['more', 'Více', 'fa-ellipsis']];
 
+/* tmavý vzhled: rozostřená modro-oranžová vlna se zrnem, pomalu se vlní (GSAP) */
+function Glow() {
+ const ref = useRef(null);
+ useEffect(() => {
+  if (!ref.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const [a, b, c] = ref.current.children;
+  const tl = gsap.timeline({repeat: -1, yoyo: true, defaults: {duration: 9, ease: 'sine.inOut'}});
+  tl.to(a, {x: 36, y: -24, rotation: -22}, 0).to(b, {x: -34, y: 20, rotation: -40}, 0).to(c, {x: -26, y: 30, rotation: -12, scale: 1.08}, 0);
+  return () => tl.kill();
+ }, []);
+ return <><div className="glow" ref={ref} aria-hidden="true"><i className="g1" /><i className="g2" /><i className="g3" /></div><div className="grain" aria-hidden="true" /></>;
+}
+
+export const Mark = () => <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17.5" r="3.2" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="18" cy="6.5" r="3.2" fill="currentColor" /><path d="M6 14.3C6 8.5 18 15.5 18 9.7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>;
+
 function Splash({stage, pct, err}) {
  return <div className="splash">
-  <div className="splash-ghost" aria-hidden="true">GO</div>
   <div className="splash-in">
    <div className="splash-logo"><SplitText text="mhdGO" tag="div" className="splash-name" delay={60} duration={.9} effect="rise" trigger="load" /></div>
    <div className="splash-sub">doprava v celé České republice</div>
    <div className="splash-bar"><i style={{width: Math.round((pct || 0) * 100) + '%'}} /></div>
    <div className="splash-st">{err ? 'Data se nepodařilo načíst – zkontroluj připojení.' : stage}</div>
-   {err ? <button className="btn pink" onClick={() => location.reload()}>Zkusit znovu</button> : null}
+   {err ? <button className="btn" onClick={() => location.reload()}>Zkusit znovu</button> : null}
   </div>
  </div>;
 }
@@ -42,8 +56,9 @@ function Splash({stage, pct, err}) {
 function BottomNav({tab, onTab, depth}) {
  const ref = useRef(null), ind = useRef(null);
  useLayoutEffect(() => {
-  const b = ref.current && ref.current.querySelector('button.on'); if (!b || !ind.current) return;
-  gsap.to(ind.current, {x: b.offsetLeft, width: b.offsetWidth, duration: .45, ease: 'power3.out'});
+  const b = ref.current && ref.current.querySelector('button.on'); if (!ind.current) return;
+  if (!b) { gsap.to(ind.current, {opacity: 0, duration: .2}); return; } /* otevřená stránka: žádná záložka není aktivní */
+  gsap.to(ind.current, {x: b.offsetLeft, width: b.offsetWidth, opacity: 1, duration: .45, ease: 'power3.out'});
  }, [tab, depth]);
  return <nav className="bnav" ref={ref} aria-label="Hlavní nabídka">
   <span className="bnav-ind" ref={ind} />
@@ -55,7 +70,7 @@ function TopBar({onSettings, onWx}) {
  useMGEvent('wx');
  const w = MG.app.wx;
  return <header className="topbar">
-  <button className="brand" onClick={() => window.dispatchEvent(new CustomEvent('mhdgo-home'))} aria-label="mhdGO – domů"><span className="brand-dot" /><b>mhd</b><i>GO</i></button>
+  <button className="brand" onClick={() => window.dispatchEvent(new CustomEvent('mhdgo-home'))} aria-label="mhdGO – domů"><Mark /><span><b>mhd</b><em>GO</em></span></button>
   <span className="sp" />
   <LiveDot />
   {w ? <button className="wxchip" onClick={onWx} title={'Počasí: ' + w.txt}><Ic n={w.ic} />{w.t}°</button> : null}
@@ -69,7 +84,10 @@ export default function App() {
  const [stack, setStack] = useState([]);
  const [search, setSearch] = useState({mode: 'conn', from: null, to: null, when: null, res: null, sel: 0, filt: {}, stopQ: null});
  const [mapOverlay, setMapOverlay] = useState(null);
- const [theme] = useStored('v2-theme', 'blue');
+ const [themePref] = useStored('v2-theme2', 'auto');
+ const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+ useEffect(() => { const mq = matchMedia('(prefers-color-scheme: dark)'), f = e => setSysDark(e.matches); mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => { mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f); }; }, []);
+ const theme = themePref === 'light' || themePref === 'dark' ? themePref : sysDark ? 'dark' : 'light';
  const lenis = useRef(null), main = useRef(null);
  useMGEvent(['favs', 'me']);
 
@@ -90,7 +108,7 @@ export default function App() {
   const l = lenis.current = new Lenis({autoRaf: true, lerp: .12, smoothWheel: true, syncTouch: false});
   return () => { l.destroy(); lenis.current = null; };
  }, []);
- useEffect(() => { document.documentElement.dataset.theme = theme; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = theme === 'light' ? '#f3f4ff' : '#1219b8'; }, [theme]);
+ useEffect(() => { document.documentElement.dataset.theme = theme; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = theme === 'dark' ? '#000000' : '#f6f6f6'; MG.emit('theme', theme); }, [theme]);
  /* tlačítko Zpět v prohlížeči / na Androidu zavře podstránku */
  useEffect(() => {
   const onPop = () => setStack(s => s.length ? s.slice(0, -1) : s);
@@ -119,6 +137,8 @@ export default function App() {
  const nav = {
   tab, setTab: goTab, push, pop, search, setSearch, mapOverlay,
   openStop: (g) => { push({type: 'stop', g}); },
+  /* Odjezdy: nejbližší zastávka podle polohy, nebo si uživatel najde vlastní (jako v OpavaGO) */
+  openDeps: () => { push({type: 'stop', g: null, near: true}); },
   openConnDetail: (i) => { setSearch(s => ({...s, sel: i})); push({type: 'conn', i}); },
   connTo: (to, from) => { setSearch(s => ({...s, mode: 'conn', to: to || s.to, from: from || s.from || (geo.me ? {kind: 'me', name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : null), res: null, go: Date.now()})); goTab('search'); },
   openMap: (ov) => { setMapOverlay(ov ? {...ov, at: Date.now()} : null); goTab('map'); },
@@ -128,13 +148,14 @@ export default function App() {
  let page = null;
  if (top) {
   const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, tix: Tickets, set: Settings}[top.type];
-  page = P ? <P key={top.type + (top.g || '') + (top.i || '')} {...top} /> : null;
+  page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '')} {...top} /> : null;
  } else {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];
  }
  const isMap = !top && tab === 'map';
  return <Nav.Provider value={nav}>
-  <ClickSpark sparkColor={theme === 'light' ? '#1219b8' : '#ffb3b8'} sparkSize={9} sparkRadius={18} sparkCount={7} duration={420}>
+  <Glow />
+  <ClickSpark sparkColor={theme === 'dark' ? '#f2a15c' : '#f73b20'} sparkSize={9} sparkRadius={18} sparkCount={7} duration={420}>
    <div className={'app' + (isMap ? ' is-map' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>

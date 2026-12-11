@@ -1,11 +1,12 @@
 {
   "name": "mhdgo-web",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && cp dist/index.html ../mhdgo.html && cp dist/index.html ../index.html"
+    "build": "vite build && cp dist/index.html ../mhdgo.html && cp dist/index.html ../index.html",
+    "build:mapbox": "MHDGO_WITH_TOKEN=1 vite build && cp ../dist/web/index.html ../dist/mhdgo.html"
   },
   "dependencies": {
     "@gsap/react": "2.1.2",

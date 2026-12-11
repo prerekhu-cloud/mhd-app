@@ -21,7 +21,9 @@ export function useNow(ms) {
 /* hodnota uložená v zařízení */
 export function useStored(key, def) {
  const [v, setV] = useState(() => MG.store.get(key, def));
- const set = useCallback((x) => { setV(prev => { const n = typeof x === 'function' ? x(prev) : x; MG.store.set(key, n); return n; }); }, [key]);
+ /* stejný klíč použitý jinde (např. vzhled v Nastavení a v kostře aplikace) se překreslí taky */
+ useEffect(() => { const f = (n) => setV(n); MG.on('store:' + key, f); return () => MG.off('store:' + key, f); }, [key]);
+ const set = useCallback((x) => { setV(prev => { const n = typeof x === 'function' ? x(prev) : x; MG.store.set(key, n); setTimeout(() => MG.emit('store:' + key, n), 0); return n; }); }, [key]);
  return [v, set];
 }
 /* odložené hledání (našeptávač) */
