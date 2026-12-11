@@ -5,8 +5,12 @@ import {Ic, LineBadge, DelayPill, Seg, Chip, Empty, Spinner, Sheet, useStagger} 
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
+import {scrollToEl} from '../ui.jsx';
 import {StopCard} from './Home.jsx';
 import AnimatedContent from '../bits/AnimatedContent.jsx';
+import {TimeSheet} from '../TimeWheel.jsx';
+import {BellBtn} from './Alerts.jsx';
+import {isFavConn, toggleFavConn} from './FavExtra.jsx';
 
 const CITY = new Set(['metro', 'tram', 'trol', 'mhd', 'lan', 'lod']);
 export const walkTotal = (c) => (c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0)) + c.legs.filter((l, i) => l.walk && i > 0 && l.from >= 0).reduce((s, l) => s + (l.dur || 0), 0) + (c.egress || 0);
@@ -20,7 +24,7 @@ export function ConnCard({res, c, onClick, sel}) {
  const today = res.ymd === now.ymd, mins = Math.round(dep + d0 - now.m), risk = lv.some(x => x.risk);
  const nd = Math.floor((dep + d0) / 1440), tag = today && mins <= 0 ? 'teď' : today && mins < 90 ? 'za ' + mins + ' min' : nd >= 1 ? (today ? 'zítra' : '+' + nd + ' d') : '';
  const wk = walkTotal(c), nm = i => D.stName(res.n.stArr[i]);
- return <button className={'ccard' + (sel ? ' sel' : '') + (risk ? ' risk' : '')} onClick={onClick}>
+ return <div role="button" tabIndex={0} className={'ccard' + (sel ? ' sel' : '') + (risk ? ' risk' : '')} onClick={onClick} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}>
   <div className="cc-top">
    <div className="cc-t">{tag ? <small className="cc-tag">{tag}</small> : null}<b>{MG.hm(dep + d0)}</b><i>–</i><b>{MG.hm(arr + dN)}</b></div>
    <div className="cc-lines">{rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} />)}<DelayPill x={lv[0] && lv[0].x} plan /></div>
@@ -31,23 +35,9 @@ export function ConnCard({res, c, onClick, sel}) {
     {i > 0 ? <div className="cc-xfer"><Ic n="fa-arrow-right-arrow-left" /> přestup {x.risk ? <b className="bad">– ohrožen zpožděním</b> : null}</div> : null}
     <div className="cc-ride"><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} /><span>{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span></div>
    </div>)}
-   {wk > 0 ? <div className="cc-walk"><Ic n="fa-person-walking" /> {wk} min pěšky celkem{c.egress > 0 ? ' · ' + c.egress + ' min do cíle' : ''}</div> : null}
+   <div className="cc-foot">{wk > 0 ? <span className="cc-walk"><Ic n="fa-person-walking" /> {wk} min pěšky celkem{c.egress > 0 ? ' · ' + c.egress + ' min do cíle' : ''}</span> : <span />}<BellBtn R={res} c={c} /></div>
   </div>
- </button>;
-}
-
-function TimeSheet({open, onClose, when, setWhen}) {
- const now = C.clk();
- const [t, setT] = useState(when ? MG.hm2(when.t) : MG.hm2(now.m)), [d, setD] = useState(when ? when.ymd : now.ymd);
- useEffect(() => { if (open) { setT(when ? MG.hm2(when.t) : MG.hm2(C.clk().m)); setD(when ? when.ymd : C.clk().ymd); } }, [open]);
- const max = D.core ? MG.ymdAdd(D.core.d0, D.core.nd - 1) : undefined;
- return <Sheet open={open} onClose={onClose} title="Čas odjezdu">
-  <div className="ts">
-   <div className="ts-row"><label>Čas<input type="time" value={t} onChange={e => setT(e.target.value)} /></label><label>Den<input type="date" value={d} min={D.core && D.core.d0} max={max} onChange={e => setD(e.target.value)} /></label></div>
-   <div className="ts-quick">{[['Teď', null], ['+15 min', 15], ['+30 min', 30], ['+1 h', 60]].map(([l, add]) => <Chip key={l} onClick={() => { if (add == null) { setWhen(null); onClose(); return; } const n = C.clk(); setT(MG.hm2(n.m + add)); setD(n.ymd); }}>{l}</Chip>)}</div>
-   <button className="btn pink wide" onClick={() => { const [hh, mm] = t.split(':').map(Number); setWhen({t: hh * 60 + mm, ymd: d}); onClose(); }}>Hledat od tohoto času</button>
-  </div>
- </Sheet>;
+ </div>;
 }
 
 function ConnSearch() {
@@ -78,6 +68,8 @@ function ConnSearch() {
    if (!r.results.length && !r.walkOnly) setMsg('Spojení nenalezeno. Zkus jiný čas nebo bližší zastávku.');
   } catch (e) { MG.err('raptor', e); setMsg('Při hledání nastala chyba.'); }
   setBusy(false);
+  /* po hledání (Enter, výběr cíle, tlačítko) posunout na výsledky */
+  if (!opt.append) setTimeout(() => scrollToEl(document.querySelector('.search .results') || document.querySelector('.search .status')), 120);
  };
  useEffect(() => { if (S.go && S.to) run(); }, [S.go]);
  const R = S.res;
@@ -101,19 +93,19 @@ function ConnSearch() {
  const wh = S.when;
  return <>
   <div className="card od">
-   <PlaceInput value={S.from} me placeholder="Odkud – zastávka nebo adresa" icon={<span className="od-dot a" />} onPick={r => set(s => ({...s, from: r}))} />
-   <PlaceInput value={S.to} placeholder="Kam – zastávka nebo adresa" icon={<span className="od-dot b" />} onPick={r => { set(s => ({...s, to: r, go: s.from || geo.me ? Date.now() : s.go})); }} />
+   <PlaceInput value={S.from} me near={S.to} placeholder="Odkud – zastávka nebo adresa" icon={<span className="od-dot a" />} onPick={r => set(s => ({...s, from: r, go: s.to ? Date.now() : s.go}))} />
+   <PlaceInput value={S.to} near={S.from} placeholder="Kam – zastávka nebo adresa" icon={<span className="od-dot b" />} onPick={r => { set(s => ({...s, to: r, go: s.from || geo.me ? Date.now() : s.go})); }} onEnterEmpty={() => run()} />
    <button className="swap" aria-label="Prohodit" title="Prohodit" onClick={() => set(s => ({...s, from: s.to, to: s.from, go: s.to && s.from ? Date.now() : s.go}))}><Ic n="fa-arrow-right-arrow-left" className="fa-rotate-90" /></button>
   </div>
   <div className="od-opts">
-   <Chip icon="fa-clock" on={!!wh} onClick={() => setTsOpen(true)}>{wh ? 'Odjezd ' + MG.hm2(wh.t) + (wh.ymd !== C.clk().ymd ? ' · ' + wh.ymd.slice(8) + '. ' + +wh.ymd.slice(5, 7) + '.' : '') : 'Odjezd teď'} <Ic n="fa-chevron-down" /></Chip>
+   <Chip icon="fa-clock" on={!!wh} onClick={() => setTsOpen(true)}>{wh ? 'Odjezd ' + MG.hm2(wh.t) + (wh.ymd !== C.clk().ymd ? ' · ' + +wh.ymd.slice(8) + '. ' + +wh.ymd.slice(5, 7) + '.' : '') : 'Odjezd teď'} <Ic n="fa-chevron-down" /></Chip>
    <span className="sp" />
    <Chip icon="fa-person-walking" on={!!S.walkOnly} onClick={() => set(s => ({...s, walkOnly: !s.walkOnly}))}>Jen pěšky</Chip>
   </div>
   <button className="btn pink wide big" onClick={() => run()} disabled={busy}>{busy ? <span className="spin" /> : <Ic n="fa-route" />} Najít spojení</button>
-  <TimeSheet open={tsOpen} onClose={() => setTsOpen(false)} when={wh} setWhen={w => { set(s => ({...s, when: w, go: s.to ? Date.now() : s.go})); }} />
+  <TimeSheet open={tsOpen} onClose={() => setTsOpen(false)} when={wh} onSet={w => { set(s => ({...s, when: w, go: s.to ? Date.now() : s.go})); }} />
   {msg ? <div className="status">{msg}</div> : null}
-  {walk ? <div className="card walkres"><Ic n="fa-person-walking" /><div><b>Pěšky {fmtDist(walk.len)}</b><small>asi {Math.round(walk.time)} min · po chodnících (OpenStreetMap)</small></div><button className="btn sm" onClick={() => nav.openMap({walk: {from: S.from || geo.me, to: S.to, r: walk}})}><Ic n="fa-map" /> Mapa</button></div> : null}
+  {walk ? <div className="card walkres"><Ic n="fa-person-walking" /><div><b>Pěšky {fmtDist(walk.len)}</b><small>asi {Math.ceil(walk.time)} min · po chodnících a přechodech</small></div><button className="btn sm" onClick={() => nav.openMap({walk: {from: S.from || geo.me, to: S.to, r: walk}})}><Ic n="fa-map" /> Mapa</button></div> : null}
   {R && R.walkOnly && !S.walkOnly ? <div className="card walkres small"><Ic n="fa-person-walking" /><div><b>Pěšky {fmtDist(R.walkOnly.dist)}</b><small>asi {R.walkOnly.dur} min bez MHD</small></div></div> : null}
   {R && R.results.length ? <AnimatedContent distance={24} duration={.5} trigger="mount">
    <div className="results">
@@ -122,6 +114,7 @@ function ConnSearch() {
      <Chip icon="fa-arrow-right" on={S.filt.direct} onClick={() => set(s => ({...s, filt: {...s.filt, direct: !s.filt.direct}}))}>Bez přestupu</Chip>
      <Chip icon="fa-bus" on={S.filt.city} onClick={() => set(s => ({...s, filt: {...s.filt, city: !s.filt.city}}))}>Jen MHD</Chip>
      <Chip icon="fa-person-walking" on={S.filt.walk} onClick={() => set(s => ({...s, filt: {...s.filt, walk: !s.filt.walk}}))}>Málo chůze</Chip>
+     <Chip icon="fa-star" on={isFavConn(S.from, S.to)} onClick={() => { toggleFavConn(S.from, S.to); set(s => ({...s})); }}>{isFavConn(S.from, S.to) ? 'V oblíbených' : 'Uložit'}</Chip>
      <Chip icon="fa-share-nodes" onClick={share}>Sdílet</Chip>
     </div>
     <div className="list" ref={listRef}>{shown.map(([c, i]) => <ConnCard key={keyOf(c)} res={R} c={c} onClick={() => nav.openConnDetail(i)} />)}</div>

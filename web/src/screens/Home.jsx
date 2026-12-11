@@ -5,32 +5,30 @@ import {Ic, LineBadge, Seg, Empty, Spinner, useStagger, until} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow, useStored} from '../hooks.js';
-import {gsap} from 'gsap';
 import Counter from '../bits/Counter.jsx';
 import {LINKA_SVG} from '../linka.js';
 import SplitText from '../bits/SplitText.jsx';
 import SpotlightCard from '../bits/SpotlightCard.jsx';
 import Magnet from '../bits/Magnet.jsx';
+import {favLines, favConns, FavLineCard, FavConnCard} from './FavExtra.jsx';
 
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 const DOW = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
 export const Arrow = ({className}) => <svg className={'arrow ' + (className || '')} viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 17.5 17.5 6.5M8.5 6.5h9v9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
-/* hlavička úvodu: světlý vzhled jako jeton.com (korálový přechod s koulí), tmavý jako přiložený obrázek */
+/* hlavička úvodu (podle přiloženého obrázku): velké tenké verzálky „Kam jedete?“; na telefonu na výšku jen malá, aby bylo hned vidět hledání a zastávky */
 function Hero() {
  const nav = useNav(); useNow(1000); useMGEvent('wx');
  const p = MG.pragueParts(MG.now()), w = MG.app.wx;
  const dow = DOW[new Date(p.ymd + 'T12:00:00Z').getUTCDay()];
- const orb = useRef(null);
- useEffect(() => { if (!orb.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return; const t = gsap.to(orb.current, {y: 14, x: -8, rotation: 8, duration: 5, ease: 'sine.inOut', yoyo: true, repeat: -1}); return () => t.kill(); }, []);
  return <section className="hero" aria-label="Kam jedete?">
-  <span className="hero-orb" ref={orb} aria-hidden="true" />
+  <div className="hero-mini"><span>{dow} {p.d}. {p.mo}.</span><b>{p.h}:{MG.pad(p.mi)}</b>{w ? <button onClick={() => nav.open('wx')} style={{color: 'inherit', letterSpacing: 'inherit', fontSize: 'inherit'}}><Ic n={w.ic} /> {w.t} °C</button> : null}</div>
   <div className="hero-top">
    <span>{dow} {p.d}. {p.mo}.</span>
    <button className="hero-arrow" onClick={() => nav.setTab('search')} aria-label="Hledat spojení" title="Hledat spojení"><Arrow /></button>
   </div>
   <SplitText text={greet()} tag="div" className="hero-hi" delay={35} duration={.7} effect="rise" textAlign="left" trigger="load" />
-  <h1 className="hero-q">Kam<br />jedete?</h1>
+  <h1 className="hero-q">Kam <br />jedete?</h1>
   <div className="hero-foot">
    <span className="hero-clock" aria-label={'Je ' + p.h + ':' + MG.pad(p.mi)}><Counter value={p.h} minDigits={2} fontSize={14} fontWeight="inherit" duration={.7} motionBlur={false} intro={false} />:<Counter value={p.mi} minDigits={2} fontSize={14} fontWeight="inherit" duration={.7} motionBlur={false} intro={false} /></span>
    <button onClick={() => nav.open('wx')}>{w ? <><Ic n={w.ic} /> {w.t} °C · {w.txt}</> : 'Počasí'}</button>
@@ -50,7 +48,7 @@ export function DepChips({g, n}) {
 }
 
 export function StopCard({s, dist, onClick}) {
- return <SpotlightCard className="scard" spotlightColor={isDark() ? "rgba(242,161,92,.18)" : "rgba(247,59,32,.10)"} theme={isDark() ? "dark" : "light"} intensity={.12}>
+ return <SpotlightCard className="scard" spotlightColor={isDark() ? "rgba(242,161,92,.18)" : "rgba(200,106,36,.10)"} theme={isDark() ? "dark" : "light"} intensity={.12}>
   <button className="scard-in" onClick={onClick}>
    <span className="scard-ic"><Ic n={stIcon(s.m || 0)} /></span>
    <span className="scard-tx"><b>{s.name}</b><DepChips g={s.g} /></span>
@@ -74,10 +72,10 @@ function Nearby() {
 
 function FavList() {
  const nav = useNav(); useMGEvent('favs');
- const F = C.favs(), ref = useRef(null);
- useStagger(ref, [F.length]);
- if (!F.length) return <Empty icon="fa-star" title="Zatím žádná oblíbená místa" action={<button className="btn pink" onClick={() => nav.setTab('favs')}><Ic n="fa-plus" /> Přidat Domů nebo Práci</button>}>Ulož si Domů, Práci nebo zastávku – spojení pak najdeš jedním klepnutím.</Empty>;
- return <div className="list" ref={ref}>{F.slice(0, 6).map((f, i) => <div key={i} className="fcard">
+ const F = C.favs(), FL = favLines(), FC = favConns(), ref = useRef(null);
+ useStagger(ref, [F.length + FL.length + FC.length]);
+ if (!F.length && !FL.length && !FC.length) return <Empty icon="fa-star" title="Zatím žádná oblíbená místa" action={<button className="btn pink" onClick={() => nav.setTab('favs')}><Ic n="fa-plus" /> Přidat Domů nebo Práci</button>}>Ulož si Domů, Práci, zastávku, linku nebo spojení – nejbližší odjezd pak uvidíš hned tady.</Empty>;
+ return <div className="list" ref={ref}>{FC.slice(0, 3).map(f => <FavConnCard key={f.id} f={f} />)}{FL.slice(0, 4).map(f => <FavLineCard key={f.id} f={f} />)}{F.slice(0, 6).map((f, i) => <div key={i} className="fcard">
   <span className="fcard-ic"><Ic n={f.icon || 'fa-star'} /></span>
   <span className="fcard-tx"><b>{f.label}</b><small>{f.name}</small></span>
   <button className="btn sm pink" onClick={async () => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, await C.mePoint())}><Ic n="fa-route" /> Sem</button>

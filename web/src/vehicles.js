@@ -39,3 +39,27 @@ export function placeAll(insts, b, center, cap) {
  if (center && res.length > cap) { res.forEach(it => it._dc = MG.dist(center[0], center[1], it.lat, it.lon) * (it.L.k === 'vlak' ? .6 : 1)); res.sort((a, b2) => a._dc - b2._dc); res.length = cap; }
  return res;
 }
+/* všechna vozidla ve výřezu: spoje z jízdního řádu (poloha a zpoždění živě, jinak odhad)
+   + živá vozidla, která se se spojem spárovat nepodařilo (aby na mapě byla opravdu všechna) */
+const EXTRA_L = {k: 'mhd', n: '?', c: '#5f6b7a', tc: '#ffffff'};
+export function vehiclesIn(b, center, cap, opt) {
+ opt = opt || {};
+ const ins = activeIn(b[0], b[1], b[2], b[3], opt), its = placeAll(ins, b, center, cap);
+ const LV = MG.live; if (!LV || !LV.on) return its;
+ const used = new Set(); for (const it of its) if (it.live) used.add(it.live);
+ /* spárované, ale mimo limit počtu – nekreslit znovu jako „cizí“ */
+ for (const it of ins) if (it.live) used.add(it.live);
+ const inB = v => v && isFinite(v.lat) && isFinite(v.lon) && v.lat >= b[0] && v.lat <= b[2] && v.lon >= b[1] && v.lon <= b[3];
+ const ex = [];
+ for (const t of LV.trains.values()) {
+  if (used.has(t) || !inB(t)) continue;
+  ex.push({key: 'xT' + t.num, extra: true, L: {k: 'vlak', n: '', cat: t.cat || '', c: '#5f6b7a', tc: '#fff'}, p: {n: [t.num]}, j: 0, lat: t.lat, lon: t.lon, head: t.head || '', x: {d: t.delay == null ? null : +t.delay, est: false, v: t}, live: t});
+ }
+ if (!opt.trainsOnly) for (const v of (LV.allBus ? LV.allBus() : [])) {
+  if (used.has(v) || !inB(v)) continue;
+  const id = v.plate || (v.cis && v.spoj ? v.cis + ':' + v.spoj : v.line + ':' + (v.head || '') + ':' + Math.round(v.lat * 300) + ':' + Math.round(v.lon * 300));
+  ex.push({key: 'xB' + (v.src || '') + id, extra: true, L: {...EXTRA_L, n: String(v.line || '?')}, p: null, j: 0, lat: v.lat, lon: v.lon, head: v.head || '', x: {d: v.delay == null ? null : +v.delay, est: false, v}, live: v});
+ }
+ if (center && its.length + ex.length > cap * 1.4) { ex.forEach(e => e._dc = MG.dist(center[0], center[1], e.lat, e.lon)); ex.sort((a, c) => a._dc - c._dc); ex.length = Math.max(0, Math.round(cap * 1.4) - its.length); }
+ return its.concat(ex);
+}

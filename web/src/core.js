@@ -29,7 +29,7 @@ C.locate = () => geo.locate();
 /* ---------- kontext pro rádce a živá data ---------- */
 export const ctx = {stop: null, conn: null, focus: []};
 C.ctx = () => ({stop: ctx.stop, conn: ctx.conn, center: ctx.focus[0] ? {lat: ctx.focus[0][0], lon: ctx.focus[0][1]} : null});
-C.wxPlace = () => ctx.wxPlace || (geo.me ? {name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : {name: 'Praha', lat: 50.0875, lon: 14.4213});
+C.wxPlace = () => (geo.me ? {name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : {name: 'Praha', lat: 50.0875, lon: 14.4213});
 /* oblast, pro kterou se stahují živé polohy: okolí polohy, otevřené zastávky, spojení, mapy */
 MG.liveBounds = (pad) => {
  const pts = [...ctx.focus]; if (geo.me) pts.push([geo.me.lat, geo.me.lon]);
@@ -66,7 +66,7 @@ export const lineLabel = (L, p, j) => L ? (L.k === 'vlak' ? D.trainLabel(L, p &&
 export const stIcon = m => m & 1 ? 'fa-train' : m & 4 ? 'fa-train-subway' : m & 2 ? 'fa-train-tram' : 'fa-bus-simple';
 export const hm = t => MG.hm2(t);
 export const fmtDist = d => MG.fmtDist(d);
-export const walkMin = d => Math.max(1, Math.round(d * 1.25 / 75));
+export const walkMin = d => Math.max(1, Math.ceil(d * 1.3 / 66)); /* vzdušnou čarou × 1,3, chůze 1,1 m/s */
 export const czN = (n, a, b, c) => n === 1 ? a : n >= 2 && n <= 4 ? b : c;
 export const fmtDur = m => C.fmtDur(m);
 export const clk = () => C.clk();

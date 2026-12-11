@@ -1,4 +1,4 @@
-/* Více – dlaždice ve stylu jeton.com (barevné čtverečky ikon) */
+/* Více – dlaždice (barevné kroužky ikon) */
 import React, {useRef} from 'react';
 import {Ic, useStagger} from '../ui.jsx';
 import {useNav} from '../App.jsx';
@@ -10,9 +10,10 @@ export default function More() {
  const T = [
   ['Odjezdy', 'fa-clock', 'green', () => nav.openDeps()],
   ['Najít zastávku', 'fa-location-dot', 'blue', () => { nav.setSearch(s => ({...s, mode: 'stops'})); nav.setTab('search'); }],
-  ['Spojení', 'fa-route', 'red', () => { nav.setSearch(s => ({...s, mode: 'conn'})); nav.setTab('search'); }],
   ['Pan Linka', null, 'linka', () => nav.openAI()],
+  ['Upozornění', 'fa-bell', 'warm', () => nav.open('alerts')],
   ['Jízdné', 'fa-ticket', 'amber', () => nav.open('tix')],
+  ['Účet', 'fa-user', 'violet', () => nav.open('acct')],
   ['Nastavení', 'fa-sliders', 'gray', () => nav.open('set')],
   ['Návod', 'fa-circle-question', 'gray', () => nav.open('set', {help: true})]
  ];

@@ -65,7 +65,7 @@ export default function Advisor({q}) {
     <textarea ref={inp} rows={1} value={text} placeholder="Zeptejte se pana Linky…" onChange={e => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(140, e.target.scrollHeight) + 'px'; }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} enterKeyHint="send" />
     <button className={'sendb' + (AI.busy ? ' busy' : '')} onClick={() => AI.busy ? AI.stop() : send()} aria-label={AI.busy ? 'Zastavit' : 'Odeslat'}><Ic n={AI.busy ? 'fa-stop' : 'fa-arrow-up'} /></button>
    </div>
-   <div className="lk-foot">Pan Linka používá model Claude od Anthropicu · odpovědi ověřte v odjezdech</div>
+   <div className="lk-foot">{AI.status && AI.status.engine === 'claude' ? 'Pan Linka používá model Claude od Anthropicu' : 'Pan Linka běží na Cloudflare Workers AI'} · odpovědi ověřte v odjezdech</div>
   </>}
  </div>;
 }

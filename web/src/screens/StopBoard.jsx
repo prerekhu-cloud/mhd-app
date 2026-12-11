@@ -5,7 +5,19 @@ import {Ic, LineBadge, DelayPill, PageHead, Chip, Empty, Spinner, useStagger, un
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
+import {TimeSheet} from '../TimeWheel.jsx';
+import {isFavLine, toggleFavLine} from './FavExtra.jsx';
 
+/* celostátní změna jízdních řádů je v noci na druhou neděli v prosinci; prvních ~6 týdnů po ní nemusí být data úplná */
+function afterChange(ymd) {
+ const y = +ymd.slice(0, 4), yy = ymd.slice(5, 7) === '01' ? y - 1 : y, d1 = new Date(Date.UTC(yy, 11, 1)).getUTCDay(), sun = 1 + (7 - d1) % 7 + 7;
+ const ch = yy + '-12-' + MG.pad(sun);
+ return ymd >= ch && ymd <= MG.ymdAdd(ch, 45) ? sun + '. 12.' : '';
+}
+function FavLineBtn({L}) {
+ useMGEvent('favs'); if (!L) return null; const on = isFavLine(L);
+ return <button className="btn sm ghost" onClick={() => toggleFavLine(L)}><Ic n="fa-star" s={on ? 'solid' : 'regular'} /> {on ? 'Linka v oblíbených' : 'Oblíbená linka'}</button>;
+}
 function Countdown({exp}) {
  useNow(1000);
  const c = C.clk(), s = Math.round(exp * 60 - c.s);
@@ -23,6 +35,7 @@ function TripStops({d, dl, ymd}) {
   <div className="trip-acts">
    <button className="btn sm" onClick={() => nav.openMap({trip: {pi: p.i, j: d.j, day: d.day, from: d.k}})}><Ic n="fa-map" /> Trasa na mapě</button>
    <button className="btn sm ghost" onClick={() => { const last = D.pl.get(p.s[n - 1]); const s = D.st.get(last.st); nav.connTo({kind: 'stop', name: s.name, lat: s.lat, lon: s.lon, st: s.g}, (() => { const b = D.st.get(D.pl.get(p.s[d.k]).st); return {kind: 'stop', name: b.name, lat: b.lat, lon: b.lon, st: b.g}; })()); }}><Ic n="fa-route" /> Spojení do cíle</button>
+   <FavLineBtn L={D.ln.get(p.l)} />
   </div>
  </div>;
 }
@@ -45,7 +58,7 @@ function StopChooser({onPick, locating}) {
 
 export default function StopBoard({g, near: nearMode}) {
  const nav = useNav();
- const [stop, setStop] = useState(g), [lines, setLines] = useState(null), [when, setWhen] = useState(null), [ymd, setYmd] = useState(null), [open, setOpen] = useState(null);
+ const [stop, setStop] = useState(g), [lines, setLines] = useState(null), [when, setWhen] = useState(null), [ymd, setYmd] = useState(null), [open, setOpen] = useState(null), [ts, setTs] = useState(false);
  const [near, setNear] = useState(null), [locating, setLocating] = useState(g == null);
  useMGEvent(['live', 'favs']); useNow(20000);
  const s = stop != null ? D.st.get(stop) : null;
@@ -84,10 +97,10 @@ export default function StopBoard({g, near: nearMode}) {
   {near && near.length > 1 ? <div className="near-row" data-lenis-prevent aria-label="Zastávky v okolí">{near.map(([d, x]) => <Chip key={x.g} on={x.g === stop} icon={stIcon(x.m || 0)} onClick={() => pick(x.g)}>{x.name} <small>{walkMin(d)} min</small></Chip>)}</div> : null}
   <div className="board-ctl">
    <Chip on={when == null && !ymd} onClick={() => { setWhen(null); setYmd(null); }}>Nyní</Chip>
-   <input type="time" value={MG.hm2(when != null ? when : c.m)} onChange={e => { const [hh, mm] = e.target.value.split(':').map(Number); if (isFinite(hh)) setWhen(hh * 60 + mm); }} />
-   <input type="date" value={day} min={D.core.d0} max={MG.ymdAdd(D.core.d0, D.core.nd - 1)} onChange={e => { setYmd(e.target.value || null); if (when == null) setWhen(Math.floor(c.m)); }} />
+   <Chip icon="fa-clock" on={when != null || !!ymd} onClick={() => setTs(true)}>{when != null || ymd ? (day !== c.ymd ? +day.slice(8) + '. ' + +day.slice(5, 7) + '. ' : '') + MG.hm2(when != null ? when : c.m) : 'Jiný čas'} <Ic n="fa-chevron-down" /></Chip>
    <button className="btn sm ghost" onClick={() => nav.connTo(null, {kind: 'stop', name: s.name, lat: s.lat, lon: s.lon, st: stop})}><Ic n="fa-route" /> Spojení odsud</button>
   </div>
+  <TimeSheet open={ts} onClose={() => setTs(false)} title="Odjezdy od" action="Ukázat odjezdy" when={when != null || ymd ? {ymd: day, t: when != null ? when : Math.floor(c.m)} : null} onSet={w => { if (!w) { setWhen(null); setYmd(null); return; } setWhen(w.t); setYmd(w.ymd === C.clk().ymd ? null : w.ymd); }} />
   <div className="board-st">
    <span className="livedot ok"><i /></span>
    <span>{(nLive ? 'Živě: ' + nLive + ' ' + (nLive === 1 ? 'spoj' : nLive < 5 ? 'spoje' : 'spojů') + ' na trase' : 'Živě – vozidla těchto spojů zatím nevidíme') + (upd ? ' · ' + MG.hm2(MG.nowMin() - (Date.now() - upd) / 60000) : '')}</span>
@@ -98,7 +111,7 @@ export default function StopBoard({g, near: nearMode}) {
    <button className={'lf all' + (!lines ? ' on' : '')} onClick={() => setLines(null)}>Vše</button>
    {all.map(L => <button key={L.i} className={'lf' + (lines && lines.has(L.i) ? ' on' : '')} style={{'--lc': L.c}} onClick={() => setLines(prev => { const n = new Set(prev || []); n.has(L.i) ? n.delete(L.i) : n.add(L.i); return n.size ? n : null; })}>{D.lineText(L)}</button>)}
   </div>
-  {!items.length ? <Empty icon="fa-calendar-xmark" title="V tuto dobu odsud nic nejede" /> : <div className="deps" ref={listRef}>
+  {!items.length ? <Empty icon="fa-calendar-xmark" title="V tuto dobu odsud nic nejede">{afterChange(day) ? 'Po celostátní změně jízdních řádů (' + afterChange(day) + ') dopravci doplňují nová data do registru CIS JŘ postupně – mhdGO je stahuje dvakrát týdně. Odjezdy ověřte i u dopravce.' : null}</Empty> : <div className="deps" ref={listRef}>
    {items.map(({d, x, exp, dl}) => { const k = d.p.i + ':' + d.j + ':' + d.day + ':' + d.k, op = open === k, L = d.L, hs = D.headsign(d.p, d.j);
     return <div key={k} className={'dep' + (op ? ' open' : '') + (x ? ' live' : '')}>
      <button className="dep-row" onClick={() => setOpen(op ? null : k)}>

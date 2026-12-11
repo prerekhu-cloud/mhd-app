@@ -1,6 +1,6 @@
 /* mhdGO – service worker: aplikace a knihovny z mezipaměti, data jízdních řádů nejdřív ze sítě */
-const SHELL = 'mhdgo-shell-v3', DATA = 'mhdgo-data-v1';
-const CORE = ['./', './mhdgo.html', './index.html', './mhdgo-lite.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const SHELL = 'mhdgo-shell-v4', DATA = 'mhdgo-data-v1';
+const CORE = ['./', './mhdgo.html', './index.html', './mhdgo-lite.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icons/notif-s-white.png', './icons/notif-s-black.png', './icons/badge-s.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA && k.startsWith('mhdgo-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const LIB = /unpkg\.com\/leaflet|cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome|api\.mapbox\.com\/mapbox-gl-js|fonts\.(googleapis|gstatic)\.com/;
@@ -14,4 +14,26 @@ self.addEventListener('fetch', e => {
  if (LIB.test(u) || (new URL(u).origin === self.location.origin && /\.(html|png|webmanifest)$|\/$/.test(new URL(u).pathname))) { /* aplikace a knihovny */
   e.respondWith(caches.match(req).then(hit => { const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(SHELL).then(x => x.put(req, c)); } return r; }).catch(() => hit); return hit || net; }));
  }
+});
+
+/* ---------- oznámení (Web Push z workeru pana Linky, každou minutu) ----------
+   ikona = jen písmeno S bez pozadí: bílé, když má zařízení tmavý vzhled, jinak černé; malá ikonka v liště = bílé S */
+const ICON = dark => new URL(dark ? 'icons/notif-s-white.png' : 'icons/notif-s-black.png', self.registration.scope).href;
+self.addEventListener('push', e => {
+ let m = {}; try { m = e.data ? e.data.json() : {}; } catch (_) { m = {title: 'mhdGO', body: e.data ? e.data.text() : ''}; }
+ const loud = m.silent === false || m.renotify === true;
+ e.waitUntil(self.registration.showNotification(m.title || 'mhdGO', {
+  body: m.body || '', tag: m.tag || 'mhdgo', renotify: !!(loud && m.tag), silent: !loud,
+  icon: ICON(!!m.dark), badge: new URL('icons/badge-s.png', self.registration.scope).href,
+  timestamp: m.ts || Date.now(), vibrate: loud ? [120, 60, 120] : undefined, requireInteraction: false,
+  data: {url: m.url || './', id: m.tag}
+ }));
+});
+self.addEventListener('notificationclick', e => {
+ e.notification.close();
+ const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+ e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(cs => {
+  for (const c of cs) if (c.url.startsWith(self.registration.scope) && 'focus' in c) return c.focus();
+  return self.clients.openWindow ? self.clients.openWindow(url) : null;
+ }));
 });

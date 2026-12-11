@@ -1,0 +1,123 @@
+/* Oblíbené linky a spojení (jako v OpavaGO): vždy ukazují nejbližší odjezd z nejbližší zastávky */
+import React, {useEffect, useMemo, useState} from 'react';
+import {MG, D, C, geo, walkMin, KIND_CZ} from '../core.js';
+import {Ic, LineBadge, Sheet, until} from '../ui.jsx';
+import {useNav} from '../App.jsx';
+import {useMGEvent, useNow} from '../hooks.js';
+
+export const favLines = () => MG.store.get('fav-linky', []) || [];
+export const favConns = () => MG.store.get('fav-spojeni', []) || [];
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const saveL = L => { MG.store.set('fav-linky', L); MG.emit('favs'); };
+const saveC = L => { MG.store.set('fav-spojeni', L); MG.emit('favs'); };
+
+/* linka se po změně jízdních řádů může přečíslovat – dohledá se podle čísla, druhu a města/systému */
+export const resolveLine = (f) => {
+ const L = D.ln.get(f.li); if (L && String(L.n) === String(f.n) && L.k === f.k) return L;
+ for (const x of D.ln.values()) if (String(x.n) === String(f.n) && x.k === f.k && (x.city || '') === (f.city || '') && (x.sys || '') === (f.sys || '')) return x;
+ return null;
+};
+export const isFavLine = (L) => favLines().some(f => f.li === L.i || (String(f.n) === String(L.n) && f.k === L.k && (f.city || '') === (L.city || '')));
+export const toggleFavLine = (L) => {
+ const F = favLines(), i = F.findIndex(f => f.li === L.i || (String(f.n) === String(L.n) && f.k === L.k && (f.city || '') === (L.city || '')));
+ if (i >= 0) { F.splice(i, 1); saveL(F); MG.toast && MG.toast('Linka odebrána z oblíbených'); return false; }
+ F.push({id: 'L' + L.i, li: L.i, n: String(L.n), k: L.k, city: L.city || '', sys: L.sys || ''}); saveL(F); MG.toast && MG.toast('Linka ' + D.lineText(L) + ' je v oblíbených'); return true;
+};
+const ptOf = p => p ? {name: p.name, lat: +(+p.lat).toFixed(6), lon: +(+p.lon).toFixed(6), st: p.st, kind: p.kind === 'me' ? 'me' : p.kind} : null;
+export const connKey = (a, b) => (a && a.kind === 'me' ? 'me' : a ? a.name : '') + '→' + (b ? b.name : '');
+export const isFavConn = (a, b) => favConns().some(f => f.id === connKey(a, b));
+export const toggleFavConn = (a, b) => {
+ const F = favConns(), id = connKey(a, b), i = F.findIndex(f => f.id === id);
+ if (i >= 0) { F.splice(i, 1); saveC(F); MG.toast && MG.toast('Spojení odebráno z oblíbených'); return false; }
+ F.push({id, from: ptOf(a), to: ptOf(b)}); saveC(F); MG.toast && MG.toast('Spojení uloženo do oblíbených'); return true;
+};
+
+/* nejbližší zastávka linky v daném směru k poloze uživatele (nebo k ref. bodu) */
+function nearestOnLine(L, dir, ref) {
+ let best = null, bd = 1e12;
+ for (const p of L.pats) {
+  if ((p.d ? 1 : 0) !== dir) continue;
+  for (let k = 0; k < p.s.length - 1; k++) {
+   const pl = D.pl.get(p.s[k]); if (!pl || !D.canBoard(p, k)) continue;
+   const d = MG.dist(ref.lat, ref.lon, pl.lat, pl.lon); if (d < bd) { bd = d; best = pl.st; }
+  }
+ }
+ return best == null ? null : {g: best, d: bd};
+}
+
+export function FavLineCard({f}) {
+ const nav = useNav(); useMGEvent(['live', 'me']); useNow(15000);
+ const L = resolveLine(f);
+ const rows = useMemo(() => {
+  if (!L) return [];
+  const ref = geo.me || C.refPt(), out = [];
+  for (const dir of [0, 1]) {
+   const n = nearestOnLine(L, dir, ref); if (!n) continue;
+   const items = C.depItems(n.g, {limit: 40, horizon: 240}).filter(x => x.d.L === L && (x.d.p.d ? 1 : 0) === dir).slice(0, 2);
+   out.push({g: n.g, d: n.d, items});
+  }
+  return out;
+ }, [L, geo.me && Math.round(geo.me.lat * 1000), geo.me && Math.round(geo.me.lon * 1000), Math.floor(Date.now() / 30000)]);
+ if (!L) return <div className="fcard"><span className="fcard-tx"><b>Linka {f.n}</b><small>v aktuálních jízdních řádech není</small></span><button className="ib sm" aria-label="Odebrat" onClick={() => saveL(favLines().filter(x => x.id !== f.id))}><Ic n="fa-trash" /></button></div>;
+ const c = C.clk();
+ return <div className="fcard big">
+  <div className="fcard-top"><LineBadge L={L} big /><span className="fcard-tx"><b>{cap(KIND_CZ[L.k] || 'linka')} {D.lineText(L)}</b><small>{L.city || L.sys || ''}</small></span>
+   <button className="ib sm" aria-label="Odebrat z oblíbených" title="Odebrat" onClick={() => toggleFavLine(L)}><Ic n="fa-star" /></button></div>
+  <div className="fl-dirs">{rows.map((r, i) => {
+   const x = r.items[0];
+   return <button key={i} className="fl-dir" onClick={() => nav.openStop(r.g)} style={{textAlign: 'left'}}>
+    <Ic n="fa-arrow-right" className="mut" /><span>{x ? D.headsign(x.d.p, x.d.j) : 'směr ' + (i + 1)} · {D.stName(r.g)} <small className="mut">({walkMin(r.d)} min pěšky)</small></span>
+    {x ? <b className={x.exp - c.m <= 1 ? 'now' : ''}>{until(x.exp, c.m)}{r.items[1] ? <small className="mut"> · {until(r.items[1].exp, c.m)}</small> : null}</b> : <small className="mut">teď nejede</small>}
+   </button>;
+  })}</div>
+ </div>;
+}
+
+export function FavConnCard({f}) {
+ const nav = useNav(); useMGEvent(['me']); const now = useNow(30000);
+ const [r, setR] = useState(null);
+ const from = f.from && f.from.kind === 'me' ? (geo.me ? {kind: 'me', name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : null) : f.from;
+ useEffect(() => {
+  if (!from || !f.to) return; let ok = true; const c = C.clk();
+  C.planTrip(from, f.to, c.ymd, Math.ceil(c.m), 2).then(x => { if (ok) setR(x && !x.err ? x : null); }).catch(() => ok && setR(null));
+  return () => { ok = false; };
+ }, [f.id, from && Math.round(from.lat * 500), from && Math.round(from.lon * 500), Math.floor(now / 120000)]);
+ const c = C.clk(), first = r && r.results && r.results[0];
+ let info = null;
+ if (first) {
+  const {dep, arr, rides} = C.connTimes(r, first), lv = C.connLive(r, first), d0 = lv[0] && lv[0].x && lv[0].x.d > 0 ? lv[0].x.d : 0;
+  const l0 = rides[0], st0 = D.stName(D.pl.get(l0.p.s[l0.bi]).st), t0 = C.legTimes(r, l0).dep + d0;
+  info = <div className="fs-row"><span className="fs-t">{MG.hm(dep + d0)}</span><span className="mut" style={{fontSize: 13}}>{until(t0, c.m) === 'teď' ? 'odjezd teď' : 'odjezd ' + until(t0, c.m)} z {st0} · {C.fmtDur(arr - dep)}</span><span className="fs-l">{rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} />)}</span></div>;
+ }
+ return <div className="fcard big">
+  <div className="fcard-top"><span className="fcard-ic"><Ic n="fa-route" /></span><span className="fcard-tx"><b>{f.from ? f.from.name : '?'} → {f.to ? f.to.name : '?'}</b><small>oblíbené spojení</small></span>
+   <button className="ib sm" aria-label="Odebrat z oblíbených" title="Odebrat" onClick={() => saveC(favConns().filter(x => x.id !== f.id))}><Ic n="fa-star" /></button></div>
+  {!from ? <small className="mut">Povolte polohu pro spojení odsud.</small> : info || <small className="mut">{r === null ? 'Hledám nejbližší spojení…' : 'Dnes už nic nejede'}</small>}
+  <div className="fcard-acts"><button className="btn sm pink" onClick={() => nav.connTo(f.to, from || undefined)}><Ic n="fa-magnifying-glass" /> Všechna spojení</button></div>
+ </div>;
+}
+
+/* výběr linky do oblíbených: zastávky v okolí → jejich linky, nebo hledání čísla linky */
+export function AddLineSheet({open, onClose}) {
+ useMGEvent('favs');
+ const [q, setQ] = useState('');
+ const lines = useMemo(() => {
+  if (!open) return [];
+  const ref = geo.me || C.refPt(), seen = new Set(), out = [];
+  const qq = q.trim().toLowerCase();
+  const near = [...D.st.values()].map(s => [MG.dist(ref.lat, ref.lon, s.lat, s.lon), s]).filter(x => x[0] < (qq ? 30000 : 2500)).sort((a, b) => a[0] - b[0]).slice(0, qq ? 400 : 60);
+  for (const [, s] of near) for (const L of D.stLines(s.g)) {
+   const k = D.lineText(L) + '|' + L.k + '|' + (L.city || ''); if (seen.has(k)) continue;
+   if (qq && !String(D.lineText(L)).toLowerCase().startsWith(qq)) continue;
+   seen.add(k); out.push(L);
+  }
+  return out.sort((a, b) => D.kindOrder.indexOf(a.k) - D.kindOrder.indexOf(b.k) || String(D.lineText(a)).localeCompare(String(D.lineText(b)), 'cs', {numeric: true})).slice(0, 120);
+ }, [open, q]);
+ return <Sheet open={open} onClose={onClose} title="Oblíbená linka">
+  <input className="inp" placeholder="Číslo linky, např. 204" value={q} onChange={e => setQ(e.target.value)} inputMode="search" style={{marginBottom: 12}} />
+  <div className="lab">{q ? 'Linky v okolí s tímto číslem' : 'Linky v okolí'}</div>
+  <div className="fl-pick">{lines.map(L => <span key={L.i} className={'ln' + (L.k === 'vlak' ? ' train' : '')} style={{'--lc': L.c || '#777', '--lt': L.tc || '#fff', outline: isFavLine(L) ? '3px solid var(--warm)' : 'none'}} role="button" tabIndex={0} onClick={() => toggleFavLine(L)}>{D.lineText(L)}</span>)}</div>
+  {!lines.length ? <p className="mut">Nic nenalezeno.</p> : null}
+  <button className="btn pink wide" onClick={onClose}><Ic n="fa-check" /> Hotovo</button>
+ </Sheet>;
+}

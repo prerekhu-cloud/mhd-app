@@ -2,7 +2,7 @@
 (function(){
  const D = MG.D;
  const R = MG.raptor = {};
- const WALK = 1.15 * 60 / 1.3; /* metrů za minutu (s ohledem na zákruty) ≈ 53 m/min */
+ const WALK = 1.1 * 60 / 1.3; /* chůze 1,1 m/s jako v OpavaGO, vzdušná čára × 1,3 na zákruty ≈ 51 m/min vzdušnou čarou */
  let net = null;
  function build() {
   /* index stanic a vzorů; staví se znovu po načtení dalšího balíčku */
@@ -115,7 +115,7 @@
     let L0 = lab[kk][s];
     while (!L0 && kk > 0) { kk--; L0 = lab[kk][s]; }
     if (!L0) break;
-    if (L0.walk) { legs.unshift({walk: true, from: L0.from, to: s, dist: L0.dist, dur: Math.max(1, Math.round(L0.dist / WALK))}); if (L0.from < 0) break; s = L0.from; continue; }
+    if (L0.walk) { legs.unshift({walk: true, from: L0.from, to: s, dist: L0.dist, dur: Math.max(1, Math.ceil(L0.dist / WALK))}); if (L0.from < 0) break; s = L0.from; continue; }
     legs.unshift({p: L0.p, j: L0.j, day: L0.day, prof: L0.prof, bi: L0.bi, ai: L0.ai, from: L0.from, to: s}); s = L0.from; kk--;
    }
    const eg = dstMap.get(bs) || 0;
@@ -166,7 +166,7 @@
    const a = results[i];
    if (results.some(b => b !== a && b.dep >= a.dep && b.arr <= a.arr && (b.dep > a.dep || b.arr < a.arr || (b.rounds || 0) < (a.rounds || 0)))) results.splice(i, 1);
   }
-  const walkOnly = direct < 1500 ? {walk: true, dur: Math.round(direct / WALK), dist: direct} : null;
+  const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
   return {results: results.slice(0, opt.count || 5), n, src, dst, walkOnly, qday};
  };
 })();

@@ -1,0 +1,74 @@
+/* Upozornění: zvoneček u spojení (kolik minut předem, upozornit na výstup) a stránka se všemi nastavenými upozorněními */
+import React, {useEffect, useState} from 'react';
+import {MG} from '../core.js';
+import {Ic, PageHead, Empty, Sheet, Chip} from '../ui.jsx';
+import {useNav} from '../App.jsx';
+import {useMGEvent, useNow} from '../hooks.js';
+import {ALERTS, LEADS, alertId} from '../alerts.js';
+
+const hmOf = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
+const dayOf = ms => { const a = new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric'}), t = a.format(new Date(ms)); return t === a.format(new Date()) ? 'dnes' : t === a.format(new Date(Date.now() + 864e5)) ? 'zítra' : t; };
+const leadTxt = m => m ? m + ' min předem' : 'při odjezdu';
+
+/* zvoneček – otevře nastavení upozornění pro spojení c */
+export function BellBtn({R, c, className}) {
+ useMGEvent('alerts');
+ const [open, setOpen] = useState(false);
+ const a = R && c ? ALERTS.get(alertId(R, c)) : null;
+ return <>
+  <button className={'ib sm bell' + (a ? ' on' : '') + (className ? ' ' + className : '')} aria-label={a ? 'Upozornění zapnuto' : 'Upozornit na spojení'} title={a ? 'Upozornění: ' + leadTxt(a.lead) : 'Upozornit na spojení'} onClick={e => { e.stopPropagation(); setOpen(true); }}><Ic n="fa-bell" s={a ? 'solid' : 'regular'} /></button>
+  {open ? <AlertSheet R={R} c={c} onClose={() => setOpen(false)} /> : null}
+ </>;
+}
+
+export function AlertSheet({R, c, onClose}) {
+ const id = alertId(R, c), old = ALERTS.get(id);
+ const [lead, setLead] = useState(old ? old.lead : MG.store.get('al-lead', 10)), [exit, setExit] = useState(old ? old.exit : !!MG.store.get('al-exit', false));
+ const [busy, setBusy] = useState(false), [err, setErr] = useState('');
+ const save = async () => {
+  setBusy(true); setErr('');
+  try { MG.store.set('al-lead', lead); MG.store.set('al-exit', exit); const a = await ALERTS.set(R, c, {lead, exit}); MG.toast && MG.toast(a && a.srv ? 'Upozornění zapnuto – přijde i při zavřené aplikaci' : 'Upozornění zapnuto'); onClose(); }
+  catch (e) { setErr(String(e.message || e)); }
+  setBusy(false);
+ };
+ return <Sheet open onClose={onClose} title="Upozornit na spojení">
+  <div className="lab">Kolik minut před odjezdem</div>
+  <div className="al-lead">{LEADS.map(m => <Chip key={m} on={lead === m} onClick={() => setLead(m)}>{m ? m + ' min' : 'při odjezdu'}</Chip>)}</div>
+  <div className="al-tg"><span><b>Upozornit i na výstup</b><small>2 minuty před přestupem a výstupem, pak „příjezd do cíle“</small></span><button className={'tgl' + (exit ? ' on' : '')} role="switch" aria-checked={exit} aria-label="Upozornit na výstup" onClick={() => setExit(!exit)} /></div>
+  <div className="note"><Ic n="fa-circle-info" />Oznámení se každou minutu přepíše: „za 8 min odjezd včas“ a po nástupu „za 20 min příjezd včas“, i se zpožděním. {/iPhone|iPad/.test(navigator.userAgent) ? 'Na iPhonu musí být mhdGO přidané na plochu (Sdílet → Přidat na plochu).' : 'Funguje i při zavřené aplikaci.'}</div>
+  {err ? <div className="warn">{err}</div> : null}
+  <button className="btn pink wide" onClick={save} disabled={busy}>{busy ? <span className="spin" /> : <Ic n="fa-bell" />} {old ? 'Uložit změny' : 'Zapnout upozornění'}</button>
+  {old ? <button className="btn ghost wide" style={{marginTop: 8}} onClick={() => { ALERTS.remove(id); onClose(); }}><Ic n="fa-bell-slash" /> Vypnout upozornění</button> : null}
+ </Sheet>;
+}
+
+export default function Alerts() {
+ const nav = useNav(); useMGEvent(['alerts', 'live', 'alerts-tick']); useNow(15000);
+ const L = ALERTS.active(), now = Date.now();
+ const [perm, setPerm] = useState(ALERTS.supported() ? Notification.permission : 'unsupported');
+ const [testMsg, setTestMsg] = useState('');
+ useEffect(() => { if (ALERTS.supported()) setPerm(Notification.permission); }, [L.length]);
+ return <div className="page alerts">
+  <PageHead eyebrow="Oznámení" title="Upozornění" icon={<Ic n="fa-bell" />} onClose={nav.pop} sub={L.length ? L.length + ' ' + (L.length === 1 ? 'spojení' : 'spojení') : ''} />
+  {!L.length ? <Empty icon="fa-bell" title="Žádná upozornění" action={<button className="btn pink" onClick={() => nav.setTab('search')}><Ic n="fa-magnifying-glass" /> Najít spojení</button>}>U spojení ve výsledcích hledání klepněte na zvoneček a zvolte, kolik minut předem upozornit.</Empty> :
+   <div className="list">{L.map(a => {
+    const s = ALERTS.state(a, now), g0 = a.legs[0], gN = a.legs[a.legs.length - 1];
+    const waiting = s.phase === 'odjezd' && s.m > a.lead;
+    return <div key={a.id} className="card al-card">
+     <div className="al-top"><div className="al-big">{waiting ? <>Upozorním <b>{hmOf(g0.dep - a.lead * 6e4)}</b></> : s.title}</div>
+      <button className="ib sm" aria-label="Zrušit upozornění" title="Zrušit" onClick={() => ALERTS.remove(a.id)}><Ic n="fa-xmark" /></button></div>
+     <div className="al-legs">{a.legs.map((g, i) => <div key={i}><span className={'ln' + (g.kind === 'Vlak' ? ' train' : '')} style={{'--lc': g.c || 'var(--acc)', '--lt': g.tc || 'var(--acc-ink)'}}>{g.kind === 'Vlak' ? g.line : g.kind + ' ' + g.line}</span><span><b>{hmOf(g.dep)}</b> {g.from} → <b>{hmOf(g.arr)}</b> {g.to}</span></div>)}</div>
+     <div className="al-meta"><span><Ic n="fa-calendar" s="regular" /> {dayOf(g0.dep)}</span><span><Ic n="fa-bell" s="regular" /> {leadTxt(a.lead)}</span>{a.exit ? <span><Ic n="fa-person-walking-arrow-right" /> i výstup</span> : null}
+      <span>{a.srv ? <><Ic n="fa-cloud" /> i při zavřené aplikaci</> : <><Ic n="fa-mobile-screen" /> jen v otevřené aplikaci</>}</span></div>
+     {!a.srv && a.why ? <small className="mut">Server: {a.why}</small> : null}
+     <span className="mut" style={{fontSize: 12.5}}>{a.from} → {a.to} · příjezd {hmOf(gN.arr)}</span>
+    </div>;
+   })}</div>}
+  <div className="sec-t">Oznámení v zařízení</div>
+  <div className="card">
+   <div className="set-row"><span><b>Povolení</b><small>{perm === 'granted' ? 'povoleno' : perm === 'denied' ? 'zakázáno – povolte v nastavení prohlížeče u tohoto webu' : perm === 'unsupported' ? 'tento prohlížeč oznámení neumí' : 'zatím nepovoleno'}</small></span>
+    {perm === 'default' ? <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Povolit</button> : null}</div>
+   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Zobrazeno z aplikace (server nedostupný).'); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(ALERTS.supported() ? Notification.permission : 'unsupported'); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
+  </div>
+ </div>;
+}

@@ -7,7 +7,6 @@ import {gsap} from 'gsap';
 import {MG, D, C, LV, boot, geo, ctx, setFocus} from './core.js';
 import {Ic, LiveDot, Spinner} from './ui.jsx';
 import ClickSpark from './bits/ClickSpark.jsx';
-import SplitText from './bits/SplitText.jsx';
 import Home from './screens/Home.jsx';
 import Search from './screens/Search.jsx';
 import StopBoard from './screens/StopBoard.jsx';
@@ -19,6 +18,10 @@ import Weather from './screens/Weather.jsx';
 import Tickets from './screens/Tickets.jsx';
 import Settings from './screens/Settings.jsx';
 import MapScreen from './screens/MapScreen.jsx';
+import Alerts from './screens/Alerts.jsx';
+import Account from './screens/Account.jsx';
+import {ALERTS} from './alerts.js';
+import {ACCT} from './account.js';
 import {useMGEvent, useStored} from './hooks.js';
 
 export const Nav = createContext(null);
@@ -26,31 +29,62 @@ export const useNav = () => useContext(Nav);
 
 const TABS = [['home', 'Jízda', 'fa-bus-simple'], ['search', 'Hledat', 'fa-magnifying-glass'], ['map', 'Mapa', 'fa-map'], ['favs', 'Oblíbené', 'fa-star'], ['more', 'Více', 'fa-ellipsis']];
 
-/* tmavý vzhled: rozostřená modro-oranžová vlna se zrnem, pomalu se vlní (GSAP) */
-function Glow() {
+/* pozadí: rozostřená modro-oranžová vlna se zrnem. Kreslí se do malého plátna (~150 px) roztaženého přes obrazovku,
+   takže se vždy stihne vykreslit celé (žádný černý pruh dole) a pomalu se vlní. Stejná ve světlém i tmavém vzhledu. */
+const WAVE = {
+ dark: {bg: '#000000', blobs: [[.06, .86, .5, .17, '29,92,179', .95], [.38, .62, .46, .13, '45,104,189', .8], [.6, .46, .3, .1, '120,118,170', .32], [.86, .27, .38, .14, '208,130,63', .9]], grain: [255, .07]},
+ light: {bg: '#f7f7f7', blobs: [[.06, .86, .5, .17, '91,149,214', .85], [.38, .62, .46, .13, '126,170,224', .7], [.6, .46, .3, .1, '190,160,180', .3], [.86, .27, .38, .14, '242,168,101', .85]], grain: [0, .06]}
+};
+const grainCache = {};
+const grainUrl = (theme) => {
+ if (grainCache[theme]) return grainCache[theme];
+ try {
+  const [v, a] = WAVE[theme].grain, c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), im = x.createImageData(128, 128);
+  for (let i = 0; i < im.data.length; i += 4) { im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = Math.random() * 255 * a * 2; }
+  x.putImageData(im, 0, 0); return (grainCache[theme] = 'url(' + c.toDataURL() + ')');
+ } catch (_) { return 'none'; }
+};
+function Wave({theme, paused}) {
  const ref = useRef(null);
  useEffect(() => {
-  if (!ref.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const [a, b, c] = ref.current.children;
-  const tl = gsap.timeline({repeat: -1, yoyo: true, defaults: {duration: 9, ease: 'sine.inOut'}});
-  tl.to(a, {x: 36, y: -24, rotation: -22}, 0).to(b, {x: -34, y: 20, rotation: -40}, 0).to(c, {x: -26, y: 30, rotation: -12, scale: 1.08}, 0);
-  return () => tl.kill();
- }, []);
- return <><div className="glow" ref={ref} aria-hidden="true"><i className="g1" /><i className="g2" /><i className="g3" /></div><div className="grain" aria-hidden="true" /></>;
+  const cv = ref.current; if (!cv) return;
+  const g = cv.getContext('2d'), P = WAVE[theme] || WAVE.light;
+  const size = () => { const W = 150, H = Math.max(90, Math.min(340, Math.round(W * innerHeight / Math.max(1, innerWidth)))); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } };
+  const draw = (t) => {
+   size(); const W = cv.width, H = cv.height, diag = Math.hypot(W, H), ang = Math.atan2(-H, W) * .82;
+   g.globalCompositeOperation = 'source-over'; g.fillStyle = P.bg; g.fillRect(0, 0, W, H);
+   P.blobs.forEach(([bx, by, rx, ry, col, a], k) => {
+    const s = t / 1000, dx = Math.sin(s * .21 + k * 1.7) * .045, dy = Math.cos(s * .17 + k * 2.3) * .035, sc = 1 + Math.sin(s * .13 + k) * .07;
+    g.save(); g.translate((bx + dx) * W, (by + dy) * H); g.rotate(ang + Math.sin(s * .11 + k) * .06); g.scale(rx * diag * sc, ry * diag * sc);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, 'rgba(' + col + ',' + a + ')'); gr.addColorStop(.55, 'rgba(' + col + ',' + (a * .45) + ')'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+    g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+   });
+  };
+  draw(performance.now());
+  if (paused || matchMedia('(prefers-reduced-motion: reduce)').matches) { const r = () => draw(performance.now()); addEventListener('resize', r); return () => removeEventListener('resize', r); }
+  let raf = 0, last = 0;
+  const loop = (t) => { raf = requestAnimationFrame(loop); if (document.hidden || t - last < 50) return; last = t; draw(t); };
+  raf = requestAnimationFrame(loop);
+  return () => cancelAnimationFrame(raf);
+ }, [theme, paused]);
+ return <><canvas className="wave" ref={ref} aria-hidden="true" /><div className="grain" aria-hidden="true" style={{backgroundImage: grainUrl(theme)}} /></>;
 }
 
-export const Mark = () => <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17.5" r="3.2" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="18" cy="6.5" r="3.2" fill="currentColor" /><path d="M6 14.3C6 8.5 18 15.5 18 9.7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>;
+/* logo: písmeno S z OpavaGO (bílé v tmavém, černé ve světlém vzhledu) */
+export const Mark = ({className}) => <svg className={className || 'brand-mark'} viewBox="-5 0 110 110" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M65 20H19A14 14 0 0 0 5 34V41A14 14 0 0 0 19 55H81A14 14 0 0 1 95 69V76A14 14 0 0 1 81 90H35" /><circle cx="80" cy="20" r="15" /><circle cx="20" cy="90" r="15" /></svg>;
 
-function Splash({stage, pct, err}) {
- return <div className="splash">
-  <div className="splash-in">
-   <div className="splash-logo"><SplitText text="mhdGO" tag="div" className="splash-name" delay={60} duration={.9} effect="rise" trigger="load" /></div>
-   <div className="splash-sub">doprava v celé České republice</div>
-   <div className="splash-bar"><i style={{width: Math.round((pct || 0) * 100) + '%'}} /></div>
-   <div className="splash-st">{err ? 'Data se nepodařilo načíst – zkontroluj připojení.' : stage}</div>
-   {err ? <button className="btn" onClick={() => location.reload()}>Zkusit znovu</button> : null}
-  </div>
- </div>;
+/* načítací obrazovka je přímo v index.html (zobrazí se hned, ještě před skriptem); tady jen ukazuje průběh a zmizí */
+function useSplash(ready, stage, err) {
+ useEffect(() => {
+  const el = document.getElementById('splash'); if (!el) return;
+  const bar = el.querySelector('.splash-bar i'), st = el.querySelector('.splash-st'), btn = el.querySelector('.splash-retry');
+  if (bar) bar.style.width = Math.round((stage[1] || 0) * 100) + '%';
+  if (st) st.textContent = err ? 'Data se nepodařilo načíst – zkontrolujte připojení.' : stage[0] || '';
+  if (btn) { btn.hidden = !err; btn.onclick = () => location.reload(); }
+  if (ready) { el.classList.add('out'); const t = setTimeout(() => el.remove(), 600); return () => clearTimeout(t); }
+ }, [ready, stage, err]);
 }
 
 function BottomNav({tab, onTab, depth}) {
@@ -66,15 +100,16 @@ function BottomNav({tab, onTab, depth}) {
  </nav>;
 }
 
-function TopBar({onSettings, onWx}) {
- useMGEvent('wx');
- const w = MG.app.wx;
+function TopBar({onSettings, onWx, onAlerts}) {
+ useMGEvent(['wx', 'alerts']);
+ const w = MG.app.wx, n = ALERTS.active().length;
  return <header className="topbar">
   <button className="brand" onClick={() => window.dispatchEvent(new CustomEvent('mhdgo-home'))} aria-label="mhdGO – domů"><Mark /><span><b>mhd</b><em>GO</em></span></button>
   <span className="sp" />
   <LiveDot />
+  <button className="ib" onClick={onAlerts} aria-label="Upozornění" title="Upozornění na spojení"><Ic n="fa-bell" s={n ? 'solid' : 'regular'} />{n ? <span className="badge">{n}</span> : null}</button>
   {w ? <button className="wxchip" onClick={onWx} title={'Počasí: ' + w.txt}><Ic n={w.ic} />{w.t}°</button> : null}
-  <button className="ib" onClick={onSettings} aria-label="Nastavení" title="Nastavení"><Ic n="fa-sliders" /></button>
+  <button className="ib hide-sm" onClick={onSettings} aria-label="Nastavení" title="Nastavení"><Ic n="fa-sliders" /></button>
  </header>;
 }
 
@@ -90,25 +125,26 @@ export default function App() {
  const theme = themePref === 'light' || themePref === 'dark' ? themePref : sysDark ? 'dark' : 'light';
  const lenis = useRef(null), main = useRef(null);
  useMGEvent(['favs', 'me']);
+ useSplash(ready, stage, err);
 
  /* start: data celé ČR, poloha, počasí */
  useEffect(() => {
-  boot((t, p) => setStage([t, p])).then(() => { setReady(true); setTimeout(() => setStage(['', 1]), 0); }).catch(e => { MG.err('boot', e); setErr(true); });
+  boot((t, p) => setStage([t, p])).then(() => { setReady(true); setTimeout(() => setStage(['', 1]), 0); ALERTS.start(); ACCT.start(); }).catch(e => { MG.err('boot', e); setErr(true); });
   (async () => { try { if (navigator.permissions) { const p = await navigator.permissions.query({name: 'geolocation'}); geo.perm = p.state; } } catch (_) {} if (geo.perm !== 'denied') geo.locate(); })();
  }, []);
  /* počasí do hlavičky (sdílené jádro) */
  useEffect(() => {
   if (!ready) return;
-  const load = async () => { try { const p = C.wxPlace(); const j = await C.weather(p.lat, p.lon), c = j.current; MG.app.wxData = j; MG.app.wx = {t: Math.round(c.temperature_2m), code: c.weather_code, txt: C.wxText(c.weather_code), ic: C.wxIc(c.weather_code, c.is_day), kind: C.wxKind(c.weather_code)}; MG.emit('wx'); } catch (e) { MG.err('wx', e); } };
-  load(); const t = setInterval(load, 15 * 60000); const onMe = () => { if (!MG.app.wx) load(); }; MG.on('me', onMe);
+  const load = async () => { try { const p = C.wxPlace(); const j = await C.weather(p.lat, p.lon), c = j.current; MG.app.wxData = j; MG.app.wxMe = !!geo.me; MG.app.wx = {t: Math.round(c.temperature_2m), code: c.weather_code, txt: C.wxText(c.weather_code), ic: C.wxIc(c.weather_code, c.is_day), kind: C.wxKind(c.weather_code)}; MG.emit('wx'); } catch (e) { MG.err('wx', e); } };
+  load(); const t = setInterval(load, 15 * 60000); const onMe = () => { if (!MG.app.wx || (!MG.app.wxMe && geo.me)) load(); }; MG.on('me', onMe);
   return () => { clearInterval(t); MG.off('me', onMe); };
  }, [ready]);
  /* plynulé posouvání (Lenis) */
  useEffect(() => {
-  const l = lenis.current = new Lenis({autoRaf: true, lerp: .12, smoothWheel: true, syncTouch: false});
-  return () => { l.destroy(); lenis.current = null; };
+  const l = lenis.current = MG.app.lenis = new Lenis({autoRaf: true, lerp: .12, smoothWheel: true, syncTouch: false});
+  return () => { l.destroy(); lenis.current = MG.app.lenis = null; };
  }, []);
- useEffect(() => { document.documentElement.dataset.theme = theme; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = theme === 'dark' ? '#000000' : '#f6f6f6'; MG.emit('theme', theme); }, [theme]);
+ useEffect(() => { document.documentElement.dataset.theme = theme; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = theme === 'dark' ? '#000000' : '#f7f7f7'; MG.emit('theme', theme); }, [theme]);
  /* tlačítko Zpět v prohlížeči / na Androidu zavře podstránku */
  useEffect(() => {
   const onPop = () => setStack(s => s.length ? s.slice(0, -1) : s);
@@ -147,21 +183,20 @@ export default function App() {
  };
  let page = null;
  if (top) {
-  const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, tix: Tickets, set: Settings}[top.type];
+  const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, tix: Tickets, set: Settings, alerts: Alerts, acct: Account}[top.type];
   page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '')} {...top} /> : null;
  } else {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];
  }
  const isMap = !top && tab === 'map';
  return <Nav.Provider value={nav}>
-  <Glow />
-  <ClickSpark sparkColor={theme === 'dark' ? '#f2a15c' : '#f73b20'} sparkSize={9} sparkRadius={18} sparkCount={7} duration={420}>
+  <Wave theme={theme} paused={isMap} />
+  <ClickSpark sparkColor={theme === 'dark' ? '#f2a15c' : '#c86a24'} sparkSize={9} sparkRadius={18} sparkCount={7} duration={420}>
    <div className={'app' + (isMap ? ' is-map' : '')}>
-    {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} /> : null}
+    {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
     <BottomNav tab={tab} onTab={goTab} depth={stack.length} />
    </div>
   </ClickSpark>
-  {!ready ? <Splash stage={stage[0]} pct={stage[1]} err={err} /> : null}
  </Nav.Provider>;
 }

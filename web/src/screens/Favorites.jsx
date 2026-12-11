@@ -6,6 +6,7 @@ import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent} from '../hooks.js';
 import {DepChips} from './Home.jsx';
+import {favLines, favConns, FavLineCard, FavConnCard, AddLineSheet} from './FavExtra.jsx';
 
 const ICONS = ['fa-house', 'fa-briefcase', 'fa-graduation-cap', 'fa-heart', 'fa-dumbbell', 'fa-cart-shopping', 'fa-hospital', 'fa-star', 'fa-bus-simple'];
 export function AddFav({open, onClose, preset}) {
@@ -19,8 +20,8 @@ export function AddFav({open, onClose, preset}) {
 }
 export default function Favorites() {
  const nav = useNav(); useMGEvent('favs');
- const [add, setAdd] = useState(null), ref = useRef(null);
- const F = C.favs(), has = n => F.some(f => f.label === n);
+ const [add, setAdd] = useState(null), [addLine, setAddLine] = useState(false), ref = useRef(null);
+ const F = C.favs(), FL = favLines(), FC = favConns(), has = n => F.some(f => f.label === n);
  useStagger(ref, [F.length]);
  return <div className="favs">
   <h1 className="big-t">Oblíbené</h1>
@@ -28,8 +29,12 @@ export default function Favorites() {
    {!has('Domů') ? <button className="chip dashed" onClick={() => setAdd('Domů')}><Ic n="fa-house" /> Domů <Ic n="fa-plus" /></button> : null}
    {!has('Práce') ? <button className="chip dashed" onClick={() => setAdd('Práce')}><Ic n="fa-briefcase" /> Práce <Ic n="fa-plus" /></button> : null}
    <button className="chip dashed" onClick={() => setAdd('')}><Ic n="fa-plus" /> Přidat místo</button>
+   <button className="chip dashed" onClick={() => setAddLine(true)}><Ic n="fa-bus" /> Přidat linku</button>
   </div>
-  {!F.length ? <Empty icon="fa-star" title="Zatím nic">Ulož si Domů, Práci nebo oblíbenou zastávku. Na úvodní obrazovce pak spojení najdeš jedním klepnutím.</Empty> :
+  {FC.length ? <><div className="sec-t">Spojení</div><div className="list">{FC.map(f => <FavConnCard key={f.id} f={f} />)}</div></> : null}
+  {FL.length ? <><div className="sec-t">Linky</div><div className="list">{FL.map(f => <FavLineCard key={f.id} f={f} />)}</div></> : null}
+  {(FC.length || FL.length) && F.length ? <div className="sec-t">Místa</div> : null}
+  {!F.length ? (FC.length || FL.length ? null : <Empty icon="fa-star" title="Zatím nic">Ulož si Domů, Práci, zastávku, linku (Přidat linku) nebo spojení (hvězdička ve výsledcích hledání). Na úvodní obrazovce pak hned uvidíš nejbližší odjezd.</Empty>) :
    <div className="list" ref={ref}>{F.map((f, i) => <div key={i} className="fcard big">
     <div className="fcard-top"><span className="fcard-ic"><Ic n={f.icon || 'fa-star'} /></span><span className="fcard-tx"><b>{f.label}</b><small>{f.name}</small></span>
      <button className="ib sm" title="Posunout nahoru" aria-label="Nahoru" disabled={!i} onClick={() => { const G = C.favs(); [G[i - 1], G[i]] = [G[i], G[i - 1]]; C.saveFavs(G); }}><Ic n="fa-arrow-up" /></button>
@@ -40,5 +45,6 @@ export default function Favorites() {
      <button className="btn sm ghost" onClick={() => nav.openMap({walk: {from: geo.me, to: {name: f.label, lat: f.lat, lon: f.lon}}})}><Ic n="fa-person-walking" /> Pěšky</button></div>
    </div>)}</div>}
   <AddFav key={add} open={add != null} preset={add || ''} onClose={() => setAdd(null)} />
+  <AddLineSheet open={addLine} onClose={() => setAddLine(false)} />
  </div>;
 }

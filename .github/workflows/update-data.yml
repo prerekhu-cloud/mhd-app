@@ -1,10 +1,12 @@
 name: Aktualizace dat mhdGO
 
-# Každé pondělí ráno stáhne aktuální jízdní řády CIS JŘ, PID GTFS a OSM,
+# Každé pondělí a čtvrtek ráno stáhne aktuální jízdní řády CIS JŘ, PID GTFS a OSM,
 # přepočítá balíčky okresů a uloží je do data/ v této větvi.
+# Čtvrtek navíc kvůli změnám jízdních řádů (např. 13. 12.): dopravci posílají data pro nové období postupně.
 on:
   schedule:
     - cron: "17 3 * * 1"
+    - cron: "17 3 * * 4"
   workflow_dispatch:
     inputs:
       bedekr:

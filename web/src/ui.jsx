@@ -1,5 +1,6 @@
 /* mhdGO 2 – drobné společné komponenty */
 import React, {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {gsap} from 'gsap';
 import {D, MG, C, LV, lineLabel, KIND_IC} from './core.js';
 import {useMGEvent} from './hooks.js';
@@ -65,12 +66,13 @@ export function Sheet({open, onClose, title, children}) {
  useEffect(() => { if (open && ref.current) gsap.fromTo(ref.current, {y: 60, opacity: 0}, {y: 0, opacity: 1, duration: .35, ease: 'power3.out'}); }, [open]);
  useEffect(() => { if (!open) return; const k = e => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [open]);
  if (!open) return null;
- return <div className="sheet-bg" onClick={e => e.target === e.currentTarget && onClose()}>
+ /* přímo do <body>: rodič s backdrop-filter by jinak „zachytil“ position: fixed */
+ return createPortal(<div className="sheet-bg" onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
   <div className="sheet" ref={ref} role="dialog" aria-modal="true" data-lenis-prevent>
    <div className="sheet-h"><b>{title}</b><button className="ib" onClick={onClose} aria-label="Zavřít"><Ic n="fa-xmark" /></button></div>
    {children}
   </div>
- </div>;
+ </div>, document.body);
 }
 
 /* stav živých dat (zelená tečka) */
@@ -92,4 +94,9 @@ export function useStagger(ref, deps, sel) {
   return () => tw.kill();
  }, deps);
 }
+/* plynulé posunutí na prvek (přes Lenis, pod horní lištu) */
+export const scrollToEl = (el, off) => {
+ if (!el) return; const o = off != null ? off : -76, l = MG.app && MG.app.lenis;
+ if (l) l.scrollTo(el, {offset: o, duration: .8}); else scrollTo({top: el.getBoundingClientRect().top + scrollY + o, behavior: 'smooth'});
+};
 export {KIND_IC};

@@ -1,0 +1,202 @@
+/* Upozornění na spojení (stejný princip jako v OpavaGO):
+   • zvoneček u spojení → uživatel zvolí, kolik minut předem upozornit, a případně i na výstup,
+   • worker pana Linky (Cloudflare, Cron každou minutu) posílá Web Push oznámení i při zavřené aplikaci
+     a každou minutu je přepisuje: „za 8 min odjezd včas“ → „za 20 min příjezd včas“, včetně živého zpoždění,
+   • když server nejde (nebo prohlížeč push neumí), posílá oznámení sama otevřená aplikace.
+   Počítá se v celých minutách hodin (stejně jako ukazují hodiny), proto oznámení nejsou o minutu pozadu. */
+import {MG, D, C, LV} from './core.js';
+
+const KEY = 'upozorneni';
+const KIND = {metro: 'Metro', tram: 'Tram', trol: 'Trol', mhd: 'Bus', regio: 'Bus', mezi: 'Bus', vlak: 'Vlak', lan: 'Lanovka', lod: 'Loď'};
+const W = () => { const u = MG.cfg.AI_WORKER || ''; return u && !u.endsWith('/') ? u + '/' : u; };
+export const LEADS = [0, 2, 5, 10, 15, 20, 30];
+
+/* minuty od půlnoci daného dne (Praha) → čas v ms */
+const offCache = new Map();
+const pragueOff = (ms) => { /* o kolik minut je Praha napřed před UTC */
+ const k = Math.floor(ms / 36e5); if (offCache.has(k)) return offCache.get(k);
+ const o = {}; new Intl.DateTimeFormat('en-US', {timeZone: 'Europe/Prague', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}).formatToParts(new Date(ms)).forEach(x => { o[x.type] = x.value; });
+ const v = Math.round((Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute) - Math.floor(ms / 6e4) * 6e4) / 6e4);
+ offCache.set(k, v); return v;
+};
+export const msOf = (ymd, min) => { const [y, m, d] = ymd.split('-').map(Number), g = Date.UTC(y, m - 1, d) + Math.round(min * 60) * 1000; return g - pragueOff(g - 2 * 36e5) * 6e4; };
+const hmOf = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
+
+/* stabilní id spojení (stejné spoje ve stejný den = stejné upozornění) */
+export const alertId = (R, c) => {
+ const s = R.ymd + '|' + c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j + ':' + l.day + ':' + l.bi + ':' + l.ai).join('|');
+ let h1 = 0x811c9dc5, h2 = 0x1b873593;
+ for (let i = 0; i < s.length; i++) { const ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 16777619); h2 = Math.imul(h2 ^ ch, 2246822519); }
+ return 'c' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+};
+
+/* jízdy spojení ve tvaru, který čte server (časy v ms, klíče pro živé zpoždění, body trasy s minutami od odjezdu) */
+export const buildLegs = (R, c) => c.legs.filter(l => !l.walk).map(l => {
+ const L = D.ln.get(l.p.l) || {}, t = C.legTimes(R, l), p = l.p, prof = l.prof, head = D.headsign(p, l.j);
+ const pts = [];
+ for (let k = l.bi; k <= l.ai; k++) { const pl = D.pl.get(p.s[k]); if (pl) pts.push([+pl.lat.toFixed(5), +pl.lon.toFixed(5), p.arr[prof][k] - p.dep[prof][l.bi]]); }
+ const step = Math.ceil(pts.length / 80), pp = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+ const train = L.k === 'vlak', num = p.n ? p.n[l.j] : '';
+ return {
+  kind: KIND[L.k] || 'Bus', line: train ? D.trainLabel(L, num) : D.lineText(L), c: L.c || '', tc: L.tc || '',
+  from: D.stName(D.pl.get(p.s[l.bi]).st), to: D.stName(D.pl.get(p.s[l.ai]).st), head,
+  dep: msOf(R.ymd, t.dep), arr: msOf(R.ymd, t.arr),
+  lv: {n: train && num ? String(num) : '', cis: (L.cis || []).map(String), spoj: p.c ? +p.c[l.j] || 0 : 0, line: String(L.n || ''), sys: L.sys || '', city: L.city || '', head, odis: /ODIS/.test(L.sys || '')},
+  pts: pp
+ };
+});
+
+/* ---------- texty oznámení (stejné jako na serveru) ---------- */
+const minOf = ms => Math.floor(ms / 60000);
+const stavTxt = d => d == null ? '' : d <= 0 ? 'včas' : 'zpoždění ' + d + ' min';
+const za = m => m <= 0 ? 'teď' : 'za ' + m + ' min';
+const tm = (ms, d) => hmOf(ms) + (d > 0 ? ' (+' + d + ')' : '');
+export function alertText(a, now, delays) {
+ const L = a.legs, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0), nowM = minOf(now);
+ for (let i = 0; i < L.length; i++) {
+  const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
+  const head = g.kind + ' ' + g.line;
+  if (nowM <= depM) {
+   const m = depM - nowM;
+   return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: za(m) + ' odjezd' + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: head + '\n' + tm(g.dep, pos(di)) + ' ' + g.from + '\n' + tm(g.arr, pos(di)) + ' ' + g.to};
+  }
+  if (nowM < arrM) {
+   const m = arrM - nowM, nx = L[i + 1];
+   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: za(m) + (nx ? ' přestup' : ' příjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: '→ ' + tm(g.arr, pos(di)) + ' ' + g.to + (nx ? '\npak ' + nx.kind + ' ' + nx.line + ' v ' + hmOf(nx.dep) : '')};
+  }
+ }
+ const g = L[L.length - 1];
+ return {phase: 'cil', leg: L.length - 1, m: 0, title: 'příjezd do cíle', body: g.to};
+}
+
+/* živé zpoždění jízdy z dat v aplikaci (vlaky podle čísla, autobusy podle linky a spoje, jinak nejbližší vůz linky) */
+const fold = s => MG.fold ? MG.fold(s || '') : String(s || '').toLowerCase();
+export function liveDelay(g) {
+ const lv = g.lv; if (!lv || !LV.on) return null;
+ if (lv.n) { const t = LV.trains.get(lv.n); return t && t.delay != null ? +t.delay : null; }
+ const V = LV.allBus ? LV.allBus() : [];
+ for (const v of V) if (lv.spoj && v.spoj && +v.spoj === lv.spoj && ((v.cis && lv.cis.includes(String(v.cis))) || (v.src === 'PID' && String(v.line) === lv.line) || (v.city && lv.city && v.city === lv.city && String(v.line) === lv.line))) return v.delay == null ? null : +v.delay;
+ const now = Date.now(), dm = (now - g.dep) / 6e4, pts = g.pts || [];
+ if (!pts.length || dm < -3 || now > g.arr + 30 * 6e4) return null;
+ let best = null, bd = 1e9; const hf = fold(lv.head || g.head).split(' ').pop();
+ for (const v of V) {
+  if (String(v.line) !== lv.line || (v.cis && v.spoj) || v.delay == null) continue;
+  const m = dm - Math.max(-5, +v.delay); let q = pts[0];
+  for (let k = 1; k < pts.length; k++) { if (pts[k][2] >= m) { const a = pts[k - 1], b = pts[k], f = b[2] > a[2] ? Math.min(1, Math.max(0, (m - a[2]) / (b[2] - a[2]))) : 0; q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; break; } q = pts[k]; }
+  const ok = !hf || fold(v.head).includes(hf), dd = MG.dist(v.lat, v.lon, q[0], q[1]) * (ok ? 1 : 4);
+  if (dd < bd) { bd = dd; best = v; }
+ }
+ return best && bd < 2500 ? +best.delay : null;
+}
+
+/* ---------- Web Push ---------- */
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const sysDark = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (_) { return false; } };
+const swReg = async () => {
+ if (!('serviceWorker' in navigator)) return null;
+ const r = await navigator.serviceWorker.getRegistration().catch(() => null);
+ if (!r) return null;
+ return Promise.race([navigator.serviceWorker.ready, new Promise(res => setTimeout(() => res(null), 4000))]);
+};
+async function pushSub() {
+ const reg = await swReg(); if (!reg || !reg.pushManager || !W()) return null;
+ const k = await fetch(W() + 'push/klic').then(r => r.ok ? r.json() : null).catch(() => null);
+ if (!k || !k.klic) return null;
+ let s = await reg.pushManager.getSubscription();
+ if (s && MG.store.get('push-klic', '') !== k.klic) { try { await s.unsubscribe(); } catch (_) {} s = null; }
+ if (!s) s = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(k.klic)});
+ MG.store.set('push-klic', k.klic);
+ return s.toJSON();
+}
+async function post(path, body) {
+ const r = await fetch(W() + path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+ const j = await r.json().catch(() => ({}));
+ if (!r.ok) throw new Error(j.error || j.chyba || ('HTTP ' + r.status));
+ return j;
+}
+
+/* ---------- oznámení přímo z aplikace (záloha) ---------- */
+async function showLocal(a, s, loud) {
+ const opt = {body: s.body, tag: 'mhdgo-' + a.id, silent: !loud, renotify: !!loud, icon: sysDark() ? 'icons/notif-s-white.png' : 'icons/notif-s-black.png', badge: 'icons/badge-s.png', data: {id: a.id}, timestamp: Date.now()};
+ try {
+  const reg = await swReg();
+  if (reg && reg.showNotification) { await reg.showNotification(s.title, opt); return; }
+  if ('Notification' in window && Notification.permission === 'granted') new Notification(s.title, opt);
+ } catch (e) { MG.err && MG.err('notif', e); }
+}
+
+export const ALERTS = {
+ supported: () => 'Notification' in window,
+ pushOk: () => 'serviceWorker' in navigator && 'PushManager' in window,
+ list: () => MG.store.get(KEY, []) || [],
+ save(L) { MG.store.set(KEY, L); MG.emit('alerts'); },
+ active() { const now = Date.now(); return this.list().filter(a => a.legs && a.legs.length && a.legs[a.legs.length - 1].arr + 5 * 6e4 > now); },
+ get(id) { return this.list().find(a => a.id === id) || null; },
+ delays(a) { return a.legs.map(g => liveDelay(g)); },
+ state(a, now) { return alertText(a, now || Date.now(), this.delays(a)); },
+
+ /* zapnout upozornění na spojení c z výsledků R */
+ async set(R, c, opt) {
+  if (this.supported() && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (_) {} }
+  if (this.supported() && Notification.permission === 'denied') throw new Error('Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu.');
+  const id = alertId(R, c), legs = buildLegs(R, c), old = this.get(id);
+  const a = {id, lead: opt.lead, exit: !!opt.exit, legs, from: R.from && R.from.name, to: R.to && R.to.name, created: old ? old.created : Date.now(), f: old ? old.f || {} : {}, srv: false};
+  this.save([a, ...this.list().filter(x => x.id !== id)].slice(0, 20));
+  await this.sync(a);
+  return this.get(id);
+ },
+ async sync(a) {
+  let srv = false, why = '';
+  try {
+   const sub = this.pushOk() ? await pushSub() : null;
+   if (sub) { await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g))}); srv = true; }
+   else why = !this.pushOk() ? 'prohlížeč neumí push' : !(await swReg()) ? 'aplikace není nainstalovaná jako web (service worker)' : 'server nedostupný';
+  } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
+  const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); }
+  return srv;
+ },
+ async remove(id) {
+  this.save(this.list().filter(a => a.id !== id));
+  try { const reg = await swReg(); const s = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (s) await post('push/zrusit', {endpoint: s.endpoint, id}); } catch (_) {}
+  try { const reg = await swReg(); const ns = reg ? await reg.getNotifications({tag: 'mhdgo-' + id}) : []; ns.forEach(n => n.close()); } catch (_) {}
+ },
+ async test() {
+  if (this.supported() && Notification.permission === 'default') await Notification.requestPermission();
+  const sub = this.pushOk() ? await pushSub().catch(() => null) : null;
+  if (sub) { await post('push/test', {sub, dark: sysDark()}); return 'push'; }
+  await showLocal({id: 'test'}, {title: 'Oznámení mhdGO fungují', body: 'Dokud je aplikace otevřená. Pro oznámení i po zavření nainstalujte mhdGO na plochu.'}, true);
+  return 'local';
+ },
+
+ /* smyčka v otevřené aplikaci: úklid, opakované odeslání na server, záložní oznámení */
+ start() {
+  if (this._t) return;
+  const tick = async () => {
+   const now = Date.now(), L = this.list(), keep = L.filter(a => a.legs && a.legs.length && a.legs[a.legs.length - 1].arr + 10 * 6e4 > now);
+   if (keep.length !== L.length) this.save(keep);
+   for (const a of keep) {
+    if (!a.srv && (!a._retry || now - a._retry > 5 * 6e4)) { a._retry = now; if (await this.sync(a)) continue; }
+    if (a.srv || !this.supported() || Notification.permission !== 'granted') continue;
+    const s = this.state(a, now), f = a.f || (a.f = {}), g0 = a.legs[0];
+    if (s.phase === 'odjezd' && s.m > a.lead) continue;
+    const key = s.phase + s.leg + ':' + s.m + s.title;
+    if (f.last === key) continue;
+    let loud = false;
+    if (s.phase === 'odjezd' && !f.lead) { f.lead = 1; loud = true; }
+    else if ((s.phase === 'odjezd' || s.phase === 'prestup-odjezd') && s.m <= 1 && !f['j' + s.leg] && (a.lead > 2 || s.leg)) { f['j' + s.leg] = 1; loud = true; }
+    else if (a.exit && (s.phase === 'jizda' || s.phase === 'jizda-prestup') && s.m <= 2 && !f['v' + s.leg]) { f['v' + s.leg] = 1; loud = true; }
+    else if (s.phase === 'cil') { if (f.cil) continue; f.cil = 1; loud = a.exit; }
+    f.last = key;
+    await showLocal(a, s, loud);
+    const L2 = this.list(), x = L2.find(y => y.id === a.id); if (x) { x.f = f; this.save(L2); }
+    void g0;
+   }
+   MG.emit('alerts-tick');
+  };
+  /* tik na začátku každé minuty (+1 s), aby se text měnil se změnou minuty na hodinách */
+  const loop = () => { tick().catch(() => {}); this._t = setTimeout(loop, 60000 - Date.now() % 60000 + 1000); };
+  this._t = setTimeout(loop, 1500);
+  addEventListener('visibilitychange', () => { if (!document.hidden) tick().catch(() => {}); });
+ }
+};
+MG.alerts = ALERTS;

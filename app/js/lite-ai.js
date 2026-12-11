@@ -37,7 +37,7 @@
    try {
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
     const r = await fetch(b + 'ai/status', {cache: 'no-store', signal: ac.signal}); clearTimeout(tm);
-    const j = await r.json(), st = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model, base: b};
+    const j = await r.json(), st = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model, engine: j && j.engine, base: b};
     if (j && j.mapbox && /^pk\./.test(j.mapbox) && !MG.cfg.MAPBOX) { MG.cfg.MAPBOX = j.mapbox; MG.emit && MG.emit('mapbox'); }
     if (st.enabled && (st.open || AI.cfg.code)) { AI.base = b; return AI.status = st; }
     if (!first) first = st;

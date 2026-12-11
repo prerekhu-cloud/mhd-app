@@ -23,25 +23,41 @@
  };
 
  /* ---------- zastávky a adresy ---------- */
- C.findStops = async (q, n) => {
+ /* zastávky podle názvu; bližší k ref (druhý konec cesty, jinak poloha uživatele) mají přednost –
+    se skutečným bodem silně (logaritmicky podle vzdálenosti), bez něj jen slabě */
+ C.findStops = async (q, n, ref0) => {
   const idx = await D.loadIdx(); const f = MG.fold(q); if (!f) return [];
-  const words = f.split(' '), ref = C.refPt(), out = [];
+  const real = !!(ref0 || C.me() || C.ctx().center), ref = ref0 || C.refPt();
+  const words = f.split(' '), out = [];
   for (const s of idx) {
    let sc = 0; const last = s.f.split(' ').slice(-words.length).join(' ');
    if (s.f === f || last === f) sc = 7; else if (s.f.startsWith(f)) sc = 6; else if (s.f.includes(' ' + f)) sc = 4; else if (words.every(w => s.f.includes(w))) sc = 2; else continue;
    if (s.m & 1) sc += .5; if (s.m & 6) sc += .4;
-   out.push([sc - MG.dist(ref.lat, ref.lon, s.lat, s.lon) / 120000, s]);
+   const d = MG.dist(ref.lat, ref.lon, s.lat, s.lon);
+   out.push([sc - (real ? Math.log10(1 + d / 1500) * 1.6 : d / 120000), s]);
   }
   out.sort((a, b) => b[0] - a[0]);
   return out.slice(0, n || 8).map(x => x[1]);
  };
- C.geocode = async (q, n) => {
+ C.geocode = async (q, n, ref0) => {
   try {
-   const ref = C.refPt();
+   const ref = ref0 || C.refPt();
    const r = await fetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n || 5) + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06');
    const j = await r.json();
    return (j.features || []).map(f => { const p = f.properties || {}; const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : ''; const name = p.name || street || p.city || ''; return {kind: 'addr', addr: true, name, sub: [p.name && street ? street : '', p.district || '', p.city || p.town || p.village || ''].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]}; }).filter(x => x.name);
   } catch (_) { return []; }
+ };
+ /* zpětné hledání místa (Photon): čtvrť / ulice a město */
+ const revCache = new Map();
+ C.revGeo = async (lat, lon) => {
+  const k = lat.toFixed(3) + ',' + lon.toFixed(3); if (revCache.has(k)) return revCache.get(k);
+  try {
+   const r = await fetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&lang=default&limit=1');
+   const j = await r.json(), p = ((j.features || [])[0] || {}).properties || {};
+   const city = p.city || p.town || p.village || p.county || '';
+   const out = {name: p.district || p.locality || p.suburb || p.name || p.street || city, city};
+   revCache.set(k, out); return out;
+  } catch (_) { return null; }
  };
  C.nearestStops = async (lat, lon, n, maxD) => {
   const idx = await D.loadIdx(); const out = [];
@@ -158,15 +174,40 @@
  /* ---------- pěší trasy (Valhalla nad OpenStreetMap – chodníky, přechody, schody) ---------- */
  const dec6 = (s) => { const out = []; let i = 0, la = 0, lo = 0; while (i < s.length) { for (let w = 0; w < 2; w++) { let sh = 0, r = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5 } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (w) lo += d; else la += d } out.push([la / 1e6, lo / 1e6]) } return out; };
  const walkCache = new Map();
+ /* pěší trasa jako v OpavaGO: Valhalla (chodce, české pokyny), záložně OSRM pro pěší.
+    Čas = skutečná délka po chodnících při 1,1 m/s (≈ 4 km/h) včetně čekání na přechodech, zaokrouhleno nahoru –
+    radši o chvilku víc než méně. */
+ C.WALK_V = 1.1;
+ const walkMin = (len, vt) => Math.max(1, Math.ceil(Math.max(len / C.WALK_V / 60, vt || 0)));
  C.walkRoute = async (a, b) => {
   const key = [a.lat, a.lon, b.lat, b.lon].map(x => (+x).toFixed(5)).join(',');
   if (walkCache.has(key)) return walkCache.get(key);
-  const q = {locations: [{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}], costing: 'pedestrian', directions_options: {language: 'cs-CZ', units: 'kilometers'}};
-  const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));
-  if (!r.ok) throw Error('HTTP ' + r.status);
-  const j = await r.json(); const leg = j.trip.legs[0];
-  const pts = dec6(leg.shape), cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
-  const out = {pts, cd, len: j.trip.summary.length * 1000, time: j.trip.summary.time / 60, man: leg.maneuvers.map(m => ({t: m.instruction, i: m.begin_shape_index, len: m.length * 1000, type: m.type}))};
+  let out = null;
+  try {
+   const q = {locations: [{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}], costing: 'pedestrian', costing_options: {pedestrian: {walking_speed: C.WALK_V * 3.6}}, directions_options: {language: 'cs-CZ', units: 'kilometers'}};
+   const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));
+   if (!r.ok) throw Error('HTTP ' + r.status);
+   const j = await r.json(); const leg = j.trip.legs[0];
+   const pts = dec6(leg.shape), cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+   const len = j.trip.summary.length * 1000;
+   out = {pts, cd, len, time: walkMin(len, j.trip.summary.time / 60), src: 'valhalla', man: leg.maneuvers.map(m => ({t: m.instruction, v: m.verbal_pre_transition_instruction || m.instruction, i: m.begin_shape_index, len: m.length * 1000, type: m.type}))};
+  } catch (e) {
+   /* záloha: OSRM (FOSSGIS) pro pěší */
+   const r = await fetch('https://routing.openstreetmap.de/routed-foot/route/v1/foot/' + (+a.lon).toFixed(6) + ',' + (+a.lat).toFixed(6) + ';' + (+b.lon).toFixed(6) + ',' + (+b.lat).toFixed(6) + '?overview=full&geometries=geojson&steps=true');
+   if (!r.ok) throw e;
+   const j = await r.json(), rt = j.routes && j.routes[0]; if (!rt) throw e;
+   const pts = rt.geometry.coordinates.map(c => [c[1], c[0]]), cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+   const man = [], DIR = {left: 'doleva', right: 'doprava', 'slight left': 'mírně doleva', 'slight right': 'mírně doprava', 'sharp left': 'ostře doleva', 'sharp right': 'ostře doprava', straight: 'rovně', uturn: 'otočte se'};
+   let si = 0;
+   for (const st of rt.legs[0].steps) {
+    const loc = st.maneuver.location, ty = st.maneuver.type, dir = DIR[st.maneuver.modifier] || '';
+    while (si < pts.length - 1 && MG.dist(pts[si][0], pts[si][1], loc[1], loc[0]) > 3) si++;
+    const nm = st.name ? ' na ' + st.name : '';
+    const t = ty === 'depart' ? 'Vyjděte' + nm : ty === 'arrive' ? 'Jste v cíli' : (dir ? 'Odbočte ' + dir : 'Pokračujte') + nm;
+    man.push({t, v: t, i: si, len: st.distance, type: ty === 'arrive' ? 4 : 0});
+   }
+   out = {pts, cd, len: rt.distance, time: walkMin(rt.distance), src: 'osrm', man};
+  }
   if (walkCache.size > 60) walkCache.clear();
   walkCache.set(key, out); return out;
  };
