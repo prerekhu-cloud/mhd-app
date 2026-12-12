@@ -258,7 +258,7 @@
   const pmax = Math.max(...next3.map(i => hh.precipitation_probability[i] || 0)), psum = next3.reduce((s, i) => s + (hh.precipitation[i] || 0), 0);
   if (c.precipitation > .1) out.push(['fa-umbrella', 'Teď ' + (c.temperature_2m < 1 ? 'sněží nebo mrzne' : 'prší') + ' – vezmi si deštník, na zastávce hledej přístřešek.']);
   else if (pmax >= 60 || psum > .8) out.push(['fa-umbrella', 'Během 3 hodin pravděpodobně zaprší (' + pmax + ' %). Deštník se hodí.']);
-  if (c.temperature_2m <= 1 && (c.precipitation > 0 || pmax > 40)) out.push(['fa-person-falling', 'Kolem nuly a vlhko – na chodnících a zastávkách může klouzat.']);
+  if (c.temperature_2m <= 1 && (c.precipitation > 0 || pmax > 40)) out.push(['fa-person-falling', 'Kolem nuly a vlhko – na chodnících a zastávkách to může klouzat.']);
   if (c.wind_gusts_10m >= 60) out.push(['fa-wind', 'Silné nárazy větru (' + Math.round(c.wind_gusts_10m) + ' km/h) – možné komplikace v dopravě.']);
   if (c.apparent_temperature <= -8) out.push(['fa-temperature-low', 'Velká zima, pocitově ' + Math.round(c.apparent_temperature) + ' °C – nečekej na zastávce zbytečně dlouho, sleduj odjezd živě.']);
   if (c.temperature_2m >= 30) out.push(['fa-temperature-high', 'Horko – vezmi si vodu, v klimatizovaných vozech bývá příjemněji.']);

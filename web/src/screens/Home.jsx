@@ -8,7 +8,6 @@ import {useMGEvent, useNow, useStored} from '../hooks.js';
 import Counter from '../bits/Counter.jsx';
 import SplitText from '../bits/SplitText.jsx';
 import SpotlightCard from '../bits/SpotlightCard.jsx';
-import Magnet from '../bits/Magnet.jsx';
 import {favLines, favConns, FavLineCard, FavConnCard} from './FavExtra.jsx';
 
 const isDark = () => document.documentElement.dataset.theme === 'dark';
@@ -88,7 +87,6 @@ export default function Home() {
  const [tab, setTab] = useStored('v2-home-tab', 'near');
  const fref = useRef(null);
  useStagger(fref, []);
- const go = async () => { const f = from || await C.mePoint(); if (!to) return; nav.connTo(to, f || undefined); };
  return <div className="home">
   <Hero />
   <section className="card plan">
@@ -97,8 +95,7 @@ export default function Home() {
     <button className="link" onClick={() => setEditFrom(v => !v)}>{editFrom ? 'hotovo' : 'změnit'}</button>
    </div>
    {editFrom ? <PlaceInput value={from} me placeholder="Odkud – zastávka nebo adresa" onPick={r => { setFrom(r.kind === 'me' ? null : r); setEditFrom(false); }} autoFocus /> : null}
-   <PlaceInput value={to} placeholder="Kam? Zastávka, adresa, místo" icon={<Ic n="fa-location-dot" />} onPick={r => { setTo(r); setTimeout(() => nav.connTo(r, from || undefined), 60); }} />
-   <Magnet padding={40} magnetStrength={6} wrapperClassName="mag-wide"><button className="btn pink wide big" onClick={go} disabled={!to}>Najít spojení <Arrow /></button></Magnet>
+   <PlaceInput value={to} go placeholder="Kam? Obec, zastávka, adresa" icon={<Ic n="fa-location-dot" />} onPick={r => { setTo(r); setTimeout(() => nav.connTo(r, from || undefined), 60); }} />
   </section>
   <nav className="feats" ref={fref} aria-label="Rychlé volby">
    <button className="feat green" onClick={() => nav.openDeps()}><span className="feat-ic"><Ic n="fa-clock" /></span><span><b>Odjezdy</b><small>z nejbližší zastávky, nebo si najděte svou</small></span></button>

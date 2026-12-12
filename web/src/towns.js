@@ -11,17 +11,38 @@ export function townIdx() {
  if (P) return P;
  P = D.loadIdx().then(st => {
   const T = new Map(), Q = new Map();
+  const addT = (town, s) => { let t = T.get(town); if (!t) T.set(town, t = {kind: 'town', name: town, n: 0, la: 0, lo: 0, ok: s.ok, gs: []}); t.n++; t.la += s.lat; t.lo += s.lon; t.gs.push(s.g); };
+  const addQ = (q, s) => { q.n++; q.la += s.lat; q.lo += s.lon; q.gs.push(s.g); };
+  const single = [];
   for (const s of st) {
    if (!(s.ok >= 0)) continue;                                 /* zastávky v zahraničí */
    const parts = s.name.split(',').map(clean), town = parts[0];
-   if (!town || (parts.length === 1 && RAIL.test(town))) continue;
-   let t = T.get(town); if (!t) T.set(town, t = {kind: 'town', name: town, n: 0, la: 0, lo: 0, ok: s.ok}); t.n++; t.la += s.lat; t.lo += s.lon;
+   if (!town) continue;
+   if (parts.length === 1) { single.push(s); continue; }
+   addT(town, s);
    if (parts.length >= 3 && parts[1] && !RAIL.test(parts[1])) {
     const k = town + '|' + parts[1]; let q = Q.get(k);
-    if (!q) Q.set(k, q = {kind: 'part', name: parts[1], town, n: 0, la: 0, lo: 0, ok: s.ok}); q.n++; q.la += s.lat; q.lo += s.lon;
+    if (!q) Q.set(k, q = {kind: 'part', name: parts[1], town, n: 0, la: 0, lo: 0, ok: s.ok, gs: []}); addQ(q, s);
    }
   }
-  IDX = [...T.values(), ...[...Q.values()].filter(q => q.name !== q.town)].map(x => ({kind: x.kind, name: x.name, town: x.town || '', n: x.n, ok: x.ok, lat: x.la / x.n, lon: x.lo / x.n, f: MG.fold(x.name), ft: x.town ? MG.fold(x.town) : ''}));
+  /* „Obec, Část“ (dvoudílný název) je hlavní zastávka části obce – patří k ní taky */
+  for (const s of st) {
+   if (!(s.ok >= 0)) continue; const parts = s.name.split(',').map(clean);
+   if (parts.length !== 2) continue; const q = Q.get(parts[0] + '|' + parts[1]); if (q) addQ(q, s);
+  }
+  /* jednodílné názvy (hlavně železniční stanice: „Opava východ“, „Ostrava-Svinov“, „Ostrava hl.n.“) patří k obci,
+     jejíž název je na začátku, a případně k její části („Svinov“); jinak jsou samostatnou obcí */
+  for (const s of single) {
+   const nm = clean(s.name); let town = null;
+   const cuts = [nm.length]; for (let i = nm.length - 1; i > 1; i--) if (nm[i] === ' ' || nm[i] === '-') cuts.push(i);
+   for (const c of cuts) { const cand = nm.slice(0, c).trim(); if (T.has(cand)) { town = cand; break; } }
+   if (town) {
+    addT(town, s);
+    const rest = nm.slice(town.length).replace(/^[\s-]+/, '').trim(), q = rest && Q.get(town + '|' + rest);
+    if (q) addQ(q, s);
+   } else if (!RAIL.test(nm)) addT(nm, s);
+  }
+  IDX = [...T.values(), ...[...Q.values()].filter(q => q.name !== q.town)].map(x => ({kind: x.kind, name: x.name, town: x.town || '', n: x.n, ok: x.ok, gs: x.gs, lat: x.la / x.n, lon: x.lo / x.n, f: MG.fold(x.name), ft: x.town ? MG.fold(x.town) : ''}));
   return IDX;
  });
  return P;
@@ -65,4 +86,12 @@ export async function townAt(lat, lon) {
  /* část obce jen když jsou nejbližší zastávky opravdu v ní (u centra města zůstane jen město) */
  const part = pt && pt[1] > votes.get(city) * .5 ? pt[0].split('|')[1] : '';
  return {city, part};
+}
+
+/* zastávky obce nebo její části – pro hledání spojení „z obce“ / „do obce“ (jako v IDOS: nastoupit lze kdekoli v obci) */
+export async function townStops(pt) {
+ if (!pt || (pt.kind !== 'town' && pt.kind !== 'part')) return null;
+ const idx = await townIdx(), town = pt.kind === 'part' ? pt.town : (pt.town || pt.tname || pt.name), nm = pt.kind === 'part' ? (pt.part || pt.tname) : town;
+ const t = idx.find(x => x.kind === pt.kind && x.name === nm && (pt.kind === 'town' || x.town === town));
+ return t ? t.gs : null;
 }

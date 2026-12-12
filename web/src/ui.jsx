@@ -9,8 +9,11 @@ export const Ic = ({n, s, className, style}) => <i className={'fa-' + (s || 'sol
 
 /* ikony druhů dopravy (jako v OpavaGO); trolejbus vlastní – Font Awesome ho nemá */
 const MODE_FA = {metro: 'fa-train-subway', tram: 'fa-train-tram', mhd: 'fa-bus', regio: 'fa-bus-simple', mezi: 'fa-bus-simple', vlak: 'fa-train', lan: 'fa-cable-car', lod: 'fa-ferry'};
+import {VehIc, vehKind} from './veh.jsx';
 export const TrolIc = () => <svg className="mic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 7.2 13.6 1.8M12.6 7.2 17 1.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><path fillRule="evenodd" d="M6.5 7.5h11A2.5 2.5 0 0 1 20 10v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17v-7a2.5 2.5 0 0 1 2.5-2.5Zm-.3 2.3v3.6h11.6V9.8ZM7.3 15a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm9.4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z" /><rect x="6" y="18" width="3" height="3" rx="1" /><rect x="15" y="18" width="3" height="3" rx="1" /></svg>;
-export const ModeIc = ({k}) => k === 'trol' ? <TrolIc /> : <Ic n={MODE_FA[k] || 'fa-bus'} />;
+export const ModeIc = ({k}) => vehKind(k) ? <VehIc k={k} className="mic" /> : <Ic n={MODE_FA[k] || 'fa-bus'} />;
+/* samostatná ikona vozidla vedle čísla linky (jednou barvou, jako na předloze) */
+export const VehBadgeIc = ({k, size}) => vehKind(k) ? <span className={'vic' + (size ? ' ' + size : '')}><VehIc k={k} /></span> : <span className={'vic fa' + (size ? ' ' + size : '')}><Ic n={MODE_FA[k] || 'fa-bus'} /></span>;
 
 /* informace schovaná pod „i“ – text se ukáže až po klepnutí */
 export function Info({children, label, className}) {
@@ -22,11 +25,11 @@ export function Info({children, label, className}) {
 }
 
 /* odznak linky v barvě linky */
-export function LineBadge({L, p, j, big, onClick, icon}) {
+export function LineBadge({L, p, j, big, onClick, icon, bare}) {   /* bare: bez ikonky v odznaku (vedle je velká ikona vozidla) */
  if (!L) return null;
  const train = L.k === 'vlak';
  return <span className={'ln' + (big ? ' big' : '') + (train ? ' train' : '') + (icon ? ' wi' : '')} style={{'--lc': L.c, '--lt': L.tc}} onClick={onClick}>
-  {icon ? <ModeIc k={L.k} /> : train ? <Ic n="fa-train" /> : L.k === 'lan' ? <Ic n="fa-cable-car" /> : L.k === 'lod' ? <Ic n="fa-ferry" /> : null}{lineLabel(L, p, j)}
+  {bare ? null : icon ? <ModeIc k={L.k} /> : train ? <Ic n="fa-train" /> : L.k === 'lan' ? <Ic n="fa-cable-car" /> : L.k === 'lod' ? <Ic n="fa-ferry" /> : null}{lineLabel(L, p, j)}
  </span>;
 }
 
@@ -42,6 +45,8 @@ export function DelayPill({x, plan}) {
 }
 
 /* záhlaví podstránky (jako v OpavaGO: nadpis, nad ním drobný štítek, vpravo akce a křížek) */
+/* název aplikace ve stylu loga: tenké „mhd“, tučné „GO“ */
+export const Brand = () => <span className="brandtx"><span className="bt-a">mhd</span><span className="bt-b">GO</span></span>;
 export function PageHead({eyebrow, title, icon, onClose, actions, sub}) {
  return <div className="phead">
   {icon ? <span className="phead-ic">{icon}</span> : null}

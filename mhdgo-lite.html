@@ -931,6 +931,7 @@ MG.jtsk = function(ex, ny, H){
   for (const v of bus) {
    const it = v.cis && v.spoj ? byCis.get(v.cis + ':' + v.spoj) : (v.src === 'PID' && v.spoj ? byPid.get(v.line + ':' + v.spoj) : v.city && v.spoj ? byCity.get(v.city + ':' + v.line + ':' + v.spoj) : null);
    if (it && !used.has(it.key)) { used.add(it.key); res.set(it.key, v); }
+   else if (it) { const o = res.get(it.key); if (o && o.delay == null && v.delay != null) res.set(it.key, v); }   /* týž vůz z druhého zdroje – nechat ten se zpožděním */
    else if (v.cis && v.spoj) extra.push(v);         /* přesný klíč bez spoje v datech – nehádat */
    else rest.push(v);
   }
@@ -987,7 +988,7 @@ MG.jtsk = function(ex, ny, H){
 (function(){
  const D = MG.D;
  const R = MG.raptor = {};
- const WALK = 1.15 * 60 / 1.3; /* metrů za minutu (s ohledem na zákruty) ≈ 53 m/min */
+ const WALK = 1.1 * 60 / 1.3; /* chůze 1,1 m/s jako v OpavaGO, vzdušná čára × 1,3 na zákruty ≈ 51 m/min vzdušnou čarou */
  let net = null;
  function build() {
   /* index stanic a vzorů; staví se znovu po načtení dalšího balíčku */
@@ -1100,7 +1101,7 @@ MG.jtsk = function(ex, ny, H){
     let L0 = lab[kk][s];
     while (!L0 && kk > 0) { kk--; L0 = lab[kk][s]; }
     if (!L0) break;
-    if (L0.walk) { legs.unshift({walk: true, from: L0.from, to: s, dist: L0.dist, dur: Math.max(1, Math.round(L0.dist / WALK))}); if (L0.from < 0) break; s = L0.from; continue; }
+    if (L0.walk) { legs.unshift({walk: true, from: L0.from, to: s, dist: L0.dist, dur: Math.max(1, Math.ceil(L0.dist / WALK))}); if (L0.from < 0) break; s = L0.from; continue; }
     legs.unshift({p: L0.p, j: L0.j, day: L0.day, prof: L0.prof, bi: L0.bi, ai: L0.ai, from: L0.from, to: s}); s = L0.from; kk--;
    }
    const eg = dstMap.get(bs) || 0;
@@ -1118,32 +1119,59 @@ MG.jtsk = function(ex, ny, H){
   const qday = D.dayIdx(ymd);
   const acc = (pt) => {
    const out = new Map();
+   /* obec nebo její část: nastoupit (vystoupit) lze na kterékoli její zastávce, bez docházky */
+   if (pt.stops && pt.stops.length) { for (const g of pt.stops) if (n.stIdx.has(g)) out.set(n.stIdx.get(g), 0); if (out.size) return [...out]; }
    if (pt.st != null && n.stIdx.has(pt.st)) out.set(n.stIdx.get(pt.st), 0);
    for (const [s, d] of R.nearStations(pt.lat, pt.lon, pt.st != null ? 600 : 1300)) { const w = Math.ceil(d / WALK); if (!out.has(s) || out.get(s) > w) out.set(s, w); }
    return [...out];
   };
   const src = acc(from), dst = acc(to);
   if (!src.length || !dst.length) return {err: 'V okolí nejsou žádné zastávky.'};
-  const direct = MG.dist(from.lat, from.lon, to.lat, to.lon);
-  const results = []; let tt = t;
-  for (let it = 0; it < (opt.count || 5) * 2 && results.length < (opt.count || 5); it++) {
-   const r = run(n, src, dst, tt, qday, 6);
-   if (!r.length) break;
-   for (const c of r) {
-    const firstRide = c.legs.find(l => !l.walk);
-    if (!firstRide) continue;
-    const dep = firstRide.p.T[3 * firstRide.j] + (firstRide.day - qday) * 1440 + firstRide.p.dep[firstRide.prof][firstRide.bi];
-    const firstWalk = c.legs[0].walk ? c.legs[0].dur : (src.find(x => x[0] === firstRide.from) || [0, 0])[1];
-    c.dep = dep - (firstWalk || 0); c.rideDep = dep;
-    c.acc = src.find(x => x[0] === (c.legs[0].walk ? c.legs[0].to : firstRide.from)) || [0, 0];
-    const key = c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j).join('|');
-    if (!results.some(x => x.key === key)) { c.key = key; results.push(c); }
+  const direct = MG.dist(from.lat, from.lon, to.lat, to.lon), want = opt.count || 5;
+  const collect = (S) => {
+   const results = []; let tt = t;
+   /* kdy spoj opustí poslední výchozí zastávku: autobus projíždějící obcí by se jinak nacházel znovu a znovu */
+   const srcW = new Map(S);
+   const leave = (c, l) => { const base = l.p.T[3 * l.j] + (l.day - qday) * 1440; let best = c.dep;
+    for (let k = l.bi; k < l.p.s.length; k++) { const pl = D.pl.get(l.p.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined; if (si == null || !srcW.has(si)) { if (k > l.bi) break; continue; } best = Math.max(best, base + l.p.dep[l.prof][k] - srcW.get(si)); }
+    return best; };
+   for (let it = 0; it < want * 2 && results.length < want; it++) {
+    const r = run(n, S, dst, tt, qday, 6);
+    if (!r.length) break;
+    for (const c of r) {
+     const firstRide = c.legs.find(l => !l.walk);
+     if (!firstRide) continue;
+     const dep = firstRide.p.T[3 * firstRide.j] + (firstRide.day - qday) * 1440 + firstRide.p.dep[firstRide.prof][firstRide.bi];
+     const firstWalk = c.legs[0].walk ? c.legs[0].dur : (S.find(x => x[0] === firstRide.from) || [0, 0])[1];
+     c.dep = dep - (firstWalk || 0); c.rideDep = dep;
+     c.acc = S.find(x => x[0] === (c.legs[0].walk ? c.legs[0].to : firstRide.from)) || [0, 0];
+     c.board = firstRide.from;
+     const key = c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j).join('|');
+     if (!results.some(x => x.key === key)) { c.key = key; results.push(c); }
+    }
+    /* další hledání od minuty po nejdřívějším nalezeném odjezdu (jinak se najde stále totéž spojení) */
+    const firsts = r.map(c => { const l = c.legs.find(x => !x.walk); return l ? leave(c, l) : c.dep; }).filter(isFinite);
+    if (!firsts.length) break;
+    tt = Math.max(tt + 1, Math.min(...firsts) + 1);
    }
-   /* další hledání od minuty po nejdřívějším nalezeném odjezdu (jinak se najde stále totéž spojení) */
-   const firsts = r.map(c => c.dep).filter(isFinite);
-   if (!firsts.length) break;
-   tt = Math.max(tt + 1, Math.min(...firsts) + 1);
-  }
+   return results;
+  };
+  /* nastupuje se primárně na nejbližší zastávce k zadanému místu (u vybrané zastávky na ní samé);
+     jiná zastávka v docházkové vzdálenosti jen tehdy, když s ní cestující dorazí aspoň o 8 minut dřív */
+  const near0 = src.slice().sort((x, y) => x[1] - y[1]);
+  const prim = new Set([near0[0][0]]);
+  const nm = i => { const g = n.stArr[i], s0 = D.st.get(g); return s0 ? s0.name : ''; };
+  for (const [s, w] of near0) if (w <= near0[0][1] + 1 && (nm(s) === nm(near0[0][0]) || w === near0[0][1])) prim.add(s);
+  const srcP = src.filter(x => prim.has(x[0]));
+  let results = srcP.length < src.length ? collect(srcP) : [];
+  if (srcP.length < src.length) {
+   for (const c of collect(src)) {
+    if (prim.has(c.board) || results.some(x => x.key === c.key)) continue;
+    const rival = results.filter(x => x.dep >= c.dep - 5);
+    const bestArr = rival.length ? Math.min(...rival.map(x => x.arr)) : Infinity;
+    if (c.arr <= bestArr - 8) results.push(c);
+   }
+  } else results = collect(src);
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
   results.sort((a, b) => a.dep - b.dep || a.arr - b.arr || a.rounds - b.rounds);
   /* vyřadit spojení, která jsou horší ve všem: existuje jiné, co odjíždí stejně nebo později a přijede stejně nebo dřív */
@@ -1151,8 +1179,8 @@ MG.jtsk = function(ex, ny, H){
    const a = results[i];
    if (results.some(b => b !== a && b.dep >= a.dep && b.arr <= a.arr && (b.dep > a.dep || b.arr < a.arr || (b.rounds || 0) < (a.rounds || 0)))) results.splice(i, 1);
   }
-  const walkOnly = direct < 1500 ? {walk: true, dur: Math.round(direct / WALK), dist: direct} : null;
-  return {results: results.slice(0, opt.count || 5), n, src, dst, walkOnly, qday};
+  const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
+  return {results: results.slice(0, want), n, src, dst, walkOnly, qday};
  };
 })();
 
@@ -1182,25 +1210,60 @@ MG.jtsk = function(ex, ny, H){
  };
 
  /* ---------- zastávky a adresy ---------- */
- C.findStops = async (q, n) => {
+ /* zastávky podle názvu; bližší k ref (druhý konec cesty, jinak poloha uživatele) mají přednost –
+    se skutečným bodem silně (logaritmicky podle vzdálenosti), bez něj jen slabě */
+ C.findStops = async (q, n, ref0) => {
   const idx = await D.loadIdx(); const f = MG.fold(q); if (!f) return [];
-  const words = f.split(' '), ref = C.refPt(), out = [];
+  const real = !!(ref0 || C.me() || C.ctx().center), ref = ref0 || C.refPt();
+  const words = f.split(' '), out = [];
   for (const s of idx) {
    let sc = 0; const last = s.f.split(' ').slice(-words.length).join(' ');
    if (s.f === f || last === f) sc = 7; else if (s.f.startsWith(f)) sc = 6; else if (s.f.includes(' ' + f)) sc = 4; else if (words.every(w => s.f.includes(w))) sc = 2; else continue;
    if (s.m & 1) sc += .5; if (s.m & 6) sc += .4;
-   out.push([sc - MG.dist(ref.lat, ref.lon, s.lat, s.lon) / 120000, s]);
+   const d = MG.dist(ref.lat, ref.lon, s.lat, s.lon);
+   out.push([sc - (real ? Math.log10(1 + d / 1500) * 1.6 : d / 120000), s]);
   }
   out.sort((a, b) => b[0] - a[0]);
   return out.slice(0, n || 8).map(x => x[1]);
  };
- C.geocode = async (q, n) => {
+ /* adresy a místa: Photon (komoot), při výpadku jednou znovu a pak Nominatim (OSM) – jen jako záloha, nejvýš 1 dotaz za s.
+    Vrací pole; když nejde ani jeden zdroj, má pole příznak failed. */
+ const geoCache = new Map(); let nomAt = 0;
+ const tfetch = async (u, ms) => { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms); try { const r = await fetch(u, {signal: ctl.signal}); if (!r.ok) throw Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); } };
+ const uniq = a => a.filter(Boolean).filter((x, i, A) => A.indexOf(x) === i);
+ const photonQ = async (q, n, ref) => {
+  const j = await tfetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + n + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06', 6000);
+  return (j.features || []).map(f => { const p = f.properties || {}; const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : (p.housenumber && !p.name ? (p.city || p.town || p.village || '') + ' ' + p.housenumber : ''); const name = p.name || street || p.city || ''; return {kind: 'addr', addr: true, name, sub: uniq([p.name && street ? street : '', p.district || p.locality || '', p.city || p.town || p.village || '']).filter(x => x !== name).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]}; }).filter(x => x.name);
+ };
+ const nominatimQ = async (q, n) => {
+  const wait = nomAt + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); nomAt = Date.now();
+  const j = await tfetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=cz&accept-language=cs&limit=' + n + '&q=' + encodeURIComponent(q), 8000);
+  return (j || []).map(x => { const a = x.address || {}, city = a.city || a.town || a.village || a.municipality || '', road = a.road || a.pedestrian || a.square || '', hn = a.house_number || '';
+   const street = road ? road + (hn ? ' ' + hn : '') : hn ? city + ' ' + hn : '';
+   const name = x.name && x.name !== road && x.name !== city ? x.name : street || city || String(x.display_name || '').split(',')[0];
+   return {kind: 'addr', addr: true, name, sub: uniq([x.name && street && name !== street ? street : '', a.suburb || a.city_district || a.quarter || '', city]).filter(y => y !== name).join(', '), lat: +x.lat, lon: +x.lon}; }).filter(x => x.name && isFinite(x.lat));
+ };
+ C.geocode = async (q, n, ref0) => {
+  n = n || 5; const ref = ref0 || C.refPt(), key = MG.fold(q) + '|' + n;
+  if (geoCache.has(key)) return geoCache.get(key);
+  let out = null;
+  for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref); } catch (_) {} }
+  if (!out || !out.length) { try { const nm = await nominatimQ(q, n); if (nm.length || !out) out = nm; } catch (_) {} }
+  if (!out) { const f = []; f.failed = true; return f; }
+  geoCache.set(key, out); if (geoCache.size > 200) geoCache.delete(geoCache.keys().next().value);
+  return out;
+ };
+ /* zpětné hledání místa (Photon): čtvrť / ulice a město */
+ const revCache = new Map();
+ C.revGeo = async (lat, lon) => {
+  const k = lat.toFixed(3) + ',' + lon.toFixed(3); if (revCache.has(k)) return revCache.get(k);
   try {
-   const ref = C.refPt();
-   const r = await fetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n || 5) + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06');
-   const j = await r.json();
-   return (j.features || []).map(f => { const p = f.properties || {}; const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : ''; const name = p.name || street || p.city || ''; return {kind: 'addr', addr: true, name, sub: [p.name && street ? street : '', p.district || '', p.city || p.town || p.village || ''].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]}; }).filter(x => x.name);
-  } catch (_) { return []; }
+   const r = await fetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&lang=default&limit=1');
+   const j = await r.json(), p = ((j.features || [])[0] || {}).properties || {};
+   const city = p.city || p.town || p.village || p.county || '';
+   const out = {name: p.district || p.locality || p.suburb || p.name || p.street || city, city};
+   revCache.set(k, out); return out;
+  } catch (_) { return null; }
  };
  C.nearestStops = async (lat, lon, n, maxD) => {
   const idx = await D.loadIdx(); const out = [];
@@ -1317,15 +1380,40 @@ MG.jtsk = function(ex, ny, H){
  /* ---------- pěší trasy (Valhalla nad OpenStreetMap – chodníky, přechody, schody) ---------- */
  const dec6 = (s) => { const out = []; let i = 0, la = 0, lo = 0; while (i < s.length) { for (let w = 0; w < 2; w++) { let sh = 0, r = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5 } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (w) lo += d; else la += d } out.push([la / 1e6, lo / 1e6]) } return out; };
  const walkCache = new Map();
+ /* pěší trasa jako v OpavaGO: Valhalla (chodce, české pokyny), záložně OSRM pro pěší.
+    Čas = skutečná délka po chodnících při 1,1 m/s (≈ 4 km/h) včetně čekání na přechodech, zaokrouhleno nahoru –
+    radši o chvilku víc než méně. */
+ C.WALK_V = 1.1;
+ const walkMin = (len, vt) => Math.max(1, Math.ceil(Math.max(len / C.WALK_V / 60, vt || 0)));
  C.walkRoute = async (a, b) => {
   const key = [a.lat, a.lon, b.lat, b.lon].map(x => (+x).toFixed(5)).join(',');
   if (walkCache.has(key)) return walkCache.get(key);
-  const q = {locations: [{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}], costing: 'pedestrian', directions_options: {language: 'cs-CZ', units: 'kilometers'}};
-  const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));
-  if (!r.ok) throw Error('HTTP ' + r.status);
-  const j = await r.json(); const leg = j.trip.legs[0];
-  const pts = dec6(leg.shape), cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
-  const out = {pts, cd, len: j.trip.summary.length * 1000, time: j.trip.summary.time / 60, man: leg.maneuvers.map(m => ({t: m.instruction, i: m.begin_shape_index, len: m.length * 1000, type: m.type}))};
+  let out = null;
+  try {
+   const q = {locations: [{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}], costing: 'pedestrian', costing_options: {pedestrian: {walking_speed: C.WALK_V * 3.6}}, directions_options: {language: 'cs-CZ', units: 'kilometers'}};
+   const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));
+   if (!r.ok) throw Error('HTTP ' + r.status);
+   const j = await r.json(); const leg = j.trip.legs[0];
+   const pts = dec6(leg.shape), cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+   const len = j.trip.summary.length * 1000;
+   out = {pts, cd, len, time: walkMin(len, j.trip.summary.time / 60), src: 'valhalla', man: leg.maneuvers.map(m => ({t: m.instruction, v: m.verbal_pre_transition_instruction || m.instruction, i: m.begin_shape_index, len: m.length * 1000, type: m.type}))};
+  } catch (e) {
+   /* záloha: OSRM (FOSSGIS) pro pěší */
+   const r = await fetch('https://routing.openstreetmap.de/routed-foot/route/v1/foot/' + (+a.lon).toFixed(6) + ',' + (+a.lat).toFixed(6) + ';' + (+b.lon).toFixed(6) + ',' + (+b.lat).toFixed(6) + '?overview=full&geometries=geojson&steps=true');
+   if (!r.ok) throw e;
+   const j = await r.json(), rt = j.routes && j.routes[0]; if (!rt) throw e;
+   const pts = rt.geometry.coordinates.map(c => [c[1], c[0]]), cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+   const man = [], DIR = {left: 'doleva', right: 'doprava', 'slight left': 'mírně doleva', 'slight right': 'mírně doprava', 'sharp left': 'ostře doleva', 'sharp right': 'ostře doprava', straight: 'rovně', uturn: 'otočte se'};
+   let si = 0;
+   for (const st of rt.legs[0].steps) {
+    const loc = st.maneuver.location, ty = st.maneuver.type, dir = DIR[st.maneuver.modifier] || '';
+    while (si < pts.length - 1 && MG.dist(pts[si][0], pts[si][1], loc[1], loc[0]) > 3) si++;
+    const nm = st.name ? ' na ' + st.name : '';
+    const t = ty === 'depart' ? 'Vyjděte' + nm : ty === 'arrive' ? 'Jste v cíli' : (dir ? 'Odbočte ' + dir : 'Pokračujte') + nm;
+    man.push({t, v: t, i: si, len: st.distance, type: ty === 'arrive' ? 4 : 0});
+   }
+   out = {pts, cd, len: rt.distance, time: walkMin(rt.distance), src: 'osrm', man};
+  }
   if (walkCache.size > 60) walkCache.clear();
   walkCache.set(key, out); return out;
  };
@@ -1357,7 +1445,7 @@ MG.jtsk = function(ex, ny, H){
   const pmax = Math.max(...next3.map(i => hh.precipitation_probability[i] || 0)), psum = next3.reduce((s, i) => s + (hh.precipitation[i] || 0), 0);
   if (c.precipitation > .1) out.push(['fa-umbrella', 'Teď ' + (c.temperature_2m < 1 ? 'sněží nebo mrzne' : 'prší') + ' – vezmi si deštník, na zastávce hledej přístřešek.']);
   else if (pmax >= 60 || psum > .8) out.push(['fa-umbrella', 'Během 3 hodin pravděpodobně zaprší (' + pmax + ' %). Deštník se hodí.']);
-  if (c.temperature_2m <= 1 && (c.precipitation > 0 || pmax > 40)) out.push(['fa-person-falling', 'Kolem nuly a vlhko – na chodnících a zastávkách může klouzat.']);
+  if (c.temperature_2m <= 1 && (c.precipitation > 0 || pmax > 40)) out.push(['fa-person-falling', 'Kolem nuly a vlhko – na chodnících a zastávkách to může klouzat.']);
   if (c.wind_gusts_10m >= 60) out.push(['fa-wind', 'Silné nárazy větru (' + Math.round(c.wind_gusts_10m) + ' km/h) – možné komplikace v dopravě.']);
   if (c.apparent_temperature <= -8) out.push(['fa-temperature-low', 'Velká zima, pocitově ' + Math.round(c.apparent_temperature) + ' °C – nečekej na zastávce zbytečně dlouho, sleduj odjezd živě.']);
   if (c.temperature_2m >= 30) out.push(['fa-temperature-high', 'Horko – vezmi si vodu, v klimatizovaných vozech bývá příjemněji.']);
@@ -1445,6 +1533,50 @@ MG.jtsk = function(ex, ny, H){
   ['Leo Express', 'https://www.leoexpress.com/', ''],
   ['Arriva', 'https://www.arriva.cz/', 'vlaky i autobusy']
  ];
+ /* dopravce spoje: vzor patří k jedné licenci, takže jeho dopravce je jistý (pole „a“ vzoru);
+    ve starších datech bez něj: jediný dopravce linky, jinak všichni dopravci linky */
+ T.carrierOf = (L, p) => {
+  const a = (L && L.a) || [];
+  if (p && p.a != null && a[p.a]) return {names: [a[p.a]], sure: true};
+  return {names: a, sure: a.length === 1};
+ };
+ /* e-shopy dopravců (stránka nákupu; odkaz s předvyplněným spojem dopravci veřejně nenabízejí) */
+ T.SHOPS = [
+  [/České dráhy/i, 'České dráhy', 'https://www.cd.cz/eshop/', 'e-shop ČD'],
+  [/RegioJet|Student Agency/i, 'RegioJet', 'https://regiojet.cz/', 'RegioJet'],
+  [/Leo Express/i, 'Leo Express', 'https://www.leoexpress.com/cs', 'Leo Express'],
+  [/FlixBus|Flix/i, 'FlixBus', 'https://shop.flixbus.cz/', 'FlixBus'],
+  [/GW ?Train|GW BUS/i, 'GW Train Regio', 'https://www.gwtr.cz/', 'GW Train'],
+  [/Arriva/i, 'Arriva', 'https://shop.arriva.cz/', 'e-shop Arriva']
+ ];
+ /* přímo nákup (e-shop), ne úvodní stránka systému; kde web jízdenky na jednu cestu neprodává, je to v popisu */
+ T.SYS_SHOP = {
+  PID: ['https://www.pidlitacka.cz/', 'jednotlivé jízdenky v aplikaci PID Lítačka, předplatné na pidlitacka.cz'],
+  IDSJMK: ['https://eshop.idsjmk.cz/', 'e-shop IDS JMK'],
+  ODIS: ['https://www.odiska.cz/', 'e-shop ODIS (ODISka)'],
+  IDSOK: ['https://eshop.idsok.cz/', 'e-shop IDSOK'],
+  IDPK: ['https://www.cd.cz/eshop/jizdenky-IDPK/default.htm', 'jízdenky IDPK v e-shopu ČD'],
+  IDZK: ['https://www.cd.cz/eshop/', 'jízdné IDZK ve vlaku v e-shopu ČD, v autobusu u řidiče'],
+  DUK: ['https://www.cd.cz/eshop/', 'jízdenky DÚK v aplikaci DÚKapka nebo Můj vlak'],
+  IREDO: ['https://www.cd.cz/eshop/', 'jízdenky IREDO v aplikaci IREDO, ve vlaku i v e-shopu ČD'],
+  IDOL: ['https://www.cd.cz/eshop/', 'jízdenky IDOL v aplikaci Idolka, ve vlaku i v e-shopu ČD']
+ };
+ const fold = s => MG.fold(String(s || '')).replace(/\s+/g, '');
+ /* kde koupit jízdenku na spoj: vlak a dálkový autobus u dopravce, MHD a regionální doprava v systému kraje
+    → {label, url, how, sys?, carrier?} nebo null (jen u řidiče) */
+ T.buyLink = (L, p) => {
+  if (!L) return null;
+  const names = T.carrierOf(L, p).names;
+  const shop = () => { for (const n of names) for (const [re, label, url, short] of T.SHOPS) if (re.test(n)) return {label, url, short, how: 'e-shop dopravce', carrier: true}; return null; };
+  const sysLink = () => {
+   const s = L.sys ? T.SYS.find(x => fold(x.name) === fold(L.sys) || fold(x.id) === fold(L.sys)) : null; if (!s) return null;
+   const d = T.SYS_SHOP[s.id]; if (d) return {label: s.name, url: d[0], how: d[1], sys: s, short: s.name};
+   const l = (s.links || []).find(x => /e-shop|eshop|elektronick|aplikac/i.test(x[0]));
+   const url = l ? l[1] : s.web; if (!url) return null;
+   return {label: s.name, url, how: l ? l[0] : 'jízdné ' + s.name, sys: s, short: s.name};
+  };
+  return L.k === 'vlak' || L.k === 'mezi' ? shop() || sysLink() : sysLink() || shop();
+ };
  T.forKraj = code => T.SYS.find(s => s.kraje.includes(code)) || null;
  T.forPoint = (lat, lon) => { const D = MG.D; if (!D.geo) return null; const oi = D.okresAt(lat, lon); if (oi < 0) return null; const k = D.kraj(oi); return k ? T.forKraj(k.code) : null; };
  T.idos = (from, to, ymd, t) => IDOS + '?f=' + encodeURIComponent(from) + '&t=' + encodeURIComponent(to) + (ymd ? '&date=' + ymd.split('-').reverse().map(Number).join('.') : '') + (t != null ? '&time=' + MG.hm(t) : '');
@@ -2141,7 +2273,7 @@ MG.jtsk = function(ex, ny, H){
    try {
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
     const r = await fetch(b + 'ai/status', {cache: 'no-store', signal: ac.signal}); clearTimeout(tm);
-    const j = await r.json(), st = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model, base: b};
+    const j = await r.json(), st = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model, engine: j && j.engine, base: b};
     if (j && j.mapbox && /^pk\./.test(j.mapbox) && !MG.cfg.MAPBOX) { MG.cfg.MAPBOX = j.mapbox; MG.emit && MG.emit('mapbox'); }
     if (st.enabled && (st.open || AI.cfg.code)) { AI.base = b; return AI.status = st; }
     if (!first) first = st;
@@ -2164,7 +2296,7 @@ MG.jtsk = function(ex, ny, H){
    input_schema: S({to: {type: 'string', description: 'Cíl: zastávka, Moje místo nebo adresa'}, from: {type: 'string', description: 'Start; bez něj poloha uživatele'}}, ['to'])},
   {name: 'get_weather', description: 'Aktuální počasí, hodinová předpověď na 12 hodin a 3 dny a rada na cestu. Použij při otázkách na počasí, deštník, oblečení nebo jestli jít pěšky.',
    input_schema: S({place: {type: 'string', description: 'Místo; bez něj poloha uživatele nebo vybraná zastávka'}})},
-  {name: 'get_ticket_info', description: 'Integrovaný dopravní systém pro místo, ověřené ceny jízdenek (jen kde jsou k dispozici), jak a kde koupit jízdenku a odkazy na oficiální ceník. Použij vždy před odpovědí na otázku o ceně nebo nákupu jízdenky.',
+  {name: 'get_ticket_info', description: 'Integrovaný dopravní systém pro místo, ověřené ceny jízdenek (jen kde jsou k dispozici), jak a kde koupit jízdenku a odkazy na oficiální ceník. Použij vždy před odpovědí na otázku o ceně nebo nákupu jízdenky; jde-li o konkrétní cestu, zavolej i plan_trip – jeho jízdy mají přímý odkaz na nákup (ticket.url).',
    input_schema: S({place: {type: 'string', description: 'Místo nebo město; bez něj poloha uživatele'}})},
   {name: 'list_favorites', description: 'Uživatelova Moje místa (Domů, Práce…) s adresami. Použij, když uživatel mluví o svém uloženém místě a není jasné, kde je.',
    input_schema: S({})}
@@ -2203,6 +2335,8 @@ MG.jtsk = function(ex, ny, H){
  }
  const hmToMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
  const kindCz = k => ({metro: 'metro', tram: 'tramvaj', trol: 'trolejbus', mhd: 'autobus MHD', regio: 'regionální autobus', mezi: 'dálkový autobus', vlak: 'vlak', lan: 'lanovka', lod: 'přívoz'})[k] || k;
+ /* kde koupit jízdenku na jízdu (přímo stránka nákupu dopravce nebo systému kraje) */
+ const ticketOut = (L_, p) => { const b = MG.tickets.buyLink(L_, p); return b ? {buy_at: b.label, url: b.url, how: b.how} : {buy_at: 'u řidiče'}; };
  const lineName = (L_, p, j) => L_.k === 'vlak' ? D.trainLabel(L_, p.n && p.n[j]) : String(L_.n || '?');
  const liveOut = x => !x ? {live: false} : x.d == null ? {live: true, delay_min: null} : {live: true, delay_min: Math.round(x.d), delay_estimated: !!x.est};
  async function ensureStop(g, ok) { if (!D.st.has(g) && ok != null && ok >= 0) await D.loadOkres(ok).catch(() => {}); if (!D.st.has(g)) { const idx = await D.loadIdx(); const x = idx.find(s => s.g === g); if (x) await D.loadOkres(x.ok).catch(() => {}); } if (!D.st.has(g)) throw Error('Jízdní řády zastávky se nepodařilo načíst.'); }
@@ -2222,7 +2356,7 @@ MG.jtsk = function(ex, ny, H){
      for (const l of cn.legs) {
       if (l.walk) { if (l.from >= 0 && l.dur > 0) legs.push({type: 'walk_transfer', minutes: l.dur, from_stop: nm(l.from), to_stop: nm(l.to)}); continue; }
       const L_ = D.ln.get(l.p.l), x = byL.get(l), pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
-      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined}, liveOut(x.x)));
+      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined, ticket: ticketOut(L_, l.p)}, liveOut(x.x)));
      }
      if (cn.egress > 0) legs.push({type: 'walk', minutes: cn.egress, to: to.name});
      return {leave_at: MG.hm2(dep), arrive_at: MG.hm2(arr), duration_min: Math.round(arr - dep), transfers: rides.length - 1, legs};
@@ -2268,7 +2402,7 @@ MG.jtsk = function(ex, ny, H){
    if (!p) return {error: 'Neznám místo – zeptej se, ve kterém městě nebo kraji uživatel jede.', systems: MG.tickets.SYS.map(s => s.name + ' (' + s.kraje.join(', ') + ')')};
    const s = MG.tickets.forPoint(p.lat, p.lon), oi = D.okresAt(p.lat, p.lon);
    return {place: p.name, district: oi >= 0 ? D.okresy[oi].name : null, region: oi >= 0 ? D.kraj(oi).name : null, system: MG.tickets.summary(s),
-    trains: MG.tickets.TRAINS.map(t => ({carrier: t[0], url: t[1]})), price_of_exact_trip: 'Cenu konkrétního spojení ukáže IDOS (idos.cz) nebo e-shop dopravce; ceny mimo verified_prices nevymýšlej.'};
+    trains: MG.tickets.TRAINS.map(t => ({carrier: t[0], url: t[1]})), price_of_exact_trip: 'Cenu konkrétního spojení ukáže e-shop dopravce (u spojení z plan_trip je u každé jízdy ticket.url); ceny mimo verified_prices nevymýšlej.'};
   },
   async list_favorites() { return {favorites: A.favs().map(f => ({label: f.label, address_or_stop: f.name}))}; }
  };
@@ -2297,7 +2431,8 @@ MG.jtsk = function(ex, ny, H){
   '- Odjezdy, spojení, zpoždění, pěší trasy, počasí a ceny nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
   '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk.\n' +
-  '- Ceny jízdného uváděj jen z get_ticket_info (verified_prices) nebo z oficiálních webů dopravců a koordinátorů, které najdeš webovým hledáním, vždy i se zdrojem. Jinak odkaž na oficiální ceník nebo IDOS.\n' +
+  '- Ceny jízdného uváděj jen z get_ticket_info (verified_prices) nebo z oficiálních webů dopravců a koordinátorů, které najdeš webovým hledáním, vždy i se zdrojem. Jinak odkaž na oficiální ceník.\n' +
+  '- Když se uživatel ptá, kde koupit jízdenku na cestu, zjisti spojení přes plan_trip a dej přímý odkaz na nákup z ticket.url (jako první, markdown odkaz) a přesně co zadat: odkud, kam, datum, čas odjezdu a vlak/linku. Nejvýš 3 krátké kroky; navazující jízdy stejného dopravce = jedna jízdenka. Neposílej na obecné stránky, když máš přímý odkaz, a nepiš obecné rady typu „podívejte se na web dopravce“.\n' +
   '- „Domů“, „Práce“ a podobné jsou uložená Moje místa – předej je nástrojům rovnou jako místo. „Odsud“ nebo „moje poloha“ je aktuální poloha uživatele.\n' +
   '- Když chybí podstatná informace (odkud, kam), zeptej se jednou krátkou otázkou.\n' +
   '- Na otázky mimo cestování, dopravu a počasí odpověz krátce a nabídni pomoc s cestou.\n' +

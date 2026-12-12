@@ -133,6 +133,8 @@
   const qday = D.dayIdx(ymd);
   const acc = (pt) => {
    const out = new Map();
+   /* obec nebo její část: nastoupit (vystoupit) lze na kterékoli její zastávce, bez docházky */
+   if (pt.stops && pt.stops.length) { for (const g of pt.stops) if (n.stIdx.has(g)) out.set(n.stIdx.get(g), 0); if (out.size) return [...out]; }
    if (pt.st != null && n.stIdx.has(pt.st)) out.set(n.stIdx.get(pt.st), 0);
    for (const [s, d] of R.nearStations(pt.lat, pt.lon, pt.st != null ? 600 : 1300)) { const w = Math.ceil(d / WALK); if (!out.has(s) || out.get(s) > w) out.set(s, w); }
    return [...out];
@@ -142,6 +144,11 @@
   const direct = MG.dist(from.lat, from.lon, to.lat, to.lon), want = opt.count || 5;
   const collect = (S) => {
    const results = []; let tt = t;
+   /* kdy spoj opustí poslední výchozí zastávku: autobus projíždějící obcí by se jinak nacházel znovu a znovu */
+   const srcW = new Map(S);
+   const leave = (c, l) => { const base = l.p.T[3 * l.j] + (l.day - qday) * 1440; let best = c.dep;
+    for (let k = l.bi; k < l.p.s.length; k++) { const pl = D.pl.get(l.p.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined; if (si == null || !srcW.has(si)) { if (k > l.bi) break; continue; } best = Math.max(best, base + l.p.dep[l.prof][k] - srcW.get(si)); }
+    return best; };
    for (let it = 0; it < want * 2 && results.length < want; it++) {
     const r = run(n, S, dst, tt, qday, 6);
     if (!r.length) break;
@@ -157,7 +164,7 @@
      if (!results.some(x => x.key === key)) { c.key = key; results.push(c); }
     }
     /* další hledání od minuty po nejdřívějším nalezeném odjezdu (jinak se najde stále totéž spojení) */
-    const firsts = r.map(c => c.dep).filter(isFinite);
+    const firsts = r.map(c => { const l = c.legs.find(x => !x.walk); return l ? leave(c, l) : c.dep; }).filter(isFinite);
     if (!firsts.length) break;
     tt = Math.max(tt + 1, Math.min(...firsts) + 1);
    }

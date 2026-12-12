@@ -1,12 +1,12 @@
 /* Detail spojení – časová osa jako v OpavaGO, « » posun jízdy na předchozí/další spoj, návaznost přestupů, mapa */
 import React, {useEffect, useRef, useState} from 'react';
 import {MG, D, C, TK, fmtDist, fmtDur, hm, KIND_CZ} from '../core.js';
-import {Ic, Info, LineBadge, DelayPill, PageHead, Empty, useStagger} from '../ui.jsx';
+import {Ic, Info, LineBadge, DelayPill, PageHead, Empty, useStagger, VehBadgeIc} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 import {walkTotal} from './Search.jsx';
 import {BellBtn} from './Alerts.jsx';
-import {CarrierBtn, TripSheet, buyLink} from './Trip.jsx';
+import {CarrierBtn, TripSheet, TicketBtn, buyLink, ticketGroups} from './Trip.jsx';
 
 const czMid = n => !n ? 'bez mezizastávek' : n + (n === 1 ? ' mezizastávka' : n < 5 ? ' mezizastávky' : ' mezizastávek');
 
@@ -66,12 +66,12 @@ export default function ConnDetail({i}) {
     const mids = l.p.s.slice(l.bi + 1, l.ai).map(pg => { const pl = D.pl.get(pg); return pl ? D.stName(pl.st) : ''; });
     return <React.Fragment key={li}>{xfer}
      <div className="st ride" style={{'--lc': L.c}}><span className="st-rail" /><div className="st-b">
-      <div className="st-top"><LineBadge L={L} p={l.p} j={l.j} big icon /><span className="st-dir">→ {D.headsign(l.p, l.j)}</span><DelayPill x={info.x} />
+      <div className="st-top"><VehBadgeIc k={L.k} /><LineBadge L={L} p={l.p} j={l.j} big bare /><span className="st-dir">→ {D.headsign(l.p, l.j)}</span><DelayPill x={info.x} />
        <span className="sh"><button className={'sh-b' + (flash === li + ':-1' ? ' none' : '')} title="Předchozí spoj odsud" aria-label="Předchozí spoj" onClick={() => shift(li, -1)}><Ic n="fa-angles-left" /></button><button className={'sh-b' + (flash === li + ':1' ? ' none' : '')} title="Následující spoj odsud" aria-label="Následující spoj" onClick={() => shift(li, 1)}><Ic n="fa-angles-right" /></button></span></div>
       <div className="st-stop"><span className="tm">{dl >= 1 ? <><s>{hm(t.dep)}</s> {hm(t.dep + dl)}</> : hm(t.dep)}</span><b>{D.stName(pb.st)}</b><button className="btn xs ghost" onClick={() => nav.openStop(pb.st)}><Ic n="fa-clock" s="regular" /> odjezdy</button></div>
       {mids.length ? <details className="st-mid"><summary>{czMid(mids.length)} · {fmtDur(t.arr - t.dep)}</summary>{mids.map((x, k) => <div key={k}>{x}</div>)}</details> : <div className="st-mid plain">{czMid(0)} · {fmtDur(t.arr - t.dep)}</div>}
       <div className="st-stop"><span className="tm">{dl >= 1 ? <><s>{hm(t.arr)}</s> {hm(t.arr + dl)}</> : hm(t.arr)}</span><b>{D.stName(pa.st)}</b></div>
-      <div className="st-acts"><button className="btn xs" onClick={() => setTripOf({l, dl})}><Ic n="fa-list-ol" /> Celý spoj</button><CarrierBtn rides={[l]} />{(() => { const b = buyLink(L, l.p); return b ? <a className="btn xs ghost" href={b.url} target="_blank" rel="noopener"><Ic n="fa-ticket" /> Jízdenka – {b.label}</a> : null; })()}</div>
+      <div className="st-acts"><button className="btn xs" onClick={() => setTripOf({l, dl})}><Ic n="fa-list-ol" /> Celý spoj</button><CarrierBtn rides={[l]} res={R} />{(() => { const b = buyLink(L, l.p); return b ? <TicketBtn res={R} rides={(ticketGroups(R, rides).find(g => g.rides.includes(l)) || {rides: [l]}).rides} label={'Jízdenka – ' + b.label} /> : null; })()}</div>
      </div></div>
     </React.Fragment>;
    })}

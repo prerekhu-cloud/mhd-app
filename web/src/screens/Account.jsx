@@ -1,7 +1,7 @@
 /* Účet – přihlášení e-mailem jako v OpavaGO, oblíbené na všech zařízeních */
 import React, {useState} from 'react';
 import {MG} from '../core.js';
-import {Ic, Info, PageHead} from '../ui.jsx';
+import {Ic, Info, PageHead, Brand} from '../ui.jsx';
 import {useNav, Mark} from '../App.jsx';
 import {useMGEvent} from '../hooks.js';
 import {ACCT} from '../account.js';
@@ -16,7 +16,7 @@ export default function Account() {
   setBusy(false);
  };
  return <div className="page acct">
-  <PageHead eyebrow="mhdGO" title="Účet" icon={<Ic n="fa-user" />} onClose={nav.pop} />
+  <PageHead eyebrow={<Brand />} title="Účet" icon={<Ic n="fa-user" />} onClose={nav.pop} />
   {me ? <>
    <div className="card acct-ok"><span className="phead-ic"><Mark className="brand-mark" /></span><div style={{flex: 1, minWidth: 0}}><b>{me.email}</b><br /><small>{st.dirty ? 'Ukládám změny…' : st.at ? 'Synchronizováno ' + new Date(st.at).toLocaleString('cs-CZ', {day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit'}) : 'Přihlášeno'}</small></div></div>
    <div className="card">

@@ -3,7 +3,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {gsap} from 'gsap';
 import {MG, AI, C} from '../core.js';
-import {Ic, PageHead, Spinner} from '../ui.jsx';
+import {Ic, PageHead, Spinner, Brand} from '../ui.jsx';
+import {LINKA_IMG} from '../linka-img.js';
 import {useNav} from '../App.jsx';
 import TextType from '../bits/TextType.jsx';
 
@@ -40,11 +41,11 @@ export default function Advisor({q}) {
  const send = (t) => { t = (t || text).trim(); if (!t) return; if (AI.busy) return; setText(''); if (inp.current) inp.current.style.height = 'auto'; AI.send(t); };
  const empty = !AI.log.length;
  return <div className="page advisor">
-  <PageHead icon={<Ic n="fa-lightbulb" />} title="Pan Linka" eyebrow="AI rádce mhdGO" onClose={nav.pop}
+  <PageHead icon={<img className="lk-av" src={LINKA_IMG} alt="" />} title="Pan Linka" eyebrow={<>AI rádce <Brand /></>} onClose={nav.pop}
    actions={<button className="ib" title="Nová konverzace" aria-label="Nová konverzace" onClick={() => AI.reset()}><Ic n="fa-rotate-left" /></button>} />
   {ready === null ? <Spinner label="Připojuji pana Linku…" /> : <>
    {empty ? <div className="lk-hello">
-    <span ref={mascot} className="lk-big lk-bulb" role="img" aria-label="Pan Linka"><Ic n="fa-lightbulb" /></span>
+    <span ref={mascot} className="lk-big lk-face" role="img" aria-label="Pan Linka"><img src={LINKA_IMG} alt="" /></span>
     <TextType as="h2" className="lk-hi" text={['Dobrý den, jsem pan Linka!']} loop={false} typingSpeed={50} showCursor cursorCharacter="▍" />
     <p>Poradím se spojením, zpožděním, cestou pěšky na zastávku, počasím i jízdným – kdekoli v Česku.</p>
     <p className="mut">Vidím jízdní řády celé ČR, živé polohy vozidel, vaše Moje místa a počasí. Časy vždy ověřte v odjezdech.</p>
@@ -52,8 +53,8 @@ export default function Advisor({q}) {
      : <div className="lk-sug">{NAVRHY.map(s => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>}
    </div> : <div className="lk-log" ref={logRef}>
     {AI.log.map((x, i) => x.r === 'u' ? <div key={i} className="msg u"><div className="bb">{x.t}</div></div>
-     : x.r === 'err' ? <div key={i} className="msg a"><span className="av lk-bulb"><Ic n="fa-lightbulb" /></span><div className="bb err">{x.t}</div></div>
-     : <div key={i} className="msg a"><span className="av lk-bulb"><Ic n="fa-lightbulb" /></span><div className="bb">
+     : x.r === 'err' ? <div key={i} className="msg a"><span className="av lk-face"><img src={LINKA_IMG} alt="" /></span><div className="bb err">{x.t}</div></div>
+     : <div key={i} className="msg a"><span className="av lk-face"><img src={LINKA_IMG} alt="" /></span><div className="bb">
       {x.t ? <div className="md" dangerouslySetInnerHTML={{__html: AI.md(x.t)}} /> : null}
       {x.st ? <div className="st-l"><span className="spin" />{x.st}</div> : null}
       {x.err ? <div className="err">{x.err}</div> : null}

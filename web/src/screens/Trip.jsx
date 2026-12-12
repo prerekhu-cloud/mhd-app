@@ -5,54 +5,83 @@ import {Ic, LineBadge, Sheet} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useNow} from '../hooks.js';
 
-/* dopravce spoje: vzor patří k jedné licenci, takže jeho dopravce je jistý (pole „a“ vzoru);
-   ve starších datech bez něj: jediný dopravce linky, jinak všichni dopravci linky */
-export function carrierOf(L, p) {
- const a = (L && L.a) || [];
- if (p && p.a != null && a[p.a]) return {names: [a[p.a]], sure: true};
- return {names: a, sure: a.length === 1};
+/* dopravce spoje a kde koupit jízdenku – sdílené s rádcem (app/js/tickets.js) */
+export const carrierOf = (L, p) => TK.carrierOf(L, p);
+export const buyLink = (L, p) => TK.buyLink(L, p);
+
+const DOW = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
+const dayOf = (ymd, t) => { const d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + Math.floor(t / 1440)); return d; };
+const dTxt = d => DOW[d.getDay()] + ' ' + d.getDate() + '. ' + (d.getMonth() + 1) + '. ' + d.getFullYear();
+const lineTxt = (L, p, j) => L.k === 'vlak' ? D.trainLabel(L, p.n && p.n[j]) : (L.k === 'mezi' ? 'spoj ' : 'linka ') + L.n;
+const stOf = (l, k) => { const pl = D.pl.get(l.p.s[k]); return pl ? D.stName(pl.st) : '?'; };
+
+async function copyTxt(txt, msg) {
+ let ok = false;
+ try { await navigator.clipboard.writeText(txt); ok = true; } catch (_) {
+  const ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0';
+  document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e) {} ta.remove();
+ }
+ if (MG.toast) MG.toast(ok ? msg : 'Kopírování se nepovedlo – opište: ' + txt, 4000);
 }
 
-/* e-shopy dopravců (veřejné stránky nákupu; odkaz přímo na jeden spoj dopravci veřejně nenabízejí) */
-const SHOPS = [
- [/České dráhy/i, 'České dráhy', 'https://www.cd.cz/eshop/'],
- [/RegioJet|Student Agency/i, 'RegioJet', 'https://regiojet.cz/'],
- [/Leo Express/i, 'Leo Express', 'https://www.leoexpress.com/cs'],
- [/FlixBus|Flix/i, 'FlixBus', 'https://shop.flixbus.cz/'],
- [/GW ?Train|GW BUS/i, 'GW Train Regio', 'https://www.gwtr.cz/'],
- [/Arriva/i, 'Arriva', 'https://shop.arriva.cz/']
-];
-/* přímo nákup (e-shop), ne úvodní stránka systému; kde web jízdenky na jednu cestu neprodává, je v popisu aplikace */
-const SYS_SHOP = {
- PID: ['https://www.pidlitacka.cz/', 'e-shop PID Lítačka (jednotlivé jízdenky v aplikaci PID Lítačka)'],
- IDSJMK: ['https://eshop.idsjmk.cz/', 'e-shop IDS JMK'],
- ODIS: ['https://www.odiska.cz/', 'e-shop ODIS (ODISka)'],
- IDSOK: ['https://eshop.idsok.cz/', 'e-shop IDSOK'],
- IDPK: ['https://www.cd.cz/eshop/jizdenky-IDPK/default.htm', 'jízdenky IDPK v e-shopu ČD'],
- IDZK: ['https://www.cd.cz/eshop/', 'jízdné IDZK ve vlaku v e-shopu ČD, v autobusu u řidiče'],
- DUK: ['https://www.cd.cz/eshop/', 'jízdenky DÚK v aplikaci DÚKapka nebo Můj vlak'],
- IREDO: ['https://www.cd.cz/eshop/', 'jízdenky IREDO v aplikaci IREDO, ve vlaku i v e-shopu ČD'],
- IDOL: ['https://www.cd.cz/eshop/', 'jízdenky IDOL v aplikaci Idolka, ve vlaku i v e-shopu ČD']
-};
-const fold = s => MG.fold(String(s || '')).replace(/\s+/g, '');
-/* odkaz na jízdenku: vlak a dálkový autobus u dopravce, MHD a regionální doprava v e-shopu integrovaného systému */
-export function buyLink(L, p) {
- if (!L) return null;
- const names = carrierOf(L, p).names;
- const shop = () => { for (const n of names) for (const [re, label, url] of SHOPS) if (re.test(n)) return {label, url, how: 'e-shop dopravce'}; return null; };
- const sysLink = () => {
-  const s = L.sys && TK && TK.SYS ? TK.SYS.find(x => fold(x.name) === fold(L.sys) || fold(x.id) === fold(L.sys)) : null; if (!s) return null;
-  const d = SYS_SHOP[s.id]; if (d) return {label: s.name, url: d[0], how: d[1]};
-  const l = (s.links || []).find(x => /e-shop|eshop|elektronick|aplikac/i.test(x[0]));
-  return {label: s.name, url: l ? l[1] : s.web, how: l ? l[0] : 'jízdné ' + s.name};
- };
- if (L.k === 'vlak' || L.k === 'mezi') return shop() || sysLink();
- return sysLink() || shop();
+/* jízdy seskupené podle místa nákupu: navazující vlaky ČD = jedna jízdenka od prvního nástupu po poslední výstup */
+export function ticketGroups(res, rides) {
+ const out = [];
+ for (const l of rides) {
+  const L = D.ln.get(l.p.l); if (!L) continue;
+  const b = buyLink(L, l.p), t = C.legTimes(res, l), last = out[out.length - 1];
+  if (last && b && last.b && last.b.label === b.label) { last.rides.push(l); last.arr = t.arr; continue; }
+  out.push({b, rides: [l], dep: t.dep, arr: t.arr});
+ }
+ return out;
+}
+
+function CopyBtn({txt, what}) {
+ return <button type="button" className="tk-cp" title={'Zkopírovat ' + what} aria-label={'Zkopírovat ' + what} onClick={() => copyTxt(txt, 'Zkopírováno: ' + txt)}><Ic n="fa-copy" s="regular" /></button>;
+}
+
+/* nákup jízdenky: přesně co zadat v e-shopu (stanice, datum, čas, vlak) a tlačítko přímo do e-shopu */
+export function TicketSheet({open, onClose, res, rides}) {
+ if (!open || !res || !rides || !rides.length) return null;
+ const groups = ticketGroups(res, rides);
+ return <Sheet open={open} onClose={onClose} title="Jízdenka">
+  <div className="tk">{groups.map((g, gi) => {
+   const l0 = g.rides[0], lN = g.rides[g.rides.length - 1], from = stOf(l0, l0.bi), to = stOf(lN, lN.ai);
+   const day = dayOf(res.ymd, g.dep), dur = Math.round(g.arr - g.dep), b = g.b;
+   const lines = g.rides.map(l => { const L = D.ln.get(l.p.l); return lineTxt(L, l.p, l.j) + ' ' + hm(C.legTimes(res, l).dep); }).join(', ');
+   const pr = b && b.sys && b.sys.prices;
+   return <div key={gi} className="tk-g">
+    <div className="tk-h">{g.rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} icon />)}
+     <span className="tk-ht"><b>{b ? b.label : 'Jízdenka u řidiče'}</b><small>{b ? b.how : 'tady se jízdenka kupuje až ve voze'}</small></span></div>
+    {b ? <>
+     <ol className="tk-steps">
+      <li><span>Odkud</span><b>{from}</b><CopyBtn txt={from} what="odkud" /></li>
+      <li><span>Kam</span><b>{to}</b><CopyBtn txt={to} what="kam" /></li>
+      <li><span>Kdy</span><b>{dTxt(day)} · {hm(g.dep)}</b></li>
+      <li><span>{b.carrier ? 'Spoj' : 'Na cestě'}</span><b>{b.carrier ? lines : dur + ' min · ' + lines}</b></li>
+     </ol>
+     {pr ? <div className="tk-pr"><small>{pr.title} · {pr.valid}</small>{pr.rows.map((r, i) => <span key={i}>{r[0]} <b>{r[1]} Kč</b></span>)}</div> : null}
+     <a className="btn acc wide tk-go" href={b.url} target="_blank" rel="noopener" onClick={() => copyTxt(from, 'Zkopírováno „' + from + '“ – v e-shopu vložte do pole Odkud')}>
+      <Ic n="fa-ticket" /> Koupit – {b.short || b.label} <Ic n="fa-arrow-up-right-from-square" /></a>
+     <small className="tk-note">{b.carrier ? 'Odkaz rovnou na konkrétní spoj dopravce neumožňují – v e-shopu stačí zadat údaje výše a vybrat spoj ' + hm(g.dep) + '.' : 'Jízdenka platí na celou cestu v systému ' + b.label + '; vyberte ji podle času na cestě.'}</small>
+    </> : null}
+   </div>;
+  })}</div>
+ </Sheet>;
+}
+
+/* tlačítko „Jízdenka“ (detail spojení) */
+export function TicketBtn({res, rides, className, label}) {
+ const [open, setOpen] = useState(false);
+ return <>
+  <button type="button" className={'btn xs ghost' + (className ? ' ' + className : '')} onClick={e => { e.stopPropagation(); setOpen(true); }}><Ic n="fa-ticket" /> {label || 'Jízdenka'}</button>
+  <TicketSheet open={open} onClose={() => setOpen(false)} res={res} rides={rides} />
+ </>;
 }
 
 /* tlačítko „D“: kdo spoj provozuje a kde koupit jízdenku */
-export function CarrierBtn({rides, className}) {
- const [open, setOpen] = useState(false);
+export function CarrierBtn({rides, res, className}) {
+ const [open, setOpen] = useState(false), [tix, setTix] = useState(null);
  return <>
   <button type="button" className={'ib sm dbtn' + (className ? ' ' + className : '')} title="Dopravce" aria-label="Dopravce spoje" onClick={e => { e.stopPropagation(); setOpen(true); }}>D</button>
   <Sheet open={open} onClose={() => setOpen(false)} title="Dopravce">
@@ -63,10 +92,12 @@ export function CarrierBtn({rides, className}) {
      <div className="carr-tx"><b>{cr.names.length ? (cr.sure ? cr.names[0] : cr.names.join(', ')) : 'Dopravce neuveden'}</b>
       {!cr.sure && cr.names.length > 1 ? <small>linku provozuje jeden z uvedených dopravců</small> : null}
       {L.sys && L.sys !== 'vlak' ? <small>{L.sys}</small> : null}</div>
-     {b ? <a className="btn xs" href={b.url} target="_blank" rel="noopener" onClick={e => e.stopPropagation()}><Ic n="fa-ticket" /> Jízdenka</a> : <small className="mut">u řidiče</small>}
+     {b ? (res ? <button type="button" className="btn xs" onClick={e => { e.stopPropagation(); setOpen(false); setTix(rides); }}><Ic n="fa-ticket" /> Jízdenka</button>
+       : <a className="btn xs" href={b.url} target="_blank" rel="noopener" onClick={e => e.stopPropagation()}><Ic n="fa-ticket" /> Jízdenka</a>) : <small className="mut">u řidiče</small>}
     </div>;
    })}</div>
   </Sheet>
+  <TicketSheet open={!!tix} onClose={() => setTix(null)} res={res} rides={tix} />
  </>;
 }
 

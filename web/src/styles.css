@@ -46,15 +46,16 @@ s { opacity: .6; }
 .arrow { width: 1em; height: 1em; vertical-align: -.12em; }
 .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 
-/* ---------- pozadí: modro-oranžová vlna se zrnem; skvrny se pomalu pohybují (CSS animace transformací) ---------- */
+/* ---------- pozadí: rozostřená stuha ve tvaru S (modrá → oranžová) se zrnem; stojí na místě, velmi pomalu se vlní ---------- */
 .wave { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -2; pointer-events: none; overflow: hidden; contain: strict; }
-.wb { position: absolute; display: block; border-radius: 50%; transform: rotate(var(--wang, -50deg)); will-change: translate, scale, rotate; animation: wb0 46s ease-in-out infinite alternate; }
-.wb1 { animation-name: wb1; animation-duration: 58s; } .wb2 { animation-name: wb2; animation-duration: 39s; } .wb3 { animation-name: wb3; animation-duration: 52s; }
-.wave.paused .wb { animation-play-state: paused; }
-@keyframes wb0 { 0% { translate: -4vw 3vh; scale: 1; rotate: 0deg; } 50% { translate: 7vw -5vh; scale: 1.1; rotate: 5deg; } 100% { translate: 2vw 6vh; scale: .94; rotate: -4deg; } }
-@keyframes wb1 { 0% { translate: 5vw -2vh; scale: 1.05; rotate: 3deg; } 50% { translate: -8vw 6vh; scale: .92; rotate: -5deg; } 100% { translate: 4vw 4vh; scale: 1.12; rotate: 2deg; } }
-@keyframes wb2 { 0% { translate: 0 0; scale: 1; rotate: 0deg; } 50% { translate: 10vw 7vh; scale: 1.2; rotate: 8deg; } 100% { translate: -9vw -6vh; scale: .9; rotate: -6deg; } }
-@keyframes wb3 { 0% { translate: 3vw 4vh; scale: 1; rotate: -2deg; } 50% { translate: -7vw -3vh; scale: 1.12; rotate: 4deg; } 100% { translate: 5vw -6vh; scale: .95; rotate: -5deg; } }
+.wband { position: absolute; left: 50%; top: 50%; width: var(--wbw, 140vmax); height: calc(var(--wbw, 140vmax) * .5625); margin: calc(var(--wbw, 140vmax) * -.28125) 0 0 calc(var(--wbw, 140vmax) * -.5); transform: rotate(var(--wang, -50deg)); animation: wband 150s ease-in-out infinite alternate; }
+.wl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; opacity: var(--wop, .8); will-change: translate, scale, opacity; animation: wl0 84s ease-in-out infinite alternate; }
+.wl1 { animation: wl1 97s ease-in-out -31s infinite alternate; }
+@keyframes wl0 { 0% { translate: -1.2% .8%; scale: 1; } 50% { translate: 1% -1.4%; scale: 1.03; } 100% { translate: .4% 1.2%; scale: .985; } }
+@keyframes wl1 { 0% { opacity: 0; translate: 1% -.8%; scale: 1.02; } 50% { opacity: calc(var(--wop, .8) * .9); translate: -.8% 1.2%; scale: .99; } 100% { opacity: calc(var(--wop, .8) * .15); translate: .6% -1%; scale: 1.03; } }
+@keyframes wband { 0% { rotate: -1.2deg; } 100% { rotate: 1.2deg; } }
+.wave.paused .wl, .wave.paused .wband { animation-play-state: paused; }
+.wave.still .wl, .wave.still .wband { animation: none; } .wave.still .wl1 { opacity: 0; }
 .grain { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; opacity: .5; background-size: 128px 128px; }
 
 /* ---------- kostra ---------- */
@@ -601,7 +602,8 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .toast { position: fixed; z-index: 1100; left: 50%; bottom: calc(var(--nav-h) + 30px + var(--safe-b)); transform: translate(-50%, 20px); max-width: calc(100% - 32px); padding: 11px 18px; border-radius: 999px; background: var(--acc); color: var(--acc-ink); font-size: 13.5px; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .bell.on { color: var(--warm); background: var(--warm-soft); border-color: transparent; }
-@media (max-width: 380px) { .hide-sm { display: none !important; } .topbar { gap: 6px; } }
+.show-sm { display: none !important; }
+@media (max-width: 380px) { .hide-sm { display: none !important; } .show-sm { display: flex !important; } .topbar { gap: 6px; } }
 .cc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
 .ccard { cursor: pointer; }
 .ib.sm.bell.big { width: 40px; height: 40px; font-size: 15px; }
@@ -651,3 +653,59 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .lk-bulb { display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--yellow) 18%, transparent); color: var(--yellow); border: 1px solid color-mix(in srgb, var(--yellow) 40%, transparent); }
 .lk-big.lk-bulb { font-size: 62px; filter: none; box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--yellow) 70%, transparent); }
 .msg .av.lk-bulb { font-size: 14px; }
+
+/* úvod: hledání jen řádkem „Kam?“ s kulatým tlačítkem lupy; rychlé volby jen na větších displejích */
+.pin-go { width: 40px; height: 40px; margin: 0 0 0 2px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto; background: var(--acc); color: var(--acc-ink); font-size: 15px; transition: transform .15s; }
+.pin-go:active { transform: scale(.92); }
+@media (max-width: 699px) { .home .feats { display: none; } }
+
+/* historie hledání */
+.chip.ico { padding: 0 12px; } .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hist { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; }
+.hist-i { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 18px; background: var(--card2); border: 1px solid var(--line); }
+.hist-ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--card3); color: var(--mut); flex: 0 0 auto; font-size: 13px; }
+.hist-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; } .hist-tx b { font-weight: 500; font-size: 14.5px; line-height: 1.3; } .hist-tx b i { font-size: 11px; color: var(--faint); margin: 0 2px; }
+.hist-tx small { color: var(--mut); font-size: 12.5px; }
+.hist .btn.wide { margin-top: 6px; }
+
+/* ikona vozidla vedle čísla linky (detail spojení, výsledky) – jednou barvou */
+.vic { width: 30px; height: 30px; display: inline-grid; place-items: center; flex: 0 0 auto; color: var(--tx); }
+.vic svg { width: 100%; height: 100%; display: block; } .vic.fa { font-size: 19px; }
+.vic.sm { width: 22px; height: 22px; } .vic.sm.fa { font-size: 14px; }
+.vsvg { width: 1em; height: 1em; }
+
+/* výběr podkladu mapy: kolečka s náhledem, vybrané s oranžovým okrajem */
+.lpick { position: absolute; z-index: 712; right: 12px; top: calc(62px + var(--safe-t)); padding: 12px 12px 10px; border-radius: 24px; border: 1px solid var(--line); box-shadow: var(--sh); max-width: calc(100% - 24px); }
+.lp-row { display: flex; gap: 12px; }
+.lp { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 70px; font-size: 13px; font-weight: 500; color: var(--tx); }
+.lp-img { width: 62px; height: 62px; border-radius: 50%; background: var(--card3) center / cover no-repeat; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .2s, transform .15s; }
+.lp.on .lp-img { box-shadow: 0 0 0 3px var(--warm), 0 0 0 5px color-mix(in srgb, var(--warm) 25%, transparent); }
+.lp.on .lp-t { color: var(--warm); }
+.lp:active .lp-img { transform: scale(.94); }
+.lp-auto { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 10px; height: 32px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--mut); background: var(--card2); }
+.lp-auto.on { color: var(--acc-ink); background: var(--acc); }
+
+/* název aplikace ve stylu loga (i ve verzálkových nadpisech zůstává „mhdGO“) */
+.brandtx { text-transform: none; letter-spacing: .01em; white-space: nowrap; } .brandtx .bt-a { font-weight: 300; } .brandtx .bt-b { font-weight: 600; }
+
+/* pan Linka – portrét jen na jeho obrazovce */
+.lk-face { display: block; border-radius: 50%; overflow: hidden; background: #0b1020; } .lk-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lk-big.lk-face { filter: none; box-shadow: 0 0 0 1px var(--line), 0 26px 60px -26px rgba(77, 134, 224, .6), 0 18px 50px -30px rgba(240, 150, 70, .5); }
+.advisor .phead-ic .lk-av { width: 100%; height: 100%; }
+
+/* jízdenka: co zadat v e-shopu a tlačítko přímo do nákupu */
+.tk { display: flex; flex-direction: column; gap: 14px; }
+.tk-g { padding: 14px; border-radius: 18px; background: var(--card2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.tk-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tk-ht { display: flex; flex-direction: column; min-width: 0; flex: 1 1 160px; }
+.tk-ht small { color: var(--mut); font-size: 12.5px; }
+.tk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tk-steps li { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.tk-steps li > span { width: 64px; flex: 0 0 auto; color: var(--mut); font-size: 12.5px; }
+.tk-steps li > b { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.tk-cp { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--mut); background: transparent; border: 0; flex: 0 0 auto; cursor: pointer; }
+.tk-cp:active { background: var(--card3); }
+.tk-pr { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.tk-pr small { width: 100%; color: var(--mut); }
+.sheet .tk .btn.tk-go { margin-top: 2px; }
+.tk-note { color: var(--mut); font-size: 12.5px; line-height: 1.45; }

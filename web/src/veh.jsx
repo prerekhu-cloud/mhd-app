@@ -1,0 +1,18 @@
+/* ikony vozidel zepředu (autobus, trolejbus, tramvaj, vlak, metro) – vlastní kresba ve stylu předlohy;
+   všechny jednou barvou (currentColor), okna a světla jsou otvory */
+import React from 'react';
+
+const BUS = <><path d="M12.2 16.2H10.4a2.9 2.9 0 0 0-2.9 2.9v.6M35.8 16.2h1.8a2.9 2.9 0 0 1 2.9 2.9v.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/> <rect x="5.6" y="18.8" width="3.9" height="7.6" rx="1.6"/><rect x="38.5" y="18.8" width="3.9" height="7.6" rx="1.6"/> <path fillRule="evenodd" d="M17.5 10h13c3.9 0 6.2 1.3 6.2 4.6V36.5c0 1.6-.9 2.6-2 3.1V42a1 1 0 0 1-1 1h-3.3a1 1 0 0 1-1-1v-1.8h-10.8V42a1 1 0 0 1-1 1h-3.3a1 1 0 0 1-1-1v-2.4c-1.1-.5-2-1.5-2-3.1V14.6c0-3.3 2.3-4.6 6.2-4.6Z M20 11.8h8a.9.9 0 0 1 0 1.8h-8a.9.9 0 0 1 0-1.8Z M15.3 17.4c0-1 .7-1.6 1.7-1.6h14c1 0 1.7.6 1.7 1.6v7.4c0 1.4-.8 2.2-2.4 2.4-2.1.3-4.2.4-6.3.4s-4.2-.1-6.3-.4c-1.6-.2-2.4-1-2.4-2.4Z M15.6 31.2c0-.8.5-1.2 1.3-1.1 1.6.2 3.2.9 3.9 1.9.4.6.1 1.3-.6 1.3h-3.6c-.6 0-1-.4-1-1Z M32.4 31.2c0-.8-.5-1.2-1.3-1.1-1.6.2-3.2.9-3.9 1.9-.4.6-.1 1.3.6 1.3h3.6c.6 0 1-.4 1-1Z M20.2 36.4h7.6v2.1h-7.6Z"/> <ellipse cx="24" cy="44.6" rx="15.5" ry="1.1"/></>;
+const SHAPES = {
+ bus: BUS,
+ trol: <><path d="M20.5 10 23 2.2M27.5 10 30 2.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>{BUS}</>,
+ tram: <><path d="M17.6 4.2h12.8M21.4 4.2 24 8.6l2.6-4.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/> <rect x="11.2" y="15" width="2.2" height="5.4" rx=".8"/><rect x="34.6" y="15" width="2.2" height="5.4" rx=".8"/> <path fillRule="evenodd" d="M19.5 8.6h9c4.2 0 6.8 2.6 6.8 6.8v18.2c0 2.4-1.6 3.9-4 3.9H16.7c-2.4 0-4-1.5-4-3.9V15.4c0-4.2 2.6-6.8 6.8-6.8Z M20.6 10.6h6.8a.9.9 0 0 1 0 1.8h-6.8a.9.9 0 0 1 0-1.8Z M15.6 16.2c0-.9.6-1.5 1.5-1.5h6.1v12.2h-6.1c-.9 0-1.5-.6-1.5-1.5Z M24.8 14.7h6.1c.9 0 1.5.6 1.5 1.5v9.2c0 .9-.6 1.5-1.5 1.5h-6.1Z M17.6 29.6a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z M26.4 29.6a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z"/> <path d="M18.6 37.5 14.4 45.8M29.4 37.5l4.2 8.3M16.8 41.3h14.4M15.2 44.5h17.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></>,
+ vlak: <><path fillRule="evenodd" d="M20 3.6h8c.8 0 1.4.5 1.6 1.2l.2.6c4.6.6 7.4 3.4 7.4 8.6V31c0 4.4-2.4 7.5-6.6 8.4H17.4c-4.2-.9-6.6-4-6.6-8.4V14c0-5.2 2.8-8 7.4-8.6l.2-.6c.2-.7.8-1.2 1.6-1.2Z M21 7.6h6a1.4 1.4 0 0 1 0 2.8h-6a1.4 1.4 0 0 1 0-2.8Z M14.6 14.4c0-.8.5-1.3 1.3-1.3h7.4v10.4h-7.4c-.8 0-1.3-.5-1.3-1.3Z M24.7 13.1h7.4c.8 0 1.3.5 1.3 1.3v7.8c0 .8-.5 1.3-1.3 1.3h-7.4Z M15.5 31a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z M27.5 31a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z"/> <path d="M11.2 46 16.6 41h14.8l5.4 5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></>,
+ metro: <><path fillRule="evenodd" d="M17 4.4h14c4.6 0 7.6 3 7.6 7.4v20.6c0 4.4-3 7.4-7.6 7.4H17c-4.6 0-7.6-3-7.6-7.4V11.8c0-4.4 3-7.4 7.6-7.4Z M19.2 7.8h9.6a1.3 1.3 0 0 1 0 2.6h-9.6a1.3 1.3 0 0 1 0-2.6Z M12.6 13.6h10.3v11.8H12.6Z M25.1 13.6h10.3v11.8H25.1Z M15 32.2a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z M27 32.2a3 3 0 1 0 6 0 3 3 0 1 0-6 0Z"/> <path d="M15.4 39.6 11.2 44.4M32.6 39.6l4.2 4.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/></>
+};
+const KIND = {mhd: 'bus', regio: 'bus', mezi: 'bus', trol: 'trol', tram: 'tram', vlak: 'vlak', metro: 'metro'};
+export const vehKind = k => KIND[k] || null;
+export function VehIc({k, className}) {
+ const s = SHAPES[KIND[k] || k]; if (!s) return null;
+ return <svg className={className || 'vsvg'} viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">{s}</svg>;
+}

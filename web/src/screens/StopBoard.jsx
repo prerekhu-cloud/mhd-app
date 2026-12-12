@@ -1,7 +1,7 @@
 /* Odjezdy ze zastávky – jako v OpavaGO: hledání zastávky, Moje místa, čas a den, živý stav, filtr linek, odpočet */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {MG, D, C, LV, geo, fmtDist, walkMin, setFocus, ctx, hm, KIND_CZ, shortName, stIcon} from '../core.js';
-import {Ic, Info, LineBadge, DelayPill, PageHead, Chip, Empty, Spinner, useStagger, until} from '../ui.jsx';
+import {Ic, Info, LineBadge, DelayPill, PageHead, Chip, Empty, Spinner, useStagger, until, Brand} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
@@ -111,7 +111,7 @@ export default function StopBoard({g, near: nearMode}) {
    <button className={'lf all' + (!lines ? ' on' : '')} onClick={() => setLines(null)}>Vše</button>
    {all.map(L => <button key={L.i} className={'lf' + (lines && lines.has(L.i) ? ' on' : '')} style={{'--lc': L.c}} onClick={() => setLines(prev => { const n = new Set(prev || []); n.has(L.i) ? n.delete(L.i) : n.add(L.i); return n.size ? n : null; })}>{D.lineText(L)}</button>)}
   </div>
-  {!items.length ? <Empty icon="fa-calendar-xmark" title="V tuto dobu odsud nic nejede">{afterChange(day) ? 'Po celostátní změně jízdních řádů (' + afterChange(day) + ') dopravci doplňují nová data do registru CIS JŘ postupně – mhdGO je stahuje dvakrát týdně. Odjezdy ověřte i u dopravce.' : null}</Empty> : <div className="deps" ref={listRef}>
+  {!items.length ? <Empty icon="fa-calendar-xmark" title="V tuto dobu odsud nic nejede">{afterChange(day) ? <>Po celostátní změně jízdních řádů ({afterChange(day)}) dopravci doplňují nová data do registru CIS JŘ postupně – <Brand /> je stahuje dvakrát týdně. Odjezdy ověřte i u dopravce.</> : null}</Empty> : <div className="deps" ref={listRef}>
    {items.map(({d, x, exp, dl}) => { const k = d.p.i + ':' + d.j + ':' + d.day + ':' + d.k, op = open === k, L = d.L, hs = D.headsign(d.p, d.j);
     return <div key={k} className={'dep' + (op ? ' open' : '') + (x ? ' live' : '')}>
      <button className="dep-row" onClick={() => setOpen(op ? null : k)}>

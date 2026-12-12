@@ -17,7 +17,7 @@ export const loadMapbox = () => mbP || (mbP = new Promise((ok, ko) => {
 }));
 
 /* světlo podle skutečného slunce (východ a západ z předpovědi počasí, jinak odhad) */
-function lightPreset() {
+export function lightPreset() {
  const now = MG.nowMin(), wx = MG.app.wxData, toMin = t => { const m = String(t || '').match(/T(\d\d):(\d\d)/); return m ? +m[1] * 60 + +m[2] : null; };
  const sr = (wx && wx.daily && toMin(wx.daily.sunrise && wx.daily.sunrise[0])) ?? 420, ss = (wx && wx.daily && toMin(wx.daily.sunset && wx.daily.sunset[0])) ?? 1020;
  if (Math.abs(now - sr) <= 35) return 'dawn';
@@ -37,7 +37,7 @@ function overlayGeo(data) {
 const vehEl = (it) => { const e = document.createElement('div'); e.className = 'mveh-ic'; e.innerHTML = vehHtml(it); return e; };
 let vehHtml = () => '';
 
-export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop, onError, onMove, vehRender, onReady}) {
+export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop, onError, onMove, vehRender, onReady, light, me}) {
  const el = useRef(null), map = useRef(null), mb = useRef(null), mk = useRef(new Map()), pins = useRef([]), show = useRef(showVeh), fitKey = useRef(''), lns = useRef(lines);
  vehHtml = vehRender; show.current = showVeh; lns.current = lines;
  /* trasa, zastávky a body A/B – při změně se jen přepíšou zdroje, mapa zůstává */
@@ -54,7 +54,7 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
   loadMapbox().then(M => {
    if (!alive || !el.current) return;
    mb.current = M; M.accessToken = mbToken();
-   const m = map.current = new M.Map({container: el.current, style: 'mapbox://styles/mapbox/standard', config: {basemap: {show3dObjects: true, lightPreset: lightPreset()}},
+   const m = map.current = new M.Map({container: el.current, style: 'mapbox://styles/mapbox/standard', config: {basemap: {show3dObjects: true, lightPreset: light || lightPreset()}},
     center: [center[1], center[0]], zoom: Math.max(zoom || 15, 14.6), pitch: 62, bearing: -18, antialias: true, maxPitch: 85, projection: 'mercator', attributionControl: true});
    onReady && onReady(m);
    m.on('error', e => { const msg = String(e && e.error && (e.error.message || e.error.status) || ''); if (/401|403|token|unauthori|forbidden/i.test(msg)) onError && onError('Mapbox token neplatí pro tuto adresu.'); });
@@ -102,5 +102,15 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
  }, []);
  useEffect(() => { apply(); }, [data && data.v, data && data.lines.length, data && data.stops.length]);
  useEffect(() => { if (map.current && map.current._tick) map.current._tick(); }, [showVeh]);
+ /* světlo zvolené v nabídce podkladu (ráno, den, večer, noc), jinak podle slunce */
+ useEffect(() => { const m = map.current; if (!m) return; try { m.setConfigProperty('basemap', 'lightPreset', light || lightPreset()); } catch (_) {} }, [light]);
+ /* moje poloha i ve 3D */
+ const meMk = useRef(null);
+ useEffect(() => {
+  const m = map.current, M = mb.current; if (!m || !M) return;
+  if (!me) { if (meMk.current) { meMk.current.remove(); meMk.current = null; } return; }
+  if (!meMk.current) { const e = document.createElement('div'); e.innerHTML = '<div class="me-dot"></div>'; meMk.current = new M.Marker({element: e}).setLngLat([me.lon, me.lat]).addTo(m); }
+  else meMk.current.setLngLat([me.lon, me.lat]);
+ });
  return <div className="map3d" ref={el} data-lenis-prevent />;
 }

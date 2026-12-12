@@ -1,7 +1,7 @@
 /* Nastavení, návod a o aplikaci */
 import React from 'react';
 import {MG, D} from '../core.js';
-import {Ic, PageHead} from '../ui.jsx';
+import {Ic, PageHead, Brand} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useStored, useMGEvent} from '../hooks.js';
 
@@ -16,20 +16,18 @@ const HELP = [
 ];
 export default function Settings({help}) {
  const nav = useNav(); useMGEvent(['live', 'mapbox']);
- const [theme, setTheme] = useStored('v2-theme2', 'auto');
+ const [theme, setTheme] = useStored('v2-theme2', 'auto'), [anim, setAnim] = useStored('v2-anim', true);
  return <div className="page settings">
-  <PageHead eyebrow="mhdGO" title={help ? 'Návod' : 'Nastavení'} icon={<Ic n={help ? 'fa-circle-question' : 'fa-sliders'} />} onClose={nav.pop} />
+  <PageHead eyebrow={<Brand />} title={help ? 'Návod' : 'Nastavení'} icon={<Ic n={help ? 'fa-circle-question' : 'fa-sliders'} />} onClose={nav.pop} />
   {!help ? <div className="card">
    <div className="set-row"><span><b>Vzhled</b><small>tmavý se řídí nastavením telefonu, nebo si ho vyberte</small></span><div className="seg2">{[['auto', 'Podle systému'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)}>{l}</button>)}</div></div>
-   <div className="set-row"><span><b>Živé polohy a zpoždění</b><small>stále zapnuté – vlaky SŽ, PID, IDS JMK, ODIS, Oběhy, IREDO, MHD Hradec Králové</small></span><Ic n="fa-tower-broadcast" /></div>
-   <button className="set-row" style={{width: '100%', textAlign: 'left'}} onClick={() => nav.open('alerts')}><span><b>Upozornění</b><small>oznámení na odjezd, přestup a výstup – i při zavřené aplikaci</small></span><Ic n="fa-bell" /></button>
-   <button className="set-row" style={{width: '100%', textAlign: 'left'}} onClick={() => nav.open('acct')}><span><b>Účet</b><small>{MG.store.get('ucet', null) ? 'přihlášeno – oblíbené na všech zařízeních' : 'přihlaste se a mějte oblíbené na všech zařízeních'}</small></span><Ic n="fa-user" /></button>
+   <div className="set-row"><span><b>Animované pozadí</b><small>{anim ? 'stuha v pozadí se pomalu vlní' : 'pozadí stojí'}</small></span><button className={'tgl' + (anim ? ' on' : '')} role="switch" aria-checked={anim} aria-label="Animované pozadí" onClick={() => setAnim(!anim)} /></div>
   </div> : null}
   <div className="sec-t">{help ? 'Jak na to' : 'Návod'}</div>
   {HELP.map(([ic, t, d]) => <div key={t} className="card help"><Ic n={ic} /><div><b>{t}</b><p>{d}</p></div></div>)}
   <div className="sec-t">O aplikaci</div>
   <div className="card about">
-   <p><b>mhdGO</b> – spojení a více. Vytvořil PŘ, s využitím AI.</p>
+   <p><Brand /> – spojení a více. Vytvořil PŘ, s využitím AI.</p>
    <p><b>Zdroje:</b> jízdní řády CIS JŘ (Ministerstvo dopravy, data se obnovují každý týden{D.core ? ', aktuální do ' + MG.ymdAdd(D.core.d0, D.core.nd - 1).split('-').reverse().map(Number).join('. ') : ''}); živé polohy a zpoždění Správa železnic, PID (Golemio), IDS JMK, ODIS, celostátní GTFS-RT (IDOL, JIKORD, IDZK, DÚK…), IREDO a MHD Hradec Králové.</p>
    <p>Mapy © Mapbox, © OpenStreetMap (ODbL), Powered by Esri; trasy linek OpenStreetMap; pěší trasy Valhalla (FOSSGIS); počasí Open-Meteo; hledání adres Photon (komoot). Pan Linka: Cloudflare Workers AI. Animace GSAP, posouvání Lenis, komponenty React Bits (© David Haz, MIT + Commons Clause).</p>
   </div>

@@ -12,7 +12,7 @@ export default function More() {
   ['Pan Linka', 'fa-lightbulb', 'linka', () => nav.openAI()],
   ['Jízdné', 'fa-ticket', 'amber', () => nav.open('tix')],
   ['Účet', 'fa-user', 'violet', () => nav.open('acct')],
-  ['Nastavení', 'fa-sliders', 'gray', () => nav.open('set')],
+  ['Nastavení', 'fa-sliders', 'gray show-sm', () => nav.open('set')],   /* jen na úzkých telefonech, kde nahoře tlačítko není */
   ['Návod', 'fa-circle-question', 'gray', () => nav.open('set', {help: true})]
  ];
  return <div className="more">

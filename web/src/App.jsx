@@ -28,12 +28,47 @@ export const useNav = () => useContext(Nav);
 
 const TABS = [['home', 'Jízda', 'fa-bus-simple'], ['search', 'Hledat', 'fa-magnifying-glass'], ['map', 'Mapa', 'fa-map'], ['favs', 'Oblíbené', 'fa-star'], ['more', 'Více', 'fa-ellipsis']];
 
-/* pozadí: rozostřená modro-oranžová vlna se zrnem, skvrny se velmi pomalu pohybují (nekonečná animace).
-   Stejná ve světlém i tmavém vzhledu. */
+/* pozadí: rozostřená stuha ve tvaru S – modrá přechází do oranžové (jako na předloze), se zrnem.
+   Stuha se jednou nakreslí do malého plátna (měkké okraje = mnoho tahů s nízkým krytím) a prohlížeč ji jen zvětší –
+   animují se pak jen průhlednost a posun dvou mírně odlišných tvarů, takže se stuha velmi pomalu a nevýrazně vlní
+   a nic se nepřekresluje. Stojí na místě (position: fixed); v Nastavení jde animace vypnout. */
 const WAVE = {
- dark: {bg: '#000000', blobs: [[.06, .86, .5, .17, '29,92,179', .95], [.38, .62, .46, .13, '45,104,189', .8], [.6, .46, .3, .1, '120,118,170', .32], [.86, .27, .38, .14, '208,130,63', .9]], grain: [255, .07]},
- light: {bg: '#f7f7f7', blobs: [[.06, .86, .5, .17, '91,149,214', .85], [.38, .62, .46, .13, '126,170,224', .7], [.6, .46, .3, .1, '190,160,180', .3], [.86, .27, .38, .14, '242,168,101', .85]], grain: [0, .06]}
+ dark: {stops: [[0, '29,92,179'], [.5, '38,100,186'], [.63, '72,100,178'], [.72, '134,106,150'], [.8, '204,130,68'], [1, '214,140,68']], op: .86, grain: [255, .07]},
+ light: {stops: [[0, '84,143,212'], [.5, '100,154,220'], [.63, '134,162,214'], [.72, '200,162,168'], [.8, '242,168,102'], [1, '246,178,112']], op: .92, grain: [0, .06]}
 };
+/* dva tvary S v plátně 400 × 225 (s okrajem pro rozostření): levý konec dole, hřbet vpravo nahoře, konec se stáčí dolů */
+const RIBBON = [[[74, 138], [124, 150], [190, 120], [252, 76], [298, 64], [330, 84]], [[76, 126], [130, 144], [196, 126], [254, 86], [296, 70], [332, 80]]];
+const ribbonCache = {};
+const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+let canFilter = null;
+function blurred(src, r) {
+ if (canFilter == null) { try { const t = mkCanvas(1, 1).getContext('2d'); t.filter = 'blur(2px)'; canFilter = t.filter === 'blur(2px)'; } catch (_) { canFilter = false; } }
+ const out = mkCanvas(src.width, src.height), x = out.getContext('2d');
+ if (canFilter) { x.filter = 'blur(' + r + 'px)'; x.drawImage(src, 0, 0); return out; }
+ /* bez canvas filtru (starší Safari): rozmazání zmenšením a zvětšením, třikrát */
+ let cur = src; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+ for (let i = 0; i < 3; i++) { const sm = mkCanvas(Math.max(2, Math.round(src.width / r)), Math.max(2, Math.round(src.height / r))), sx = sm.getContext('2d'); sx.imageSmoothingQuality = 'high'; sx.drawImage(cur, 0, 0, sm.width, sm.height); x.clearRect(0, 0, out.width, out.height); x.drawImage(sm, 0, 0, out.width, out.height); cur = mkCanvas(out.width, out.height); cur.getContext('2d').drawImage(out, 0, 0); }
+ return out;
+}
+function ribbon(theme, k) {
+ const key = theme + k; if (ribbonCache[key]) return ribbonCache[key];
+ const P = WAVE[theme] || WAVE.light, c = mkCanvas(400, 225);
+ try {
+  const x = c.getContext('2d'), pts = RIBBON[k];
+  const g = x.createLinearGradient(pts[0][0], 0, pts[pts.length - 1][0], 0);
+  for (const [o, col] of P.stops) g.addColorStop(o, 'rgb(' + col + ')');
+  x.beginPath(); x.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < pts.length - 1; i++) { const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2; /* Catmull-Rom → Bézier */
+   x.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]); }
+  x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = g; x.lineWidth = 26; x.stroke();
+  return (ribbonCache[key] = blurred(c, 16));
+ } catch (_) { return (ribbonCache[key] = c); }
+}
+function RibbonLayer({theme, k}) {
+ const ref = useRef(null);
+ useLayoutEffect(() => { const el = ref.current; if (!el) return; const src = ribbon(theme, k), x = el.getContext('2d'); el.width = src.width; el.height = src.height; x.drawImage(src, 0, 0); }, [theme, k]);
+ return <canvas ref={ref} className={'wl wl' + k} style={{'--wop': (WAVE[theme] || WAVE.light).op}} />;
+}
 const grainCache = {};
 const grainUrl = (theme) => {
  if (grainCache[theme]) return grainCache[theme];
@@ -44,19 +79,22 @@ const grainUrl = (theme) => {
   x.putImageData(im, 0, 0); return (grainCache[theme] = 'url(' + c.toDataURL() + ')');
  } catch (_) { return 'none'; }
 };
-function Wave({theme, paused}) {
- const P = WAVE[theme] || WAVE.light;
- /* sklon pásu podle poměru stran obrazovky (stejně jako na načítací obrazovce) */
+function Wave({theme, paused, still}) {
+ /* sklon a velikost stuhy podle obrazovky; jen při změně šířky (otočení telefonu) – ne když se při posouvání
+    schová nebo ukáže lišta prohlížeče, jinak by se stuha při posouvání hýbala */
  useEffect(() => {
-  const f = () => document.documentElement.style.setProperty('--wang', (Math.atan2(-innerHeight, innerWidth) * .82 * 180 / Math.PI).toFixed(1) + 'deg');
+  let w0 = -1;
+  const f = () => {
+   if (Math.abs(innerWidth - w0) < 2) return; w0 = innerWidth;
+   const sh = screen && screen.width ? (innerWidth < innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)) : 0, h = Math.max(innerHeight, Math.min(sh, innerHeight * 1.25));
+   const st = document.documentElement.style;
+   st.setProperty('--wang', (Math.atan2(-h, innerWidth) * .8 * 180 / Math.PI).toFixed(1) + 'deg');
+   st.setProperty('--wbw', Math.round(Math.hypot(innerWidth, h) * 1.06) + 'px');
+  };
   f(); addEventListener('resize', f); return () => removeEventListener('resize', f);
  }, []);
- /* skvrny jsou obyčejné prvky s radiálním přechodem; pohyb dělá CSS animace (jen transformace) – běží mimo hlavní vlákno,
-    takže se pozadí nikdy „nedokresluje“ a scrollování zůstává plynulé */
- return <><div className={'wave' + (paused ? ' paused' : '')} aria-hidden="true">
-  {P.blobs.map(([bx, by, rx, ry, col, a], k) => <i key={k} className={'wb wb' + k} style={{left: bx * 100 + '%', top: by * 100 + '%', width: rx * 230 + 'vmax', height: ry * 230 + 'vmax', marginLeft: -rx * 115 + 'vmax', marginTop: -ry * 115 + 'vmax',
-   backgroundImage: 'radial-gradient(closest-side, rgba(' + col + ',' + a + '), rgba(' + col + ',' + (a * .45).toFixed(3) + ') 55%, rgba(' + col + ',0))'}} />)}
- </div><div className="grain" aria-hidden="true" style={{backgroundImage: grainUrl(theme)}} /></>;
+ return <><div className={'wave' + (paused ? ' paused' : '') + (still ? ' still' : '')} aria-hidden="true"><div className="wband"><RibbonLayer theme={theme} k={0} /><RibbonLayer theme={theme} k={1} /></div></div>
+  <div className="grain" aria-hidden="true" style={{backgroundImage: grainUrl(theme)}} /></>;
 }
 
 /* logo: písmeno S z OpavaGO (bílé v tmavém, černé ve světlém vzhledu) */
@@ -106,7 +144,7 @@ export default function App() {
  const [stack, setStack] = useState([]);
  const [search, setSearch] = useState({mode: 'conn', from: null, to: null, when: null, res: null, sel: 0, filt: {}, stopQ: null});
  const [mapOverlay, setMapOverlay] = useState(null);
- const [themePref] = useStored('v2-theme2', 'auto');
+ const [themePref] = useStored('v2-theme2', 'auto'), [anim] = useStored('v2-anim', true);
  const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
  useEffect(() => { const mq = matchMedia('(prefers-color-scheme: dark)'), f = e => setSysDark(e.matches); mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => { mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f); }; }, []);
  const theme = themePref === 'light' || themePref === 'dark' ? themePref : sysDark ? 'dark' : 'light';
@@ -177,7 +215,7 @@ export default function App() {
  }
  const isMap = !top && tab === 'map';
  return <Nav.Provider value={nav}>
-  <Wave theme={theme} paused={isMap} />
+  <Wave theme={theme} paused={isMap} still={!anim} />
    <div className={'app' + (isMap ? ' is-map' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>

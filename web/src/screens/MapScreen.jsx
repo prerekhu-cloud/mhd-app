@@ -9,7 +9,8 @@ import {Ic, LineBadge, DelayPill, Spinner} from '../ui.jsx';
 import {walkMin} from '../core.js';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useStored} from '../hooks.js';
-import Map3D from './Map3D.jsx';
+import {LP_DAWN, LP_DAY, LP_DUSK, LP_NIGHT} from '../lp3d.js';
+import Map3D, {lightPreset} from './Map3D.jsx';
 import {rideGeometry, walkGeometry} from '../routes.js';
 import {vehiclesIn} from '../vehicles.js';
 
@@ -40,7 +41,20 @@ function baseLayer(kind, dark) {
  const c = dark ? 'Dark' : 'Light', o = {maxZoom: 20, maxNativeZoom: 16};
  return L.layerGroup([L.tileLayer(ESRI('Canvas/World_' + c + '_Gray_Base'), {...o, attribution: 'Powered by Esri · HERE, Garmin, © OpenStreetMap · CIS JŘ'}), L.tileLayer(ESRI('Canvas/World_' + c + '_Gray_Reference'), o)]);
 }
-const LAYERS = [['map', 'Mapa', 'fa-map'], ['basic', 'Základní', 'fa-road'], ['sat', 'Satelit', 'fa-satellite']];
+/* výběr podkladu: kolečka s náhledem skutečné dlaždice v místě mapy (světlá mapa je v tmavém vzhledu tmavá) */
+const tileXY = (lat, lon, z) => { const n = 2 ** z, r = lat * Math.PI / 180; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)]; };
+function thumbUrl(kind, dark, c, z) {
+ const [x, y] = tileXY(c[0], c[1], z), tok = mbToken();
+ if (tok) { const st = kind === 'sat' ? 'satellite-streets-v12' : kind === 'basic' ? 'streets-v12' : dark ? 'dark-v11' : 'light-v11'; return 'https://api.mapbox.com/styles/v1/mapbox/' + st + '/tiles/256/' + z + '/' + x + '/' + y + '@2x?access_token=' + tok; }
+ return ESRI(kind === 'sat' ? 'World_Imagery' : kind === 'basic' ? 'World_Street_Map' : 'Canvas/World_' + (dark ? 'Dark' : 'Light') + '_Gray_Base').replace('{z}', z).replace('{y}', y).replace('{x}', x);
+}
+const LIGHTS = [['dawn', 'Ráno', LP_DAWN], ['day', 'Den', LP_DAY], ['dusk', 'Večer', LP_DUSK], ['night', 'Noc', LP_NIGHT]];
+function LayerPick({opts, value, onPick, foot}) {
+ return <div className="lpick glass" data-lenis-prevent role="listbox" aria-label="Podklad mapy">
+  <div className="lp-row">{opts.map(([k, t, img]) => <button key={k} role="option" aria-selected={value === k} className={'lp' + (value === k ? ' on' : '')} onClick={() => onPick(k)}><span className="lp-img" style={{backgroundImage: 'url(' + img + ')'}} /><span className="lp-t">{t}</span></button>)}</div>
+  {foot || null}
+ </div>;
+}
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 
 /* souběžné úseky různých jízd (přestup, cesta zpět) vedle sebe: posun o pár pixelů doleva po směru jízdy –
@@ -161,6 +175,7 @@ export default function MapScreen({overlay}) {
  const [info, setInfo] = useState(null), [veh, setVeh] = useState(null), [showVeh, setShowVeh] = useState(true), [loading, setLoading] = useState(false);
  const [ov, setOv] = useState(overlay), [layer, setLayer] = useStored('v2-map-layer', 'map'), [lpick, setLpick] = useState(false);
  const [is3d, setIs3d] = useState(false), [err3d, setErr3d] = useState(''), [dv, setDv] = useState(0), view = useRef({c: [49.8, 15.5], z: 7});
+ const [light3d, setLight3d] = useStored('v2-3d-light', '');
  const [pop, setPop] = useState(null), [min, setMin] = useState(false), [note, setNote] = useState(false);
  useEffect(() => { setOv(overlay); setMin(false); }, [overlay && overlay.at]);
  /* při zobrazené trase jen vozidla jejích linek */
@@ -307,7 +322,7 @@ export default function MapScreen({overlay}) {
    <button className="mc-handle" onClick={() => setMin(v => !v)} aria-label={min ? 'Vysunout panel' : 'Zasunout panel'} aria-expanded={!min}><Ic n="fa-chevron-down" /></button>
    <div className="mc-scroll" data-lenis-prevent>
    <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
-   {note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech.</div> : null}
+   {note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech. Trasy byly vytvořeny s pomocí AI.</div> : null}
    {info.steps ? info.steps.map((s, i) => <div key={i} className="mc-step"><LineBadge L={s.L} p={s.p} j={s.j} /><span>{s.dep != null ? hm(s.dep) + ' ' : ''}{s.from} → {s.arr != null ? hm(s.arr) + ' ' : ''}{s.to}</span></div>) : null}
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
    </div>
@@ -319,12 +334,15 @@ export default function MapScreen({overlay}) {
    {ov && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
    <span className="sp" />
    <button className={'ib glass' + (showVeh ? ' on' : '')} onClick={() => setShowVeh(v => !v)} title="Vozidla" aria-label="Vozidla"><Ic n="fa-bus" /></button>
-   <button className="ib glass" onClick={async () => { const me = geo.me || await geo.locate(); if (me && map.current) { setIs3d(false); map.current.flyTo([me.lat, me.lon], 16, {duration: .8}); } }} title="Moje poloha" aria-label="Moje poloha"><Ic n="fa-location-crosshairs" /></button>
-   {!is3d ? <button className={'ib glass' + (lpick ? ' on' : '')} onClick={() => setLpick(v => !v)} title="Podklad mapy" aria-label="Podklad mapy"><Ic n="fa-layer-group" /></button> : null}
+   <button className="ib glass" onClick={async () => { const me = geo.me || await geo.locate(); if (!me) { MG.toast && MG.toast('Poloha není dostupná'); return; } if (is3d && m3.current) m3.current.flyTo({center: [me.lon, me.lat], zoom: Math.max(16, m3.current.getZoom()), duration: 900}); else if (map.current) map.current.flyTo([me.lat, me.lon], 16, {duration: .8}); }} title="Vycentrovat na moji polohu" aria-label="Moje poloha"><Ic n="fa-location-crosshairs" /></button>
+   <button className={'ib glass' + (lpick ? ' on' : '')} onClick={() => setLpick(v => !v)} title="Podklad mapy" aria-label="Podklad mapy"><Ic n="fa-layer-group" /></button>
    {mbToken() ? <button className={'ib glass txt' + (is3d ? ' on' : '')} onClick={() => { setErr3d(''); setLpick(false); setIs3d(v => !v); }} title={is3d ? 'Zpět na 2D mapu' : '3D mapa'} aria-label="3D mapa">{is3d ? '2D' : '3D'}</button> : null}
   </div>
-  {lpick && !is3d ? <div className="layers glass">{LAYERS.map(([k, t, ic]) => <button key={k} className={layer === k ? 'on' : ''} onClick={() => { setLayer(k); setLpick(false); }}><Ic n={ic} />{t}</button>)}</div> : null}
-  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} lines={routeLines.current} vehRender={vehHtml} onVeh={v => { setPop(null); setVeh(v); }} onStop={g => { setVeh(null); setPop({g}); }} onReady={m => { m3.current = m; }}
+  {lpick && !is3d ? (() => { const c = view.current.c, z = Math.max(8, Math.min(15, Math.round(view.current.z) - 1)), dk = isDark();
+   return <LayerPick value={layer} onPick={k => { setLayer(k); setLpick(false); }} opts={[['basic', 'Základní', thumbUrl('basic', dk, c, z)], ['map', dk ? 'Tmavá' : 'Světlá', thumbUrl('map', dk, c, z)], ['sat', 'Letecká', thumbUrl('sat', dk, c, z)]]} />; })() : null}
+  {lpick && is3d ? <LayerPick value={light3d || lightPreset()} onPick={k => { setLight3d(k); setLpick(false); }} opts={LIGHTS}
+   foot={<button className={'lp-auto' + (!light3d ? ' on' : '')} onClick={() => { setLight3d(''); setLpick(false); }}><Ic n="fa-sun" /> Podle slunce</button>} /> : null}
+  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} lines={routeLines.current} vehRender={vehHtml} onVeh={v => { setPop(null); setVeh(v); }} onStop={g => { setVeh(null); setPop({g}); }} onReady={m => { m3.current = m; }} light={light3d} me={geo.me}
    onError={e => { setErr3d(e); setIs3d(false); }} onMove={(bb) => { ctx.mapBounds = bb; }} /> : null}
   {is3d ? <Joystick get={() => m3.current} /> : null}
   <div className="zoom3d glass"><button aria-label="Přiblížit" title="Přiblížit" onClick={() => { const m = is3d ? m3.current : map.current; m && m.zoomIn(); }}><Ic n="fa-plus" /></button><button aria-label="Oddálit" title="Oddálit" onClick={() => { const m = is3d ? m3.current : map.current; m && m.zoomOut(); }}><Ic n="fa-minus" /></button></div>

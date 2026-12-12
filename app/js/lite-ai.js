@@ -60,7 +60,7 @@
    input_schema: S({to: {type: 'string', description: 'Cíl: zastávka, Moje místo nebo adresa'}, from: {type: 'string', description: 'Start; bez něj poloha uživatele'}}, ['to'])},
   {name: 'get_weather', description: 'Aktuální počasí, hodinová předpověď na 12 hodin a 3 dny a rada na cestu. Použij při otázkách na počasí, deštník, oblečení nebo jestli jít pěšky.',
    input_schema: S({place: {type: 'string', description: 'Místo; bez něj poloha uživatele nebo vybraná zastávka'}})},
-  {name: 'get_ticket_info', description: 'Integrovaný dopravní systém pro místo, ověřené ceny jízdenek (jen kde jsou k dispozici), jak a kde koupit jízdenku a odkazy na oficiální ceník. Použij vždy před odpovědí na otázku o ceně nebo nákupu jízdenky.',
+  {name: 'get_ticket_info', description: 'Integrovaný dopravní systém pro místo, ověřené ceny jízdenek (jen kde jsou k dispozici), jak a kde koupit jízdenku a odkazy na oficiální ceník. Použij vždy před odpovědí na otázku o ceně nebo nákupu jízdenky; jde-li o konkrétní cestu, zavolej i plan_trip – jeho jízdy mají přímý odkaz na nákup (ticket.url).',
    input_schema: S({place: {type: 'string', description: 'Místo nebo město; bez něj poloha uživatele'}})},
   {name: 'list_favorites', description: 'Uživatelova Moje místa (Domů, Práce…) s adresami. Použij, když uživatel mluví o svém uloženém místě a není jasné, kde je.',
    input_schema: S({})}
@@ -99,6 +99,8 @@
  }
  const hmToMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
  const kindCz = k => ({metro: 'metro', tram: 'tramvaj', trol: 'trolejbus', mhd: 'autobus MHD', regio: 'regionální autobus', mezi: 'dálkový autobus', vlak: 'vlak', lan: 'lanovka', lod: 'přívoz'})[k] || k;
+ /* kde koupit jízdenku na jízdu (přímo stránka nákupu dopravce nebo systému kraje) */
+ const ticketOut = (L_, p) => { const b = MG.tickets.buyLink(L_, p); return b ? {buy_at: b.label, url: b.url, how: b.how} : {buy_at: 'u řidiče'}; };
  const lineName = (L_, p, j) => L_.k === 'vlak' ? D.trainLabel(L_, p.n && p.n[j]) : String(L_.n || '?');
  const liveOut = x => !x ? {live: false} : x.d == null ? {live: true, delay_min: null} : {live: true, delay_min: Math.round(x.d), delay_estimated: !!x.est};
  async function ensureStop(g, ok) { if (!D.st.has(g) && ok != null && ok >= 0) await D.loadOkres(ok).catch(() => {}); if (!D.st.has(g)) { const idx = await D.loadIdx(); const x = idx.find(s => s.g === g); if (x) await D.loadOkres(x.ok).catch(() => {}); } if (!D.st.has(g)) throw Error('Jízdní řády zastávky se nepodařilo načíst.'); }
@@ -118,7 +120,7 @@
      for (const l of cn.legs) {
       if (l.walk) { if (l.from >= 0 && l.dur > 0) legs.push({type: 'walk_transfer', minutes: l.dur, from_stop: nm(l.from), to_stop: nm(l.to)}); continue; }
       const L_ = D.ln.get(l.p.l), x = byL.get(l), pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
-      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined}, liveOut(x.x)));
+      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined, ticket: ticketOut(L_, l.p)}, liveOut(x.x)));
      }
      if (cn.egress > 0) legs.push({type: 'walk', minutes: cn.egress, to: to.name});
      return {leave_at: MG.hm2(dep), arrive_at: MG.hm2(arr), duration_min: Math.round(arr - dep), transfers: rides.length - 1, legs};
@@ -164,7 +166,7 @@
    if (!p) return {error: 'Neznám místo – zeptej se, ve kterém městě nebo kraji uživatel jede.', systems: MG.tickets.SYS.map(s => s.name + ' (' + s.kraje.join(', ') + ')')};
    const s = MG.tickets.forPoint(p.lat, p.lon), oi = D.okresAt(p.lat, p.lon);
    return {place: p.name, district: oi >= 0 ? D.okresy[oi].name : null, region: oi >= 0 ? D.kraj(oi).name : null, system: MG.tickets.summary(s),
-    trains: MG.tickets.TRAINS.map(t => ({carrier: t[0], url: t[1]})), price_of_exact_trip: 'Cenu konkrétního spojení ukáže IDOS (idos.cz) nebo e-shop dopravce; ceny mimo verified_prices nevymýšlej.'};
+    trains: MG.tickets.TRAINS.map(t => ({carrier: t[0], url: t[1]})), price_of_exact_trip: 'Cenu konkrétního spojení ukáže e-shop dopravce (u spojení z plan_trip je u každé jízdy ticket.url); ceny mimo verified_prices nevymýšlej.'};
   },
   async list_favorites() { return {favorites: A.favs().map(f => ({label: f.label, address_or_stop: f.name}))}; }
  };
@@ -193,7 +195,8 @@
   '- Odjezdy, spojení, zpoždění, pěší trasy, počasí a ceny nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
   '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk.\n' +
-  '- Ceny jízdného uváděj jen z get_ticket_info (verified_prices) nebo z oficiálních webů dopravců a koordinátorů, které najdeš webovým hledáním, vždy i se zdrojem. Jinak odkaž na oficiální ceník nebo IDOS.\n' +
+  '- Ceny jízdného uváděj jen z get_ticket_info (verified_prices) nebo z oficiálních webů dopravců a koordinátorů, které najdeš webovým hledáním, vždy i se zdrojem. Jinak odkaž na oficiální ceník.\n' +
+  '- Když se uživatel ptá, kde koupit jízdenku na cestu, zjisti spojení přes plan_trip a dej přímý odkaz na nákup z ticket.url (jako první, markdown odkaz) a přesně co zadat: odkud, kam, datum, čas odjezdu a vlak/linku. Nejvýš 3 krátké kroky; navazující jízdy stejného dopravce = jedna jízdenka. Neposílej na obecné stránky, když máš přímý odkaz, a nepiš obecné rady typu „podívejte se na web dopravce“.\n' +
   '- „Domů“, „Práce“ a podobné jsou uložená Moje místa – předej je nástrojům rovnou jako místo. „Odsud“ nebo „moje poloha“ je aktuální poloha uživatele.\n' +
   '- Když chybí podstatná informace (odkud, kam), zeptej se jednou krátkou otázkou.\n' +
   '- Na otázky mimo cestování, dopravu a počasí odpověz krátce a nabídni pomoc s cestou.\n' +

@@ -1,6 +1,6 @@
 /* Počasí – teď, rada na cestu, 24 hodin, 7 dní s rozbalením dne (sdílené jádro, Open-Meteo) */
 import React, {useEffect, useState} from 'react';
-import {MG, C, geo, ctx} from '../core.js';
+import {MG, C, D, geo, ctx} from '../core.js';
 import {Ic, PageHead, Spinner, Empty} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
@@ -20,7 +20,9 @@ export default function Weather() {
   return () => { ok = false; };
  }, [place.lat, place.lon]);
  const title = where ? where.part || where.city : place.me ? 'Moje poloha' : place.name;
- const city = where && where.part ? where.city : '';
+ /* malým písmem vždy okres; u čtvrti i město (u mé polohy tak vždy vidím, v jakém jsem městě) */
+ const oi = D.okresAt ? D.okresAt(place.lat, place.lon) : -1, okres = oi >= 0 && D.okresy[oi] ? 'okres ' + D.okresy[oi].name : '';
+ const city = [where && where.part ? where.city : '', okres].filter(Boolean).join(' · ');
  return <div className="page wx">
   <PageHead eyebrow={place.me ? 'Počasí · moje poloha' : 'Počasí'} title={<>{title}{city ? <small className="wx-city">{city}</small> : null}</>} icon={<Ic n={place.me ? 'fa-location-arrow' : 'fa-cloud-sun'} />} onClose={nav.pop} sub="Open-Meteo · předpověď na 7 dní" />
   <PlaceInput value={null} me towns placeholder="Počasí jinde – město nebo čtvrť" onPick={r => { setPlace(r.kind === 'me' || r.name === 'Moje poloha' ? {name: 'Moje poloha', lat: r.lat, lon: r.lon, me: true} : {name: r.name, lat: r.lat, lon: r.lon, city: r.town || r.name, part: r.kind === 'part' ? r.name : ''}); }} />

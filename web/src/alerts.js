@@ -191,7 +191,7 @@ export const ALERTS = {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
    const sub = await pushSub(); await post('push/test', {sub, dark: sysDark()}); return {k: 'push'};
   } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
-  await showLocal({id: 'test'}, {title: 'Oznámení mhdGO fungují', body: 'Zatím jen v otevřené aplikaci.'}, true);
+  await showLocal({id: 'test'}, {title: 'Oznámení mhdGO fungují', body: 'Takhle vypadá upozornění na odjezd.'}, true);
   return {k: 'local', why};
  },
 

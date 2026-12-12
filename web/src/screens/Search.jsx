@@ -1,7 +1,7 @@
 /* Hledat – stejně jako v OpavaGO: Spojení (odkud/kam, odjezd, jen pěšky, filtry, dřívější/další) a Zastávky */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {MG, D, C, geo, fmtDist, walkMin, fmtDur, setFocus, ctx, hm, czN} from '../core.js';
-import {Ic, LineBadge, DelayPill, Seg, Chip, Empty, Spinner, Sheet, useStagger} from '../ui.jsx';
+import {Ic, LineBadge, DelayPill, Seg, Chip, Empty, Spinner, Sheet, useStagger, VehBadgeIc} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
@@ -12,6 +12,47 @@ import {TimeSheet} from '../TimeWheel.jsx';
 import {BellBtn} from './Alerts.jsx';
 import {isFavConn, toggleFavConn} from './FavExtra.jsx';
 import {CarrierBtn} from './Trip.jsx';
+import {townStops} from '../towns.js';
+
+/* souhrn chůze a čekání: „3 min na zastávku • 2 min na přestup + 2 min čekání • 6 min do cíle“ */
+export function connSummary(res, c, lv) {
+ const toStop = res.from && res.from.stops ? 0 : c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur || 0 : 0);   /* z obce: nastupuje se na její zastávce */
+ let xw = 0, xt = 0, ri = -1; const walks = [];
+ c.legs.forEach(l => { if (!l.walk) { ri++; walks[ri] = 0; } else if (ri >= 0 && l.from >= 0) walks[ri] += l.dur || 0; });
+ for (let k = 1; k < lv.length; k++) { const w = walks[k - 1] || 0; xw += w; xt += Math.max(0, lv[k].t.dep - lv[k - 1].t.arr - w); }
+ const out = [];
+ if (toStop > 0) out.push(toStop + ' min na zastávku');
+ xw = Math.round(xw); xt = Math.round(xt);
+ if (lv.length > 1) out.push(xw > 0 ? xw + ' min na přestup' + (xt > 0 ? ' + ' + xt + ' min čekání' : '') : xt > 0 ? xt + ' min čekání na přestup' : 'přestup ihned');
+ if (c.egress > 0) out.push(c.egress + ' min do cíle');
+ return out.join(' • ');
+}
+/* historie hledání: posledních 10 dotazů i s časem */
+const HKEY = 'v2-hist';
+const slim = p => p ? (({kind, name, lat, lon, st, town, part, icon}) => ({kind, name, lat, lon, st, town, part, icon}))(p) : null;
+export function pushHistory(from, to, when) {
+ if (!from || !to) return;
+ const e = {from: slim(from), to: slim(to), when: when || null, at: Date.now()}, k = x => x.from.name + '|' + x.to.name;
+ const list = [e].concat(MG.store.get(HKEY, []).filter(x => k(x) !== k(e))).slice(0, 10);
+ MG.store.set(HKEY, list);
+}
+const ddm = ymd => +ymd.slice(8) + '. ' + +ymd.slice(5, 7) + '.';
+function HistorySheet({open, onClose, onPick}) {
+ const [list, setList] = useState([]);
+ useEffect(() => { if (open) setList(MG.store.get(HKEY, [])); }, [open]);
+ const c = C.clk(), today = new Date().toDateString();
+ const when = at => { const d = new Date(at); return (d.toDateString() === today ? 'dnes' : d.getDate() + '. ' + (d.getMonth() + 1) + '.') + ' ' + d.getHours() + ':' + MG.pad(d.getMinutes()); };
+ return <Sheet open={open} onClose={onClose} title="Historie hledání">
+  {!list.length ? <Empty icon="fa-clock-rotate-left" title="Zatím nic">Posledních 10 hledání se uloží sem.</Empty> :
+   <div className="hist">{list.map((h, i) => <button key={i} className="hist-i" onClick={() => onPick(h)}>
+    <span className="hist-ic"><Ic n="fa-clock-rotate-left" /></span>
+    <span className="hist-tx"><b>{h.from.name} <Ic n="fa-arrow-right" /> {h.to.name}</b>
+     <small>hledáno {when(h.at)} · {h.when ? 'odjezd ' + MG.hm2(h.when.t) + (h.when.ymd !== c.ymd ? ' · ' + ddm(h.when.ymd) : '') : 'odjezd hned'}</small></span>
+   </button>)}
+   <button className="btn ghost wide" onClick={() => { MG.store.set(HKEY, []); setList([]); }}><Ic n="fa-trash-can" /> Smazat historii</button></div>}
+ </Sheet>;
+}
+const ME = () => ({kind: 'me', name: 'Moje poloha', lat: geo.me ? geo.me.lat : undefined, lon: geo.me ? geo.me.lon : undefined});
 
 const CITY = new Set(['metro', 'tram', 'trol', 'mhd', 'lan', 'lod']);
 export const walkTotal = (c) => (c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0)) + c.legs.filter((l, i) => l.walk && i > 0 && l.from >= 0).reduce((s, l) => s + (l.dur || 0), 0) + (c.egress || 0);
@@ -24,7 +65,7 @@ export function ConnCard({res, c, onClick, sel}) {
  const d0 = lv[0] && lv[0].x && lv[0].x.d > 0 ? lv[0].x.d : 0, dN = lv[lv.length - 1] && lv[lv.length - 1].x && lv[lv.length - 1].x.d > 0 ? lv[lv.length - 1].x.d : 0;
  const today = res.ymd === now.ymd, mins = Math.round(dep + d0 - now.m), risk = lv.some(x => x.risk);
  const nd = Math.floor((dep + d0) / 1440), tag = today && mins <= 0 ? 'teď' : today && mins < 90 ? 'za ' + mins + ' min' : nd >= 1 ? (today ? 'zítra' : '+' + nd + ' d') : '';
- const wk = walkTotal(c), nm = i => D.stName(res.n.stArr[i]);
+ const sm = connSummary(res, c, lv);
  return <div role="button" tabIndex={0} className={'ccard' + (sel ? ' sel' : '') + (risk ? ' risk' : '')} onClick={onClick} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}>
   <div className="cc-top">
    <div className="cc-t">{tag ? <small className="cc-tag">{tag}</small> : null}<b>{MG.hm(dep + d0)}</b><i>–</i><b>{MG.hm(arr + dN)}</b></div>
@@ -34,21 +75,22 @@ export function ConnCard({res, c, onClick, sel}) {
   <div className="cc-legs">
    {lv.map((x, i) => <div key={i} className="cc-leg">
     {i > 0 ? <div className="cc-xfer"><Ic n="fa-arrow-right-arrow-left" /> přestup {x.risk ? <b className="bad">– ohrožen zpožděním</b> : null}</div> : null}
-    <div className="cc-ride"><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} icon /><span>{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span></div>
+    <div className="cc-ride"><VehBadgeIc k={(D.ln.get(x.l.p.l) || {}).k} size="sm" /><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} bare /><span>{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span></div>
    </div>)}
-   <div className="cc-foot">{wk > 0 ? <span className="cc-walk"><Ic n="fa-person-walking" /> {wk} min pěšky celkem{c.egress > 0 ? ' · ' + c.egress + ' min do cíle' : ''}</span> : <span />}<span className="cc-btns"><CarrierBtn rides={rides} /><BellBtn R={res} c={c} /></span></div>
+   <div className="cc-foot">{sm ? <span className="cc-walk"><Ic n="fa-person-walking" /> {sm}</span> : <span />}<span className="cc-btns"><CarrierBtn rides={rides} res={res} /><BellBtn R={res} c={c} /></span></div>
   </div>
  </div>;
 }
 
 function ConnSearch() {
  const nav = useNav(), S = nav.search, set = nav.setSearch;
- const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tsOpen, setTsOpen] = useState(false), [walk, setWalk] = useState(null);
+ const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tsOpen, setTsOpen] = useState(false), [walk, setWalk] = useState(null), [hOpen, setHOpen] = useState(false);
  const listRef = useRef(null);
  const run = async (opt) => {
   opt = opt || {};
-  const from = S.from || (geo.me ? {kind: 'me', name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : null);
-  if (!from || !S.to) { setMsg('Vyber, odkud a kam.'); return; }
+  const from = S.from && isFinite(S.from.lat) ? S.from : await C.mePoint();
+  if (!S.to) { setMsg('Vyber, kam jedete.'); return; }
+  if (!from) { setMsg('Poloha není dostupná – napište, odkud jedete.'); return; }
   if (MG.dist(from.lat, from.lon, S.to.lat, S.to.lon) < 120) { setMsg('Cíl je hned vedle – jsi na místě.'); return; }
   const now = C.clk(), ymd = S.when ? S.when.ymd : now.ymd, t = opt.t != null ? opt.t : S.when ? S.when.t : Math.ceil(now.m);
   setBusy(true); setMsg(''); setWalk(null);
@@ -56,7 +98,10 @@ function ConnSearch() {
    if (S.walkOnly) {
     const r = await C.walkRoute(from, S.to); setWalk(r); setBusy(false); return;
    }
-   const r = await C.planTrip(from, S.to, ymd, t, 6);
+   /* obec / část obce: všechny její zastávky */
+   const withStops = async p => { const gs = await townStops(p); return gs ? {...p, stops: gs} : p; };
+   const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 6);
+   if (!opt.append) pushHistory(from, S.to, S.when);
    if (r.err) { setMsg(r.err); setBusy(false); return; }
    set(s => {
     let results = r.results;
@@ -94,15 +139,18 @@ function ConnSearch() {
  const wh = S.when;
  return <>
   <div className="card od">
-   <PlaceInput value={S.from} me near={S.to} placeholder="Odkud – zastávka nebo adresa" icon={<span className="od-dot a" />} onPick={r => set(s => ({...s, from: r, go: s.to ? Date.now() : s.go}))} />
-   <PlaceInput value={S.to} near={S.from} placeholder="Kam – zastávka nebo adresa" icon={<span className="od-dot b" />} onPick={r => { set(s => ({...s, to: r, go: s.from || geo.me ? Date.now() : s.go})); }} onEnterEmpty={() => run()} />
+   <PlaceInput value={S.from || ME()} me near={S.to} placeholder="Odkud – obec, zastávka nebo adresa" icon={<span className="od-dot a" />} onPick={r => set(s => ({...s, from: r, go: s.to ? Date.now() : s.go}))} />
+   <PlaceInput value={S.to} near={S.from} placeholder="Kam – obec, zastávka nebo adresa" icon={<span className="od-dot b" />} onPick={r => { set(s => ({...s, to: r, go: s.from || geo.me ? Date.now() : s.go})); }} onEnterEmpty={() => run()} />
    <button className="swap" aria-label="Prohodit" title="Prohodit" onClick={() => set(s => ({...s, from: s.to, to: s.from, go: s.to && s.from ? Date.now() : s.go}))}><Ic n="fa-arrow-right-arrow-left" className="fa-rotate-90" /></button>
   </div>
   <div className="od-opts">
    <Chip icon="fa-clock" on={!!wh} onClick={() => setTsOpen(true)}>{wh ? 'Odjezd ' + MG.hm2(wh.t) + (wh.ymd !== C.clk().ymd ? ' · ' + +wh.ymd.slice(8) + '. ' + +wh.ymd.slice(5, 7) + '.' : '') : 'Odjezd teď'} <Ic n="fa-chevron-down" /></Chip>
+   <Chip icon="fa-eraser" onClick={() => { set(s => ({...s, from: null, to: null, when: null, res: null, walkOnly: false, filt: {}})); setMsg(''); setWalk(null); }}>Vymazat</Chip>
    <span className="sp" />
+   <Chip icon="fa-clock-rotate-left" className="ico" onClick={() => setHOpen(true)}><span className="vh">Historie</span></Chip>
    <Chip icon="fa-person-walking" on={!!S.walkOnly} onClick={() => set(s => ({...s, walkOnly: !s.walkOnly}))}>Jen pěšky</Chip>
   </div>
+  <HistorySheet open={hOpen} onClose={() => setHOpen(false)} onPick={h => { setHOpen(false); const c = C.clk(), w = h.when && (h.when.ymd > c.ymd || (h.when.ymd === c.ymd && h.when.t >= c.m - 5)) ? h.when : null; set(s => ({...s, mode: 'conn', from: h.from.kind === 'me' ? null : h.from, to: h.to, when: w, res: null, go: Date.now()})); }} />
   <button className="btn pink wide big" onClick={() => run()} disabled={busy}>{busy ? <span className="spin" /> : <Ic n="fa-route" />} Najít spojení</button>
   <TimeSheet open={tsOpen} onClose={() => setTsOpen(false)} when={wh} onSet={w => { set(s => ({...s, when: w, go: s.to ? Date.now() : s.go})); }} />
   {msg ? <div className="status">{msg}</div> : null}

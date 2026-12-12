@@ -49,6 +49,50 @@
   ['Leo Express', 'https://www.leoexpress.com/', ''],
   ['Arriva', 'https://www.arriva.cz/', 'vlaky i autobusy']
  ];
+ /* dopravce spoje: vzor patří k jedné licenci, takže jeho dopravce je jistý (pole „a“ vzoru);
+    ve starších datech bez něj: jediný dopravce linky, jinak všichni dopravci linky */
+ T.carrierOf = (L, p) => {
+  const a = (L && L.a) || [];
+  if (p && p.a != null && a[p.a]) return {names: [a[p.a]], sure: true};
+  return {names: a, sure: a.length === 1};
+ };
+ /* e-shopy dopravců (stránka nákupu; odkaz s předvyplněným spojem dopravci veřejně nenabízejí) */
+ T.SHOPS = [
+  [/České dráhy/i, 'České dráhy', 'https://www.cd.cz/eshop/', 'e-shop ČD'],
+  [/RegioJet|Student Agency/i, 'RegioJet', 'https://regiojet.cz/', 'RegioJet'],
+  [/Leo Express/i, 'Leo Express', 'https://www.leoexpress.com/cs', 'Leo Express'],
+  [/FlixBus|Flix/i, 'FlixBus', 'https://shop.flixbus.cz/', 'FlixBus'],
+  [/GW ?Train|GW BUS/i, 'GW Train Regio', 'https://www.gwtr.cz/', 'GW Train'],
+  [/Arriva/i, 'Arriva', 'https://shop.arriva.cz/', 'e-shop Arriva']
+ ];
+ /* přímo nákup (e-shop), ne úvodní stránka systému; kde web jízdenky na jednu cestu neprodává, je to v popisu */
+ T.SYS_SHOP = {
+  PID: ['https://www.pidlitacka.cz/', 'jednotlivé jízdenky v aplikaci PID Lítačka, předplatné na pidlitacka.cz'],
+  IDSJMK: ['https://eshop.idsjmk.cz/', 'e-shop IDS JMK'],
+  ODIS: ['https://www.odiska.cz/', 'e-shop ODIS (ODISka)'],
+  IDSOK: ['https://eshop.idsok.cz/', 'e-shop IDSOK'],
+  IDPK: ['https://www.cd.cz/eshop/jizdenky-IDPK/default.htm', 'jízdenky IDPK v e-shopu ČD'],
+  IDZK: ['https://www.cd.cz/eshop/', 'jízdné IDZK ve vlaku v e-shopu ČD, v autobusu u řidiče'],
+  DUK: ['https://www.cd.cz/eshop/', 'jízdenky DÚK v aplikaci DÚKapka nebo Můj vlak'],
+  IREDO: ['https://www.cd.cz/eshop/', 'jízdenky IREDO v aplikaci IREDO, ve vlaku i v e-shopu ČD'],
+  IDOL: ['https://www.cd.cz/eshop/', 'jízdenky IDOL v aplikaci Idolka, ve vlaku i v e-shopu ČD']
+ };
+ const fold = s => MG.fold(String(s || '')).replace(/\s+/g, '');
+ /* kde koupit jízdenku na spoj: vlak a dálkový autobus u dopravce, MHD a regionální doprava v systému kraje
+    → {label, url, how, sys?, carrier?} nebo null (jen u řidiče) */
+ T.buyLink = (L, p) => {
+  if (!L) return null;
+  const names = T.carrierOf(L, p).names;
+  const shop = () => { for (const n of names) for (const [re, label, url, short] of T.SHOPS) if (re.test(n)) return {label, url, short, how: 'e-shop dopravce', carrier: true}; return null; };
+  const sysLink = () => {
+   const s = L.sys ? T.SYS.find(x => fold(x.name) === fold(L.sys) || fold(x.id) === fold(L.sys)) : null; if (!s) return null;
+   const d = T.SYS_SHOP[s.id]; if (d) return {label: s.name, url: d[0], how: d[1], sys: s, short: s.name};
+   const l = (s.links || []).find(x => /e-shop|eshop|elektronick|aplikac/i.test(x[0]));
+   const url = l ? l[1] : s.web; if (!url) return null;
+   return {label: s.name, url, how: l ? l[0] : 'jízdné ' + s.name, sys: s, short: s.name};
+  };
+  return L.k === 'vlak' || L.k === 'mezi' ? shop() || sysLink() : sysLink() || shop();
+ };
  T.forKraj = code => T.SYS.find(s => s.kraje.includes(code)) || null;
  T.forPoint = (lat, lon) => { const D = MG.D; if (!D.geo) return null; const oi = D.okresAt(lat, lon); if (oi < 0) return null; const k = D.kraj(oi); return k ? T.forKraj(k.code) : null; };
  T.idos = (from, to, ymd, t) => IDOS + '?f=' + encodeURIComponent(from) + '&t=' + encodeURIComponent(to) + (ymd ? '&date=' + ymd.split('-').reverse().map(Number).join('.') : '') + (t != null ? '&time=' + MG.hm(t) : '');

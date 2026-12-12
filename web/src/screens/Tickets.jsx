@@ -28,6 +28,6 @@ export default function Tickets({at}) {
   <div className="tx-tr">{TK.TRAINS.map(t => <a key={t[0]} href={t[1]} target="_blank" rel="noopener" className="card"><b>{t[0]}</b><small>{t[2]}</small></a>)}</div>
   <div className="sec-t">Ostatní kraje</div>
   {TK.SYS.filter(s => s !== sys).map(s => <details key={s.id} className="card tx-other"><summary><span className="tx-badge">{s.name}</span>{s.full}</summary><SysCard s={s} /></details>)}
-  <Info label="O cenách">Ceny jen tam, kde jsou ověřené z platného tarifu. Cenu konkrétního spojení ukáže e-shop dopravce.</Info>
+  <Info label="O cenách">Ceny jen tam, kde jsou ověřené z platného tarifu. Jízdenku na konkrétní spojení koupíte nejrychleji z detailu spojení – tlačítko Jízdenka ukáže, co v e-shopu zadat, a otevře ho.</Info>
  </div>;
 }
