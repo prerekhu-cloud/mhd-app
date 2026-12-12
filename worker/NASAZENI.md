@@ -1,0 +1,66 @@
+# mhdGO – nasazení workerů a aplikace
+
+Všechno jde přes web **dash.cloudflare.com**, nic se neinstaluje. Workery v repozitáři jsou novější
+než ty, které teď běží na Cloudflare (běžící `mhdgo-live` posílá jen Prahu, `mhdgo-linka` nemá účty
+ani oznámení). Proto je potřeba je nahrát znovu.
+
+| Worker | Soubor | K čemu je |
+|---|---|---|
+| `mhdgo-live` | `mhdgo-worker.js` | živé polohy vozidel a vlaků celé ČR |
+| `mhdgo-linka` | `linka-worker.js` | pan Linka (AI), účty (oblíbené napříč zařízeními), push oznámení |
+
+---
+
+## 1. Živá data – `mhdgo-live`
+
+1. **Workers & Pages → mhdgo-live → Edit code**. Smaž obsah editoru, vlož celý `mhdgo-worker.js` a dej **Deploy**.
+2. Nic dalšího není potřeba, všechny zdroje jsou zapnuté. Volitelně v **Settings → Variables and Secrets**:
+   - `GOLEMIO_TOKEN` (Secret): Praha přes Golemio API místo veřejné mapy PID.
+   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `DPMHK`, `ODIS`, `ALERTS`.
+3. **Ověření**: otevři `https://mhdgo-live.prerekhu.workers.dev/?bbox=17.8,49.85,18.0,50.0` (Opava).
+   Ve `vehicles` mají být autobusy se `src: "CHAPS"`. Ve `stats` má být `jdf` kolem 2000 a `rail` kolem 400.
+
+**Zdroje:**
+- **Oběhy (celostátní data JDF)**: IDS JMK (Brno a kraj), ODIS (Ostrava, Opava…), IDOL, JIKORD, IDZK (Zlín), IDSOK, DÚK, DČÚK, IREDO, DPMD, Arriva Express.
+- **PID**: Praha a Středočeský kraj.
+- **Vlaky**: Správa železnic. Když SŽ neodpoví, použijí se vlaky z Oběhů.
+- **Zpoždění**: kde ho zdroj nedává, dopočítá ho aplikace z polohy a jízdního řádu.
+
+Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
+
+## 2. Pan Linka, účty a oznámení – `mhdgo-linka`
+
+1. **Workers & Pages → mhdgo-linka → Edit code**. Smaž obsah, vlož celý `linka-worker.js` a dej **Deploy**.
+2. **Workers AI**: mhdgo-linka → **Settings → Bindings → Add binding → Workers AI**, název proměnné `AI`.
+3. **Databáze pro účty a oznámení**:
+   - **Storage & Databases → D1 SQL database → Create**, název `mhdgo`.
+   - Pak mhdgo-linka → **Settings → Bindings → Add binding → D1 database**, název proměnné `DB`, vyber databázi `mhdgo`.
+   - Tabulky si worker vytvoří sám.
+4. **Oznámení každou minutu**: mhdgo-linka → **Settings → Trigger events → Add → Cron Triggers**, zadej `* * * * *`.
+5. **Živá zpoždění v oznámeních**: mhdgo-linka → **Settings → Runtime → Compatibility flags → Add**, přidej `global_fetch_strictly_public` a ulož.
+6. Volitelně v **Variables and Secrets**:
+   - `MAPBOX_TOKEN`: Mapbox token `pk.…`. 3D mapa pak funguje i ve verzi z GitHubu a z Cloudflare Pages. Token nikdy nedávej do repozitáře.
+   - `ANTHROPIC_API_KEY` (Secret): pan Linka pak používá Claude místo Workers AI. Klíč patří jen sem, nikdy do aplikace.
+   - `AI_CODE` (Secret): přístupový kód k rádci.
+7. **Ověření**:
+   - `https://mhdgo-linka.prerekhu.workers.dev/ai/status` vrátí `"enabled":true` a `"accounts":true`.
+   - `https://mhdgo-linka.prerekhu.workers.dev/push/stav` vrátí `"db":true` a `"vapid":true`. Za minutu tam má být i `"cronOk":true`.
+
+**Co je otestované (lokálně, s náhradní databází SQLite a bez skutečného odeslání do Googlu):**
+- registrace, přihlášení, špatné heslo, uložení a načtení oblíbených, odhlášení;
+- klíč VAPID, testovací push a upozornění na spojení, které cron odeslal ve správnou chvíli (šifrované aes128gcm);
+- odpověď rádce ve formátu Claude.
+
+Na Cloudflare to začne fungovat po krocích 1–5.
+
+## 3. Aplikace na webu (nutné pro oznámení a instalaci)
+
+Když se `mhdgo.html` otevře jako stažený soubor (adresa `content://…` nebo `file://…`), prohlížeč nespustí
+service worker. Pak nefungují push oznámení, instalace na plochu ani práce offline. Aplikace musí běžet z webové adresy:
+
+1. **Workers & Pages → Create → Pages → Upload assets**, název projektu `mhdgo`.
+2. Nahraj tyto soubory z kořene repozitáře: `index.html`, `sw.js`, `manifest.webmanifest`, `icon-192.png`,
+   `icon-512.png` a složku `icons/`. Data (`data/`) se nenahrávají, aplikace si je bere z GitHubu.
+3. Otevři `https://mhdgo.pages.dev` v Chrome a dej **⋮ → Přidat na plochu / Instalovat aplikaci**.
+
+Po každé nové verzi stačí v projektu **Create deployment** a nahrát nový `index.html`.

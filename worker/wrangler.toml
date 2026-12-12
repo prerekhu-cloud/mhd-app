@@ -8,6 +8,7 @@ SZ = "1"
 PID = "1"
 ALERTS = "1"
 JDF = "1"
+RAIL = "1"
 ODIS_PROXY = "https://opavago.prerekhu.workers.dev/"
 # IDSJMK_URL = "https://mapa.idsjmk.cz/api/vehicles.json"
 # Token Golemio (PID) ulož jako tajemství:  wrangler secret put GOLEMIO_TOKEN

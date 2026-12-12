@@ -61,9 +61,9 @@ export const boot = (onStage) => bootP || (bootP = (async () => {
 
 /* ---------- pomocné funkce pro zobrazení ---------- */
 export const KIND_CZ = {metro: 'metro', tram: 'tramvaj', trol: 'trolejbus', mhd: 'autobus MHD', regio: 'autobus', mezi: 'dálkový autobus', vlak: 'vlak', lan: 'lanovka', lod: 'přívoz'};
-export const KIND_IC = {metro: 'fa-train-subway', tram: 'fa-train-tram', trol: 'fa-bolt', mhd: 'fa-bus', regio: 'fa-bus-simple', mezi: 'fa-route', vlak: 'fa-train', lan: 'fa-cable-car', lod: 'fa-ferry'};
+export const KIND_IC = {metro: 'fa-train-subway', tram: 'fa-train-tram', trol: 'fa-bus', mhd: 'fa-bus', regio: 'fa-bus-simple', mezi: 'fa-route', vlak: 'fa-train', lan: 'fa-cable-car', lod: 'fa-ferry'};
 export const lineLabel = (L, p, j) => L ? (L.k === 'vlak' ? D.trainLabel(L, p && p.n && p.n[j]) : D.lineText(L)) : '?';
-export const stIcon = m => m & 1 ? 'fa-train' : m & 4 ? 'fa-train-subway' : m & 2 ? 'fa-train-tram' : 'fa-bus-simple';
+export const stIcon = () => 'fa-location-dot'; /* zastávka = vždy špendlík */
 export const hm = t => MG.hm2(t);
 export const fmtDist = d => MG.fmtDist(d);
 export const walkMin = d => Math.max(1, Math.ceil(d * 1.3 / 66)); /* vzdušnou čarou × 1,3, chůze 1,1 m/s */

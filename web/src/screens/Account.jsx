@@ -1,7 +1,7 @@
 /* Účet – přihlášení e-mailem jako v OpavaGO, oblíbené na všech zařízeních */
 import React, {useState} from 'react';
 import {MG} from '../core.js';
-import {Ic, PageHead} from '../ui.jsx';
+import {Ic, Info, PageHead} from '../ui.jsx';
 import {useNav, Mark} from '../App.jsx';
 import {useMGEvent} from '../hooks.js';
 import {ACCT} from '../account.js';
@@ -35,7 +35,7 @@ export default function Account() {
    <input className="inp" type="password" placeholder={mode === 'reg' ? 'Heslo (aspoň 8 znaků)' : 'Heslo'} value={pw} onChange={e => setPw(e.target.value)} autoComplete={mode === 'reg' ? 'new-password' : 'current-password'} minLength={8} required />
    {err ? <div className="acct-err">{err}</div> : null}
    <button className="btn pink wide" type="submit" disabled={busy}>{busy ? <span className="spin" /> : <Ic n={mode === 'reg' ? 'fa-user-plus' : 'fa-right-to-bracket'} />} {mode === 'reg' ? 'Vytvořit účet' : 'Přihlásit se'}</button>
-   <p className="foot-note" style={{margin: '14px 2px 0'}}>Účet slouží jen k přenosu oblíbených mezi zařízeními. Heslo se ukládá jen jako otisk (PBKDF2), e-mail se nikomu nepředává.</p>
+   <Info label="O účtu">Účet slouží jen k přenosu oblíbených mezi zařízeními. Heslo se ukládá jen jako otisk (PBKDF2), e-mail se nikomu nepředává.</Info>
   </form>}
  </div>;
 }

@@ -326,6 +326,9 @@ def pattern_obj(pi_):
     if '1' in wcs: o['w'] = 1 if '0' not in wcs else wcs
     fl = [[k, f] for k, f in enumerate(pt['flags']) if f]
     if fl: o['f'] = fl
+    # dopravce vzoru (vzor patří k jedné licenci = jednomu dopravci): index do seznamu 'a' linky, jen když jich linka má víc
+    ag = R[pt['route']].get('agency') or ''
+    if len(L['agencies']) > 1 and ag in L['agencies'][:3]: o['a'] = L['agencies'].index(ag)
     shp = SH.get(pi_)
     if shp:
         o['g'] = encode(shp[0]); o['x'] = shp[1]

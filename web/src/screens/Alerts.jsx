@@ -1,7 +1,7 @@
 /* Upozornění: zvoneček u spojení (kolik minut předem, upozornit na výstup) a stránka se všemi nastavenými upozorněními */
 import React, {useEffect, useState} from 'react';
 import {MG} from '../core.js';
-import {Ic, PageHead, Empty, Sheet, Chip} from '../ui.jsx';
+import {Ic, Info, PageHead, Empty, Sheet, Chip} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 import {ALERTS, LEADS, alertId} from '../alerts.js';
@@ -35,7 +35,7 @@ export function AlertSheet({R, c, onClose}) {
   <div className="lab">Kolik minut před odjezdem</div>
   <div className="al-lead">{LEADS.map(m => <Chip key={m} on={lead === m} onClick={() => setLead(m)}>{m ? m + ' min' : 'při odjezdu'}</Chip>)}</div>
   <div className="al-tg"><span><b>Upozornit i na výstup</b><small>2 minuty před přestupem a výstupem, pak „příjezd do cíle“</small></span><button className={'tgl' + (exit ? ' on' : '')} role="switch" aria-checked={exit} aria-label="Upozornit na výstup" onClick={() => setExit(!exit)} /></div>
-  <div className="note"><Ic n="fa-circle-info" />Oznámení se každou minutu přepíše: „za 8 min odjezd včas“ a po nástupu „za 20 min příjezd včas“, i se zpožděním. {/iPhone|iPad/.test(navigator.userAgent) ? 'Na iPhonu musí být mhdGO přidané na plochu (Sdílet → Přidat na plochu).' : 'Funguje i při zavřené aplikaci.'}</div>
+  <Info label="Jak upozornění fungují">Oznámení se každou minutu přepíše: „za 8 min odjezd včas“ a po nástupu „za 20 min příjezd včas“, i se zpožděním. {/iPhone|iPad/.test(navigator.userAgent) ? 'Na iPhonu musí být mhdGO přidané na plochu (Sdílet → Přidat na plochu).' : 'Funguje i při zavřené aplikaci.'}</Info>
   {err ? <div className="warn">{err}</div> : null}
   <button className="btn pink wide" onClick={save} disabled={busy}>{busy ? <span className="spin" /> : <Ic n="fa-bell" />} {old ? 'Uložit změny' : 'Zapnout upozornění'}</button>
   {old ? <button className="btn ghost wide" style={{marginTop: 8}} onClick={() => { ALERTS.remove(id); onClose(); }}><Ic n="fa-bell-slash" /> Vypnout upozornění</button> : null}
@@ -60,7 +60,6 @@ export default function Alerts() {
      <div className="al-legs">{a.legs.map((g, i) => <div key={i}><span className={'ln' + (g.kind === 'Vlak' ? ' train' : '')} style={{'--lc': g.c || 'var(--acc)', '--lt': g.tc || 'var(--acc-ink)'}}>{g.kind === 'Vlak' ? g.line : g.kind + ' ' + g.line}</span><span><b>{hmOf(g.dep)}</b> {g.from} → <b>{hmOf(g.arr)}</b> {g.to}</span></div>)}</div>
      <div className="al-meta"><span><Ic n="fa-calendar" s="regular" /> {dayOf(g0.dep)}</span><span><Ic n="fa-bell" s="regular" /> {leadTxt(a.lead)}</span>{a.exit ? <span><Ic n="fa-person-walking-arrow-right" /> i výstup</span> : null}
       <span>{a.srv ? <><Ic n="fa-cloud" /> i při zavřené aplikaci</> : <><Ic n="fa-mobile-screen" /> jen v otevřené aplikaci</>}</span></div>
-     {!a.srv && a.why ? <small className="mut">Server: {a.why}</small> : null}
      <span className="mut" style={{fontSize: 12.5}}>{a.from} → {a.to} · příjezd {hmOf(gN.arr)}</span>
     </div>;
    })}</div>}

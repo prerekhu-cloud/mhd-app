@@ -18,6 +18,7 @@
  *  - PID (Praha a Středočeský kraj)                 PID=1   mapa.pid.cz (veřejná mapa PID); nebo GOLEMIO_TOKEN=... api.golemio.cz
  *  - mimořádnosti a výluky PID                     ALERTS=1 pid.cz RSS (výstup alerts[])
  *  - Správa železnic (všechny vlaky v ČR)          SZ=1
+ *  - vlaky z celostátních dat (záloha, když SŽ neodpoví)  RAIL=1  motis.obehy.cz/get-feeds/cz-czptt-gtfs-rt.pb (Oběhy)
  *  - IREDO (autobusy a vlaky Královéhradeckého a Pardubického kraje) IREDO=1   veřejná mapa iredo.online
  *  - MHD Hradec Králové                            DPMHK=1  veřejná mapa dpmhk.qrbus.me
  *  (Brno a Jihomoravský kraj: aplikace se připojuje přímo k otevřenému streamu poloh na data.brno.cz.)
@@ -128,6 +129,7 @@ async function collect(env) {
  const extraTrains = [];
  if (on(env, 'IREDO', true)) jobs.push(run('iredo', () => iredo(), r => { vehicles.push(...r.vehicles); extraTrains.push(...r.trains); return r.vehicles.length + r.trains.length; }));
  if (on(env, 'DPMHK', true)) jobs.push(run('dpmhk', () => dpmhk(), r => { vehicles.push(...r); return r.length; }));
+ if (on(env, 'RAIL', true)) jobs.push(run('rail', () => railRT(), r => { extraTrains.push(...r); return r.length; }));
  await Promise.all(jobs);
  { const have = new Set(trains.map(t => String(t.num))); for (const t of extraTrains) if (!have.has(String(t.num))) trains.push(t); }
  return {updated: Date.now(), vehicles, trains, alerts, stats, errors};
@@ -187,6 +189,18 @@ async function jdfRT() {
   if (!spoj || !isFinite(v.lat) || !isFinite(v.lon)) continue;
   out.push({src: JDF_SRC[src] || src.toUpperCase(), cis: p[2], line: String(+p[2].slice(3)), spoj, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), bearing: isFinite(v.bearing) ? Math.round(v.bearing) : null,
    delay: null, plate: src === 'mpvnet' ? v.vid.slice(7) : '', ts: v.ts || 0});
+ }
+ return out;
+}
+/* ---------- GTFS-RT: vlaky (Oběhy, celostátní data CZPTT) – jen polohy, zpoždění dopočítá aplikace podle jízdního řádu ---------- */
+async function railRT() {
+ const r = await fetch('https://motis.obehy.cz/get-feeds/cz-czptt-gtfs-rt.pb');
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const out = [], now = Date.now() / 1000;
+ for (const v of gtfsrtVehicles(new Uint8Array(await r.arrayBuffer()))) {
+  const m = /^train:(\d{1,6})$/.exec(v.vid); if (!m || !isFinite(v.lat) || !isFinite(v.lon)) continue;
+  if (v.ts && now - v.ts > 600) continue;            /* poloha starší než 10 min */
+  out.push({src: 'Oběhy', num: String(+m[1]), cat: '', lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), delay: null, az: isFinite(v.bearing) ? Math.round(v.bearing) : null});
  }
  return out;
 }

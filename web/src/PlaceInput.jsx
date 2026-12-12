@@ -31,7 +31,7 @@ export async function suggestAddr(q, opt) {
 export function SugList({items, onPick, hi}) {
  return <div className="sug" data-lenis-prevent>
   {items.map((r, i) => {
-   const ic = r.kind === 'me' ? 'fa-location-crosshairs' : r.kind === 'fav' ? (r.icon || 'fa-star') : r.kind === 'addr' ? 'fa-location-dot' : stIcon(r.m);
+   const ic = r.kind === 'me' ? 'fa-location-crosshairs' : r.kind === 'fav' ? (r.icon || 'fa-star') : r.kind === 'addr' ? 'fa-building' : stIcon(r.m);
    const lines = r.kind === 'stop' ? D.stLines(r.st).slice(0, 9) : [];
    return <button key={i} className={'sg' + (i === hi ? ' hi' : '')} onPointerDown={e => e.preventDefault()} onClick={() => onPick(r)}>
     <span className={'sg-ic ' + r.kind}><Ic n={ic} /></span>

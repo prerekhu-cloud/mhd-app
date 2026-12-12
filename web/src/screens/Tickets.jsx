@@ -1,13 +1,13 @@
 /* Jízdné – systém podle místa, ověřené ceny (jen kde jsou ověřené), nákup, oficiální ceníky */
 import React from 'react';
 import {MG, D, C, TK, geo, ctx} from '../core.js';
-import {Ic, PageHead} from '../ui.jsx';
+import {Ic, Info, PageHead} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 
 function SysCard({s, main}) {
  return <div className={'card tix' + (main ? ' main' : '')}>
   <div className="tx-h"><span className="tx-badge">{s.name}</span><span className="tx-n"><b>{s.full}</b><small>{s.kraje.map(k => (D.kraje.find(x => x.code === k) || {}).name || k).join(', ')}</small></span></div>
-  {s.tip ? <div className="note"><Ic n="fa-circle-info" /> {s.tip}</div> : null}
+  {s.tip ? <Info label="Tip">{s.tip}</Info> : null}
   {s.prices ? <div className="tx-pr"><div className="tx-pt">{s.prices.title} <small>{s.prices.valid}</small></div>
    <table><thead><tr><th />{s.prices.cols.map(c => <th key={c}>{c}</th>)}</tr></thead><tbody>{s.prices.rows.map(r => <tr key={r[0]}><td>{r[0]}</td>{r.slice(1).map((v, i) => <td key={i}><b>{v} Kč</b></td>)}</tr>)}</tbody></table>
    {s.prices.note ? <small className="mut">{s.prices.note}</small> : null}</div>
@@ -28,6 +28,6 @@ export default function Tickets({at}) {
   <div className="tx-tr">{TK.TRAINS.map(t => <a key={t[0]} href={t[1]} target="_blank" rel="noopener" className="card"><b>{t[0]}</b><small>{t[2]}</small></a>)}</div>
   <div className="sec-t">Ostatní kraje</div>
   {TK.SYS.filter(s => s !== sys).map(s => <details key={s.id} className="card tx-other"><summary><span className="tx-badge">{s.name}</span>{s.full}</summary><SysCard s={s} /></details>)}
-  <div className="foot-note"><Ic n="fa-circle-info" /> Ceny jen tam, kde jsou ověřené z platného tarifu. Cenu konkrétního spojení ukáže IDOS nebo e-shop dopravce.</div>
+  <Info label="O cenách">Ceny jen tam, kde jsou ověřené z platného tarifu. Cenu konkrétního spojení ukáže e-shop dopravce.</Info>
  </div>;
 }

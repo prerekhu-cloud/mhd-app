@@ -28,7 +28,7 @@ const fc = (features) => ({type: 'FeatureCollection', features});
 function overlayGeo(data) {
  const lines = [], casing = [], stops = [];
  for (const ln of (data && data.lines) || []) {
-  const f = {type: 'Feature', properties: {c: ln.color, w: ln.w || 6, walk: ln.walk ? 1 : 0}, geometry: {type: 'LineString', coordinates: ln.pts.map(p => [p[1], p[0]])}};
+  const f = {type: 'Feature', properties: {c: ln.color, w: ln.w || 6, walk: ln.walk ? 1 : 0, o: ln.o || 0}, geometry: {type: 'LineString', coordinates: ln.pts.map(p => [p[1], p[0]])}};
   lines.push(f); if (!ln.walk) casing.push(f);
  }
  for (const s of (data && data.stops) || []) stops.push({type: 'Feature', properties: {c: s.color, big: s.big ? 1 : 0, name: s.name + (s.t ? ' · ' + s.t : ''), st: s.st != null ? s.st : -1}, geometry: {type: 'Point', coordinates: [s.lon, s.lat]}});
@@ -37,9 +37,9 @@ function overlayGeo(data) {
 const vehEl = (it) => { const e = document.createElement('div'); e.className = 'mveh-ic'; e.innerHTML = vehHtml(it); return e; };
 let vehHtml = () => '';
 
-export default function Map3D({center, zoom, data, showVeh, onVeh, onStop, onError, onMove, vehRender, onReady}) {
- const el = useRef(null), map = useRef(null), mb = useRef(null), mk = useRef(new Map()), pins = useRef([]), show = useRef(showVeh), fitKey = useRef('');
- vehHtml = vehRender; show.current = showVeh;
+export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop, onError, onMove, vehRender, onReady}) {
+ const el = useRef(null), map = useRef(null), mb = useRef(null), mk = useRef(new Map()), pins = useRef([]), show = useRef(showVeh), fitKey = useRef(''), lns = useRef(lines);
+ vehHtml = vehRender; show.current = showVeh; lns.current = lines;
  /* trasa, zastávky a body A/B – při změně se jen přepíšou zdroje, mapa zůstává */
  const apply = () => {
   const m = map.current, M = mb.current; if (!m || !M || !m.getSource('rt')) return;
@@ -55,14 +55,14 @@ export default function Map3D({center, zoom, data, showVeh, onVeh, onStop, onErr
    if (!alive || !el.current) return;
    mb.current = M; M.accessToken = mbToken();
    const m = map.current = new M.Map({container: el.current, style: 'mapbox://styles/mapbox/standard', config: {basemap: {show3dObjects: true, lightPreset: lightPreset()}},
-    center: [center[1], center[0]], zoom: Math.max(zoom || 15, 14.6), pitch: 62, bearing: -18, antialias: true, maxPitch: 80, projection: 'mercator', attributionControl: true});
+    center: [center[1], center[0]], zoom: Math.max(zoom || 15, 14.6), pitch: 62, bearing: -18, antialias: true, maxPitch: 85, projection: 'mercator', attributionControl: true});
    onReady && onReady(m);
    m.on('error', e => { const msg = String(e && e.error && (e.error.message || e.error.status) || ''); if (/401|403|token|unauthori|forbidden/i.test(msg)) onError && onError('Mapbox token neplatí pro tuto adresu.'); });
    m.on('style.load', () => {
     const empty = fc([]);
     m.addSource('rt', {type: 'geojson', data: empty}); m.addSource('rtc', {type: 'geojson', data: empty}); m.addSource('rs', {type: 'geojson', data: empty});
-    m.addLayer({id: 'rtc', type: 'line', source: 'rtc', slot: 'top', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#ffffff', 'line-width': ['+', ['get', 'w'], 4], 'line-emissive-strength': 1}});
-    m.addLayer({id: 'rt', type: 'line', source: 'rt', slot: 'top', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': ['get', 'c'], 'line-width': ['get', 'w'], 'line-emissive-strength': 1}});
+    m.addLayer({id: 'rtc', type: 'line', source: 'rtc', slot: 'top', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': '#ffffff', 'line-width': ['+', ['get', 'w'], 4], 'line-offset': ['get', 'o'], 'line-emissive-strength': 1}});
+    m.addLayer({id: 'rt', type: 'line', source: 'rt', slot: 'top', layout: {'line-cap': 'round', 'line-join': 'round'}, paint: {'line-color': ['get', 'c'], 'line-width': ['get', 'w'], 'line-offset': ['get', 'o'], 'line-emissive-strength': 1}});
     m.addLayer({id: 'rs', type: 'circle', source: 'rs', slot: 'top', paint: {'circle-radius': ['case', ['==', ['get', 'big'], 1], 7, 4.5], 'circle-color': ['case', ['==', ['get', 'big'], 1], ['get', 'c'], '#ffffff'], 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 3, 'circle-emissive-strength': 1, 'circle-pitch-alignment': 'map'}});
     m.on('click', 'rs', e => { const f = e.features && e.features[0]; if (!f) return; if (f.properties.st >= 0 && onStop) onStop(f.properties.st); });
     /* zastávky v okolí (od přiblížení 15): klepnutí → název a tlačítko Odjezdy */
@@ -85,7 +85,7 @@ export default function Map3D({center, zoom, data, showVeh, onVeh, onStop, onErr
     if (!map.current || document.hidden) return;
     const b = m.getBounds(), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], z = m.getZoom();
     if (!show.current || z < 10) return clear();
-    const c = m.getCenter(), its = vehiclesIn(bb, [c.lat, c.lng], 160, {trainsOnly: z < 11}), keep = new Set();
+    const c = m.getCenter(), its = vehiclesIn(bb, [c.lat, c.lng], 160, {trainsOnly: z < 11 && !lns.current, lines: lns.current}), keep = new Set();
     if (z >= 13) for (const it of its) if (it.p && it.p.s && !it.p.g) D.wantShape(it.p);
     for (const it of its) {
      keep.add(it.key); let x = mk.current.get(it.key);

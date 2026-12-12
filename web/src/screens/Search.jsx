@@ -11,6 +11,7 @@ import AnimatedContent from '../bits/AnimatedContent.jsx';
 import {TimeSheet} from '../TimeWheel.jsx';
 import {BellBtn} from './Alerts.jsx';
 import {isFavConn, toggleFavConn} from './FavExtra.jsx';
+import {CarrierBtn} from './Trip.jsx';
 
 const CITY = new Set(['metro', 'tram', 'trol', 'mhd', 'lan', 'lod']);
 export const walkTotal = (c) => (c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0)) + c.legs.filter((l, i) => l.walk && i > 0 && l.from >= 0).reduce((s, l) => s + (l.dur || 0), 0) + (c.egress || 0);
@@ -27,15 +28,15 @@ export function ConnCard({res, c, onClick, sel}) {
  return <div role="button" tabIndex={0} className={'ccard' + (sel ? ' sel' : '') + (risk ? ' risk' : '')} onClick={onClick} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}>
   <div className="cc-top">
    <div className="cc-t">{tag ? <small className="cc-tag">{tag}</small> : null}<b>{MG.hm(dep + d0)}</b><i>–</i><b>{MG.hm(arr + dN)}</b></div>
-   <div className="cc-lines">{rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} />)}<DelayPill x={lv[0] && lv[0].x} plan /></div>
+   <div className="cc-lines">{rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} icon />)}<DelayPill x={lv[0] && lv[0].x} plan /></div>
    <div className="cc-d"><b>{fmtDur(arr + dN - dep - d0)}</b><small>{rides.length - 1 ? (rides.length - 1) + '× přestup' : 'přímo'}</small></div>
   </div>
   <div className="cc-legs">
    {lv.map((x, i) => <div key={i} className="cc-leg">
     {i > 0 ? <div className="cc-xfer"><Ic n="fa-arrow-right-arrow-left" /> přestup {x.risk ? <b className="bad">– ohrožen zpožděním</b> : null}</div> : null}
-    <div className="cc-ride"><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} /><span>{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span></div>
+    <div className="cc-ride"><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} icon /><span>{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span></div>
    </div>)}
-   <div className="cc-foot">{wk > 0 ? <span className="cc-walk"><Ic n="fa-person-walking" /> {wk} min pěšky celkem{c.egress > 0 ? ' · ' + c.egress + ' min do cíle' : ''}</span> : <span />}<BellBtn R={res} c={c} /></div>
+   <div className="cc-foot">{wk > 0 ? <span className="cc-walk"><Ic n="fa-person-walking" /> {wk} min pěšky celkem{c.egress > 0 ? ' · ' + c.egress + ' min do cíle' : ''}</span> : <span />}<span className="cc-btns"><CarrierBtn rides={rides} /><BellBtn R={res} c={c} /></span></div>
   </div>
  </div>;
 }

@@ -7,12 +7,26 @@ import {useMGEvent} from './hooks.js';
 
 export const Ic = ({n, s, className, style}) => <i className={'fa-' + (s || 'solid') + ' ' + n + (className ? ' ' + className : '')} style={style} aria-hidden="true" />;
 
+/* ikony druhů dopravy (jako v OpavaGO); trolejbus vlastní – Font Awesome ho nemá */
+const MODE_FA = {metro: 'fa-train-subway', tram: 'fa-train-tram', mhd: 'fa-bus', regio: 'fa-bus-simple', mezi: 'fa-bus-simple', vlak: 'fa-train', lan: 'fa-cable-car', lod: 'fa-ferry'};
+export const TrolIc = () => <svg className="mic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 7.2 13.6 1.8M12.6 7.2 17 1.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><path fillRule="evenodd" d="M6.5 7.5h11A2.5 2.5 0 0 1 20 10v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17v-7a2.5 2.5 0 0 1 2.5-2.5Zm-.3 2.3v3.6h11.6V9.8ZM7.3 15a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm9.4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z" /><rect x="6" y="18" width="3" height="3" rx="1" /><rect x="15" y="18" width="3" height="3" rx="1" /></svg>;
+export const ModeIc = ({k}) => k === 'trol' ? <TrolIc /> : <Ic n={MODE_FA[k] || 'fa-bus'} />;
+
+/* informace schovaná pod „i“ – text se ukáže až po klepnutí */
+export function Info({children, label, className}) {
+ const [on, setOn] = useState(false);
+ return <div className={'info' + (on ? ' on' : '') + (className ? ' ' + className : '')}>
+  <button type="button" className={'mc-i' + (on ? ' on' : '')} onClick={e => { e.stopPropagation(); setOn(v => !v); }} aria-expanded={on} aria-label={label || 'Informace'} title={label || 'Informace'}><Ic n="fa-info" /></button>
+  {on ? <div className="info-tx">{children}</div> : null}
+ </div>;
+}
+
 /* odznak linky v barvě linky */
-export function LineBadge({L, p, j, big, onClick}) {
+export function LineBadge({L, p, j, big, onClick, icon}) {
  if (!L) return null;
  const train = L.k === 'vlak';
- return <span className={'ln' + (big ? ' big' : '') + (train ? ' train' : '')} style={{'--lc': L.c, '--lt': L.tc}} onClick={onClick}>
-  {train ? <Ic n="fa-train" /> : L.k === 'lan' ? <Ic n="fa-cable-car" /> : L.k === 'lod' ? <Ic n="fa-ferry" /> : null}{lineLabel(L, p, j)}
+ return <span className={'ln' + (big ? ' big' : '') + (train ? ' train' : '') + (icon ? ' wi' : '')} style={{'--lc': L.c, '--lt': L.tc}} onClick={onClick}>
+  {icon ? <ModeIc k={L.k} /> : train ? <Ic n="fa-train" /> : L.k === 'lan' ? <Ic n="fa-cable-car" /> : L.k === 'lod' ? <Ic n="fa-ferry" /> : null}{lineLabel(L, p, j)}
  </span>;
 }
 
@@ -79,7 +93,12 @@ export function Sheet({open, onClose, title, children}) {
 export function LiveDot() {
  useMGEvent('live');
  const ok = LV.st.sz === 'ok' || LV.st.worker === 'ok' || LV.st.jmk === 'ok' || LV.st.odis === 'ok';
- return <span className={'livedot' + (!LV.on ? ' off' : ok ? ' ok' : '')} title={!LV.on ? 'Živé polohy vypnuty' : ok ? 'Živé polohy a zpoždění' : 'Připojuji živá data…'}><i />{!LV.on ? 'JŘ' : 'Živě'}</span>;
+ /* jen modrá tečka; význam se ukáže po klepnutí */
+ const [open, setOpen] = useState(false);
+ useEffect(() => { if (!open) return; const t = setTimeout(() => setOpen(false), 3800); const c = () => setOpen(false); document.addEventListener('pointerdown', c); return () => { clearTimeout(t); document.removeEventListener('pointerdown', c); }; }, [open]);
+ const txt = !LV.on ? 'Jen jízdní řád – živé polohy jsou vypnuté' : ok ? 'Živě – polohy vozidel a zpoždění v reálném čase' : 'Připojuji živá data…';
+ return <span className="ld-wrap"><button type="button" className={'livedot' + (!LV.on ? ' off' : ok ? ' ok' : '')} aria-label={txt} aria-expanded={open} onPointerDown={e => e.stopPropagation()} onClick={() => setOpen(v => !v)}><i /></button>
+  {open ? <span className="ld-tip" role="status"><b>{!LV.on ? 'JŘ' : 'Živě'}</b> {txt.replace(/^Živě – /, '')}</span> : null}</span>;
 }
 
 /* „za 3 min“ / „teď“ / čas */

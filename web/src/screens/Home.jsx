@@ -6,7 +6,6 @@ import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow, useStored} from '../hooks.js';
 import Counter from '../bits/Counter.jsx';
-import {LINKA_SVG} from '../linka.js';
 import SplitText from '../bits/SplitText.jsx';
 import SpotlightCard from '../bits/SpotlightCard.jsx';
 import Magnet from '../bits/Magnet.jsx';
@@ -104,7 +103,7 @@ export default function Home() {
   <nav className="feats" ref={fref} aria-label="Rychlé volby">
    <button className="feat green" onClick={() => nav.openDeps()}><span className="feat-ic"><Ic n="fa-clock" /></span><span><b>Odjezdy</b><small>z nejbližší zastávky, nebo si najděte svou</small></span></button>
    <button className="feat blue" onClick={() => nav.openMap(null)}><span className="feat-ic"><Ic n="fa-map" /></span><span><b>Mapa</b><small>vozidla naživo, trasy a 3D</small></span></button>
-   <button className="feat pink" onClick={() => nav.openAI()}><span className="feat-ic"><img src={LINKA_SVG} alt="" /></span><span><b>Pan Linka</b><small>AI rádce – zeptejte se na cestu</small></span></button>
+   <button className="feat linka" onClick={() => nav.openAI()}><span className="feat-ic"><Ic n="fa-lightbulb" /></span><span><b>Pan Linka</b><small>AI rádce – zeptejte se na cestu</small></span></button>
   </nav>
   <div className="home-side">
    <Seg className="home-seg" items={[['fav', 'Oblíbené', 'fa-star'], ['near', 'V okolí', 'fa-location-crosshairs']]} value={tab} onChange={setTab} />
@@ -113,4 +112,3 @@ export default function Home() {
  </div>;
 }
 
-export {LINKA_SVG};

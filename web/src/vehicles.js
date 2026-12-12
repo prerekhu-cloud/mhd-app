@@ -9,6 +9,7 @@ export function activeIn(S, W, N, E, opt) {
  const c = C.clk(), out = [];
  for (const p of pats) {
   const bb = bbox(p); if (bb[2] < S || bb[0] > N || bb[3] < W || bb[1] > E) continue;
+  if (opt.lines && !opt.lines.has(p.l)) continue;                       /* zobrazená trasa: jen její linky */
   const L = D.ln.get(p.l); if (!L) continue; if (opt.trainsOnly && L.k !== 'vlak') continue;
   const T = p.T, nt = p.nt;
   for (let dd = 0; dd <= 1; dd++) {
@@ -45,7 +46,7 @@ const EXTRA_L = {k: 'mhd', n: '?', c: '#5f6b7a', tc: '#ffffff'};
 export function vehiclesIn(b, center, cap, opt) {
  opt = opt || {};
  const ins = activeIn(b[0], b[1], b[2], b[3], opt), its = placeAll(ins, b, center, cap);
- const LV = MG.live; if (!LV || !LV.on) return its;
+ const LV = MG.live; if (!LV || !LV.on || opt.lines) return its;
  const used = new Set(); for (const it of its) if (it.live) used.add(it.live);
  /* spárované, ale mimo limit počtu – nekreslit znovu jako „cizí“ */
  for (const it of ins) if (it.live) used.add(it.live);

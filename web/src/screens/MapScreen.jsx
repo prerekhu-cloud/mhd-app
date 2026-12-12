@@ -43,6 +43,42 @@ function baseLayer(kind, dark) {
 const LAYERS = [['map', 'Mapa', 'fa-map'], ['basic', 'Základní', 'fa-road'], ['sat', 'Satelit', 'fa-satellite']];
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 
+/* souběžné úseky různých jízd (přestup, cesta zpět) vedle sebe: posun o pár pixelů doleva po směru jízdy –
+   protisměrné úseky se tak rozejdou samy, stejným směrem se druhá jízda posune doprava */
+const densify = (pts, step) => { const o = [pts[0]]; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.floor(MG.dist(a[0], a[1], b[0], b[1]) / step); for (let k = 1; k <= n; k++) { const f = k / (n + 1); o.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); } o.push(b); } return o; };
+function overlapOffsets(legs, px) {
+ const kx = Math.cos((legs[0] && legs[0][0] ? legs[0][0][0] : 50) * Math.PI / 180) * 111320, ky = 110574;
+ const xy = legs.map(L_ => L_.map(p => [p[1] * kx, p[0] * ky]));
+ const dirAt = (Q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+ const raw = xy.map((Q, k) => Q.map((q, i) => {
+  for (let m = 0; m < xy.length; m++) {
+   if (m === k) continue; const R = xy[m];
+   for (let j = 0; j < R.length - 1; j++) {
+    const ax = R[j][0] - q[0], ay = R[j][1] - q[1], dx = R[j + 1][0] - R[j][0], dy = R[j + 1][1] - R[j][1], l2 = dx * dx + dy * dy;
+    if (Math.abs(ax) > 60 && Math.abs(ax + dx) > 60) continue;
+    let t = l2 ? -(ax * dx + ay * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    if (Math.hypot(ax + dx * t, ay + dy * t) > 9) continue;
+    let da = Math.abs(dirAt(Q, i) - Math.atan2(dy, dx)) % (2 * Math.PI); if (da > Math.PI) da = 2 * Math.PI - da;
+    if (da > 2.36) return px;                       /* protisměr: obě doleva = každá na svou stranu */
+    if (da < .78) return k < m ? px : -px;          /* stejný směr */
+   }
+  }
+  return 0;
+ }));
+ const smooth = raw.map(a => a.map((v, i) => (a[Math.max(0, i - 1)] + 2 * v + a[Math.min(a.length - 1, i + 1)]) / 4));
+ return {raw, smooth};
+}
+function offsetLL(map, pts, offs) {
+ const z = map.getZoom(), P = pts.map(p => map.project(p, z));
+ return pts.map((p, i) => {
+  const o = offs[i]; if (!o) return p;
+  const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; let dx = b.x - a.x, dy = b.y - a.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+  return map.unproject(L.point(P[i].x + dy * o, P[i].y - dx * o), z);
+ });
+}
+/* úseky se stejným posunem (pro 3D mapu, kde se posun zadává pro celou čáru) */
+const runsOf = (pts, offs) => { const out = []; let cur = null; pts.forEach((p, i) => { const o = offs[i]; if (!cur || cur.o !== o) { if (cur) cur.pts.push(p); cur = {o, pts: cur ? [cur.pts[cur.pts.length - 1], p] : [p]}; out.push(cur); } else cur.pts.push(p); }); return out.filter(r => r.pts.length > 1); };
+
 /* animované „nakreslení“ čáry (GSAP) */
 function drawIn(layer, dur) {
  const path = layer && layer._path; if (!path || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -107,15 +143,15 @@ function WalkNav({info, nav, map, dest}) {
  </div>;
 }
 
-/* ---------- 3D: joystick a přiblížení ---------- */
+/* ---------- 3D: joystick (doleva/doprava = otáčení dokola, nahoru/dolů = náklon) a přiblížení ---------- */
 function Joystick({get}) {
  const ref = useRef(null), knob = useRef(null), v = useRef([0, 0]), raf = useRef(0);
- const loop = () => { const m = get(); const [x, y] = v.current; if (m && (x || y)) m.panBy([x * 14, y * 14], {duration: 0}); raf.current = requestAnimationFrame(loop); };
+ const loop = () => { const m = get(); const [x, y] = v.current; if (m && (x || y)) m.jumpTo({bearing: m.getBearing() + x * 2.6, pitch: Math.max(0, Math.min(85, m.getPitch() - y * 1.6))}); raf.current = requestAnimationFrame(loop); };
  const move = e => { const r = ref.current.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = e.clientX - cx, dy = e.clientY - cy; const R = r.width / 2 - 21, d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.current.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; v.current = [dx / R, dy / R]; };
  const end = () => { v.current = [0, 0]; if (knob.current) knob.current.style.transform = ''; cancelAnimationFrame(raf.current); };
  useEffect(() => () => cancelAnimationFrame(raf.current), []);
- return <div className="joy glass" ref={ref} aria-label="Posun mapy" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); move(e); cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(loop); }} onPointerMove={e => { if (e.buttons || e.pointerType === 'touch') move(e); }} onPointerUp={end} onPointerCancel={end}>
-  <i className="fa-solid fa-caret-up n" /><i className="fa-solid fa-caret-down s" /><i className="fa-solid fa-caret-left w" /><i className="fa-solid fa-caret-right e" />
+ return <div className="joy glass" ref={ref} aria-label="Otáčení a náklon mapy" onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); move(e); cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(loop); }} onPointerMove={e => { if (e.buttons || e.pointerType === 'touch') move(e); }} onPointerUp={end} onPointerCancel={end}>
+  <i className="fa-solid fa-caret-up n" /><i className="fa-solid fa-caret-down s" /><i className="fa-solid fa-rotate-left w" /><i className="fa-solid fa-rotate-right e" />
   <span className="joy-k" ref={knob} />
  </div>;
 }
@@ -127,6 +163,13 @@ export default function MapScreen({overlay}) {
  const [is3d, setIs3d] = useState(false), [err3d, setErr3d] = useState(''), [dv, setDv] = useState(0), view = useRef({c: [49.8, 15.5], z: 7});
  const [pop, setPop] = useState(null), [min, setMin] = useState(false), [note, setNote] = useState(false);
  useEffect(() => { setOv(overlay); setMin(false); }, [overlay && overlay.at]);
+ /* při zobrazené trase jen vozidla jejích linek */
+ const routeLines = useRef(null);
+ routeLines.current = (() => {
+  if (ov && ov.conn) { const S = nav.search, c = S.res && S.res.results[S.sel || 0]; return c ? new Set(c.legs.filter(l => !l.walk).map(l => l.p.l)) : null; }
+  if (ov && ov.trip) { const p = D.pt.get(ov.trip.pi); return p ? new Set([p.l]) : null; }
+  return null;
+ })();
  useMGEvent('me'); const thv = useMGEvent(['theme', 'mapbox']);
  /* podklad mapy podle volby, vzhledu a tokenu */
  useEffect(() => {
@@ -174,7 +217,7 @@ export default function MapScreen({overlay}) {
    const m = map.current; if (!m || document.hidden) return; const z = m.getZoom(), g = layers.current.veh;
    if (z < 9 && !(ov && ov.trip)) { g.clearLayers(); mk.clear(); return; }
    const b = m.getBounds().pad(.1), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
-   const c = m.getCenter(), its = vehiclesIn(bb, [c.lat, c.lng], z < 12 ? 260 : 220, {trainsOnly: z < 11});
+   const c = m.getCenter(), rl = routeLines.current, its = vehiclesIn(bb, [c.lat, c.lng], z < 12 ? 260 : 220, {trainsOnly: z < 11 && !rl, lines: rl});
    if (z >= 13) for (const it of its) if (it.p && it.p.s && !it.p.g) D.wantShape(it.p);
    const keep = new Set();
    for (const it of its) {
@@ -194,7 +237,14 @@ export default function MapScreen({overlay}) {
   if (!ov) return;
   moved.current = true;
   let alive = true; setLoading(true);
-  const line = (pts, color, opt) => { dr.lines.push({pts, color, walk: !!(opt && opt.walk), w: opt && opt.w}); setDv(dr.v = Date.now()); const a = L.polyline(pts, {renderer: R, color: '#fff', weight: (opt && opt.w || 6) + 4, opacity: .95, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: opt && opt.walk ? '1 10' : null}).addTo(g); const b = L.polyline(pts, {renderer: R, color, weight: opt && opt.w || 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: opt && opt.walk ? '1 10' : null}).addTo(g); if (!(opt && opt.walk)) { drawIn(a, opt && opt.dur); drawIn(b, opt && opt.dur); } return b; };
+  const offL = [];
+  const reoff = () => { for (const x of offL) { const ll = offsetLL(m, x.pts, x.off); x.a.setLatLngs(ll); x.b.setLatLngs(ll); } };
+  m.on('zoomend', reoff);
+  const line = (pts0, color, opt) => {
+   if (opt && opt.off) runsOf(pts0, opt.raw).forEach(r => dr.lines.push({pts: r.pts, color, w: opt.w, o: -r.o})); else dr.lines.push({pts: pts0, color, walk: !!(opt && opt.walk), w: opt && opt.w});
+   setDv(dr.v = Date.now());
+   const pts = opt && opt.off ? offsetLL(m, pts0, opt.off) : pts0;
+   const a = L.polyline(pts, {renderer: R, color: '#fff', weight: (opt && opt.w || 6) + 4, opacity: .95, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: opt && opt.walk ? '1 10' : null}).addTo(g); const b = L.polyline(pts, {renderer: R, color, weight: opt && opt.w || 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: opt && opt.walk ? '1 10' : null}).addTo(g); if (!(opt && opt.walk)) { drawIn(a, opt && opt.dur); drawIn(b, opt && opt.dur); } if (opt && opt.off) offL.push({a, b, pts: pts0, off: opt.off}); return b; };
   const stopDot = (s, color, big) => { dr.stops.push({lat: s.lat, lon: s.lon, name: s.name, t: s.t, st: s.st, color, big}); const c = L.circleMarker([s.lat, s.lon], {renderer: R, radius: big ? 7 : 4.5, color, weight: 3, fillColor: big ? color : '#fff', fillOpacity: 1}).addTo(g); c.bindTooltip(MG.h(s.name) + (s.t ? ' · ' + s.t : ''), {direction: 'top', offset: [0, -6], className: 'mtip', permanent: !!big}); if (s.st != null) c.on('click', e => { L.DomEvent.stop(e); setVeh(null); setPop({g: s.st}); }); return c; };
   const pin = (p, t) => (dr.pins.push({lat: p.lat, lon: p.lon, t}), L.marker([p.lat, p.lon], {icon: L.divIcon({className: '', html: '<span class="mpin' + (t === 'B' ? ' b' : '') + '">' + t + '</span>', iconSize: [0, 0]}), pane: 'veh', interactive: false}).addTo(g));
   const fit = (pts) => { dr.fit = pts.slice(); if (pts.length) m.flyToBounds(L.latLngBounds(pts), {paddingTopLeft: [30, 90], paddingBottomRight: [30, 260], maxZoom: 17, duration: .8}); };
@@ -212,9 +262,10 @@ export default function MapScreen({overlay}) {
     const lr = rides[rides.length - 1], plN = D.pl.get(lr.p.s[lr.ai]); walks.push([{lat: plN.lat, lon: plN.lon}, S.to]);
     const geoms = await Promise.all(rides.map(l => rideGeometry(l.p, l.bi, l.ai)));
     if (!alive) return;
+    const dl = geoms.map(gm => densify(gm.pts, 15)), ofs = rides.length > 1 ? overlapOffsets(dl, 5) : null;
     geoms.forEach((gm, k) => {
      const l = rides[k], Ln = D.ln.get(l.p.l), t = C.legTimes(res, l);
-     line(gm.pts, Ln.c, {dur: 1 + k * .2});
+     if (ofs && ofs.raw[k].some(Boolean)) line(dl[k], Ln.c, {dur: 1 + k * .2, off: ofs.smooth[k], raw: ofs.raw[k]}); else line(gm.pts, Ln.c, {dur: 1 + k * .2});
      gm.stops.forEach((s, i) => stopDot({...s, t: i === 0 ? hm(t.dep) : i === gm.stops.length - 1 ? hm(t.arr) : ''}, Ln.c, i === 0 || i === gm.stops.length - 1));
      steps.push({L: Ln, p: l.p, j: l.j, from: gm.stops[0] && gm.stops[0].name, to: gm.stops[gm.stops.length - 1] && gm.stops[gm.stops.length - 1].name, dep: t.dep, arr: t.arr, src: gm.src});
     });
@@ -242,7 +293,7 @@ export default function MapScreen({overlay}) {
    }
    setLoading(false);
   })();
-  return () => { alive = false; };
+  return () => { alive = false; m.off('zoomend', reoff); };
  }, [ov && ov.at]);
  /* trasa vybraného vozidla */
  const vehRoute = () => { if (!veh || veh.extra) return; setOv({trip: {pi: veh.p.i, j: veh.j, day: veh.day, from: Math.max(0, veh.pos.k || 0)}, at: Date.now()}); setVeh(null); };
@@ -252,18 +303,20 @@ export default function MapScreen({overlay}) {
    {veh.extra ? <div className="mc-note"><Ic n="fa-tower-broadcast" /> Živá poloha ({(veh.live && veh.live.src) || 'živě'}){veh.live && veh.live.next ? ' · další zastávka ' + veh.live.next : veh.live && veh.live.cur ? ' · ' + veh.live.cur : ''}. Spoj se nepodařilo přiřadit k jízdnímu řádu.</div> :
    <><div className="mc-st">{(() => { const t = D.tripTimes(veh), k0 = (veh.pos.k || 0) + 1; const out = []; for (let k = k0; k < Math.min(veh.p.s.length, k0 + 4); k++) { const pl = D.pl.get(veh.p.s[k]); out.push(<div key={k}><span>{shortName(pl ? D.stName(pl.st) : '?', veh.L.city)}</span><b>{hm(t.arr[k] + (veh.day - C.clk().day) * 1440 + (veh.dl || 0))}</b></div>); } return out; })()}</div>
    <button className="btn pink wide" onClick={vehRoute}><Ic n="fa-route" /> Trasa do cíle</button></>}
-  </div> : info ? <div className={'map-card glass' + (min ? ' min' : '')} data-lenis-prevent>
+  </div> : info ? <div className={'map-card glass has-h' + (min ? ' min' : '')}>
    <button className="mc-handle" onClick={() => setMin(v => !v)} aria-label={min ? 'Vysunout panel' : 'Zasunout panel'} aria-expanded={!min}><Ic n="fa-chevron-down" /></button>
-   <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}</div>
+   <div className="mc-scroll" data-lenis-prevent>
+   <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
    {note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech.</div> : null}
    {info.steps ? info.steps.map((s, i) => <div key={i} className="mc-step"><LineBadge L={s.L} p={s.p} j={s.j} /><span>{s.dep != null ? hm(s.dep) + ' ' : ''}{s.from} → {s.arr != null ? hm(s.arr) + ' ' : ''}{s.to}</span></div>) : null}
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
+   </div>
   </div> : null;
- return <div className="mapscr">
+ return <div className={'mapscr' + (ps || card ? ' has-card' : '')}>
   <div className="map" ref={el} data-lenis-prevent />
   <div className="map-top">
    {ov && ov.conn ? <button className="map-back glass" onClick={() => nav.setTab('search')}><Ic n="fa-arrow-left" /> Zpět do hledání</button> : null}
-   {ov ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
+   {ov && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
    <span className="sp" />
    <button className={'ib glass' + (showVeh ? ' on' : '')} onClick={() => setShowVeh(v => !v)} title="Vozidla" aria-label="Vozidla"><Ic n="fa-bus" /></button>
    <button className="ib glass" onClick={async () => { const me = geo.me || await geo.locate(); if (me && map.current) { setIs3d(false); map.current.flyTo([me.lat, me.lon], 16, {duration: .8}); } }} title="Moje poloha" aria-label="Moje poloha"><Ic n="fa-location-crosshairs" /></button>
@@ -271,13 +324,14 @@ export default function MapScreen({overlay}) {
    {mbToken() ? <button className={'ib glass txt' + (is3d ? ' on' : '')} onClick={() => { setErr3d(''); setLpick(false); setIs3d(v => !v); }} title={is3d ? 'Zpět na 2D mapu' : '3D mapa'} aria-label="3D mapa">{is3d ? '2D' : '3D'}</button> : null}
   </div>
   {lpick && !is3d ? <div className="layers glass">{LAYERS.map(([k, t, ic]) => <button key={k} className={layer === k ? 'on' : ''} onClick={() => { setLayer(k); setLpick(false); }}><Ic n={ic} />{t}</button>)}</div> : null}
-  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} vehRender={vehHtml} onVeh={v => { setPop(null); setVeh(v); }} onStop={g => { setVeh(null); setPop({g}); }} onReady={m => { m3.current = m; }}
+  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} lines={routeLines.current} vehRender={vehHtml} onVeh={v => { setPop(null); setVeh(v); }} onStop={g => { setVeh(null); setPop({g}); }} onReady={m => { m3.current = m; }}
    onError={e => { setErr3d(e); setIs3d(false); }} onMove={(bb) => { ctx.mapBounds = bb; }} /> : null}
-  {is3d ? <><Joystick get={() => m3.current} /><div className="zoom3d glass"><button aria-label="Přiblížit" onClick={() => m3.current && m3.current.zoomIn()}><Ic n="fa-plus" /></button><button aria-label="Oddálit" onClick={() => m3.current && m3.current.zoomOut()}><Ic n="fa-minus" /></button></div></> : null}
+  {is3d ? <Joystick get={() => m3.current} /> : null}
+  <div className="zoom3d glass"><button aria-label="Přiblížit" title="Přiblížit" onClick={() => { const m = is3d ? m3.current : map.current; m && m.zoomIn(); }}><Ic n="fa-plus" /></button><button aria-label="Oddálit" title="Oddálit" onClick={() => { const m = is3d ? m3.current : map.current; m && m.zoomOut(); }}><Ic n="fa-minus" /></button></div>
   {err3d ? <div className="map-load glass"><Ic n="fa-triangle-exclamation" /> {err3d}</div> : null}
   {loading ? <div className="map-load glass"><span className="spin" /> Načítám trasu</div> : null}
   {ps ? <div className="map-pop glass" data-lenis-prevent>
-   <span className="scard-ic"><Ic n={(D.KIND[(D.stLines(ps.g)[0] || {}).k] || ['fa-bus-simple'])[0]} /></span>
+   <span className="scard-ic"><Ic n="fa-location-dot" /></span>
    <div className="mp-tx"><b>{ps.name}</b><span className="mp-ln">{D.stLines(ps.g).slice(0, 8).map(Ln => <LineBadge key={Ln.i} L={Ln} />)}</span>{geo.me ? <small className="mut">{walkMin(MG.dist(geo.me.lat, geo.me.lon, ps.lat, ps.lon))} min pěšky</small> : null}</div>
    <button className="btn dep65" onClick={() => nav.openStop(ps.g)}>Odjezdy</button>
    <button className="ib sm" onClick={() => setPop(null)} aria-label="Zavřít"><Ic n="fa-xmark" /></button>

@@ -1,7 +1,7 @@
 /* Odjezdy ze zastávky – jako v OpavaGO: hledání zastávky, Moje místa, čas a den, živý stav, filtr linek, odpočet */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {MG, D, C, LV, geo, fmtDist, walkMin, setFocus, ctx, hm, KIND_CZ, shortName, stIcon} from '../core.js';
-import {Ic, LineBadge, DelayPill, PageHead, Chip, Empty, Spinner, useStagger, until} from '../ui.jsx';
+import {Ic, Info, LineBadge, DelayPill, PageHead, Chip, Empty, Spinner, useStagger, until} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
@@ -87,7 +87,7 @@ export default function StopBoard({g, near: nearMode}) {
  const upd = Math.max(LV.at.sz || 0, LV.at.worker || 0, LV.at.odis || 0, LV.at.jmk || 0);
  const wx = MG.app.wx;
  return <div className="page board">
-  <PageHead eyebrow="Odjezdy ze zastávky" title={s.name} icon={<Ic n="fa-signs-post" />} onClose={nav.pop}
+  <PageHead eyebrow="Odjezdy ze zastávky" title={s.name} icon={<Ic n="fa-location-dot" />} onClose={nav.pop}
    sub={(D.okresy[s.ok] ? 'okres ' + D.okresy[s.ok].name : '') + (dist != null ? ' · ' + fmtDist(dist) + ' · pěšky ' + walkMin(dist) + ' min' : '')}
    actions={<>
     <button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({stop: stop})}><Ic n="fa-map-location-dot" /></button>
@@ -124,6 +124,6 @@ export default function StopBoard({g, near: nearMode}) {
      {op ? <TripStops d={d} dl={dl} ymd={day} /> : null}
     </div>; })}
   </div>}
-  <div className="foot-note"><Ic n="fa-circle-info" /> Jízdní řády CIS JŘ. Zpoždění ze živých poloh vozidel (~ = odhad z polohy). <a href={'https://idos.cz/vlakyautobusymhdvse/odjezdy/?f=' + encodeURIComponent(s.name)} target="_blank" rel="noopener">Ověřit v IDOS</a></div>
+  <Info label="Odkud jsou data">Jízdní řády CIS JŘ. Zpoždění ze živých poloh vozidel (~ = odhad z polohy). <a href={'https://idos.cz/vlakyautobusymhdvse/odjezdy/?f=' + encodeURIComponent(s.name)} target="_blank" rel="noopener">Ověřit v IDOS</a></Info>
  </div>;
 }

@@ -6,7 +6,6 @@ import 'lenis/dist/lenis.css';
 import {gsap} from 'gsap';
 import {MG, D, C, LV, boot, geo, ctx, setFocus} from './core.js';
 import {Ic, LiveDot, Spinner} from './ui.jsx';
-import ClickSpark from './bits/ClickSpark.jsx';
 import Home from './screens/Home.jsx';
 import Search from './screens/Search.jsx';
 import StopBoard from './screens/StopBoard.jsx';
@@ -29,8 +28,8 @@ export const useNav = () => useContext(Nav);
 
 const TABS = [['home', 'Jízda', 'fa-bus-simple'], ['search', 'Hledat', 'fa-magnifying-glass'], ['map', 'Mapa', 'fa-map'], ['favs', 'Oblíbené', 'fa-star'], ['more', 'Více', 'fa-ellipsis']];
 
-/* pozadí: rozostřená modro-oranžová vlna se zrnem. Kreslí se do malého plátna (~150 px) roztaženého přes obrazovku,
-   takže se vždy stihne vykreslit celé (žádný černý pruh dole) a pomalu se vlní. Stejná ve světlém i tmavém vzhledu. */
+/* pozadí: rozostřená modro-oranžová vlna se zrnem, skvrny se velmi pomalu pohybují (nekonečná animace).
+   Stejná ve světlém i tmavém vzhledu. */
 const WAVE = {
  dark: {bg: '#000000', blobs: [[.06, .86, .5, .17, '29,92,179', .95], [.38, .62, .46, .13, '45,104,189', .8], [.6, .46, .3, .1, '120,118,170', .32], [.86, .27, .38, .14, '208,130,63', .9]], grain: [255, .07]},
  light: {bg: '#f7f7f7', blobs: [[.06, .86, .5, .17, '91,149,214', .85], [.38, .62, .46, .13, '126,170,224', .7], [.6, .46, .3, .1, '190,160,180', .3], [.86, .27, .38, .14, '242,168,101', .85]], grain: [0, .06]}
@@ -46,42 +45,30 @@ const grainUrl = (theme) => {
  } catch (_) { return 'none'; }
 };
 function Wave({theme, paused}) {
- const ref = useRef(null);
+ const P = WAVE[theme] || WAVE.light;
+ /* sklon pásu podle poměru stran obrazovky (stejně jako na načítací obrazovce) */
  useEffect(() => {
-  const cv = ref.current; if (!cv) return;
-  const g = cv.getContext('2d'), P = WAVE[theme] || WAVE.light;
-  const size = () => { const W = 150, H = Math.max(90, Math.min(340, Math.round(W * innerHeight / Math.max(1, innerWidth)))); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } };
-  const draw = (t) => {
-   size(); const W = cv.width, H = cv.height, diag = Math.hypot(W, H), ang = Math.atan2(-H, W) * .82;
-   g.globalCompositeOperation = 'source-over'; g.fillStyle = P.bg; g.fillRect(0, 0, W, H);
-   P.blobs.forEach(([bx, by, rx, ry, col, a], k) => {
-    const s = t / 1000, dx = Math.sin(s * .21 + k * 1.7) * .045, dy = Math.cos(s * .17 + k * 2.3) * .035, sc = 1 + Math.sin(s * .13 + k) * .07;
-    g.save(); g.translate((bx + dx) * W, (by + dy) * H); g.rotate(ang + Math.sin(s * .11 + k) * .06); g.scale(rx * diag * sc, ry * diag * sc);
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-    gr.addColorStop(0, 'rgba(' + col + ',' + a + ')'); gr.addColorStop(.55, 'rgba(' + col + ',' + (a * .45) + ')'); gr.addColorStop(1, 'rgba(' + col + ',0)');
-    g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
-   });
-  };
-  draw(performance.now());
-  if (paused || matchMedia('(prefers-reduced-motion: reduce)').matches) { const r = () => draw(performance.now()); addEventListener('resize', r); return () => removeEventListener('resize', r); }
-  let raf = 0, last = 0;
-  const loop = (t) => { raf = requestAnimationFrame(loop); if (document.hidden || t - last < 50) return; last = t; draw(t); };
-  raf = requestAnimationFrame(loop);
-  return () => cancelAnimationFrame(raf);
- }, [theme, paused]);
- return <><canvas className="wave" ref={ref} aria-hidden="true" /><div className="grain" aria-hidden="true" style={{backgroundImage: grainUrl(theme)}} /></>;
+  const f = () => document.documentElement.style.setProperty('--wang', (Math.atan2(-innerHeight, innerWidth) * .82 * 180 / Math.PI).toFixed(1) + 'deg');
+  f(); addEventListener('resize', f); return () => removeEventListener('resize', f);
+ }, []);
+ /* skvrny jsou obyčejné prvky s radiálním přechodem; pohyb dělá CSS animace (jen transformace) – běží mimo hlavní vlákno,
+    takže se pozadí nikdy „nedokresluje“ a scrollování zůstává plynulé */
+ return <><div className={'wave' + (paused ? ' paused' : '')} aria-hidden="true">
+  {P.blobs.map(([bx, by, rx, ry, col, a], k) => <i key={k} className={'wb wb' + k} style={{left: bx * 100 + '%', top: by * 100 + '%', width: rx * 230 + 'vmax', height: ry * 230 + 'vmax', marginLeft: -rx * 115 + 'vmax', marginTop: -ry * 115 + 'vmax',
+   backgroundImage: 'radial-gradient(closest-side, rgba(' + col + ',' + a + '), rgba(' + col + ',' + (a * .45).toFixed(3) + ') 55%, rgba(' + col + ',0))'}} />)}
+ </div><div className="grain" aria-hidden="true" style={{backgroundImage: grainUrl(theme)}} /></>;
 }
 
 /* logo: písmeno S z OpavaGO (bílé v tmavém, černé ve světlém vzhledu) */
 export const Mark = ({className}) => <svg className={className || 'brand-mark'} viewBox="-5 0 110 110" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M65 20H19A14 14 0 0 0 5 34V41A14 14 0 0 0 19 55H81A14 14 0 0 1 95 69V76A14 14 0 0 1 81 90H35" /><circle cx="80" cy="20" r="15" /><circle cx="20" cy="90" r="15" /></svg>;
 
-/* načítací obrazovka je přímo v index.html (zobrazí se hned, ještě před skriptem); tady jen ukazuje průběh a zmizí */
+/* načítací obrazovka je přímo v index.html (zobrazí se hned, ještě před skriptem); tady jen zmizí, nebo ukáže chybu */
 function useSplash(ready, stage, err) {
  useEffect(() => {
   const el = document.getElementById('splash'); if (!el) return;
-  const bar = el.querySelector('.splash-bar i'), st = el.querySelector('.splash-st'), btn = el.querySelector('.splash-retry');
-  if (bar) bar.style.width = Math.round((stage[1] || 0) * 100) + '%';
-  if (st) st.textContent = err ? 'Data se nepodařilo načíst – zkontrolujte připojení.' : stage[0] || '';
+  /* bez textu o průběhu a bez proužku – jen logo; text se ukáže, až když se data nepodaří načíst */
+  const st = el.querySelector('.splash-st'), btn = el.querySelector('.splash-retry');
+  if (st) st.textContent = err ? 'Data se nepodařilo načíst – zkontrolujte připojení.' : '';
   if (btn) { btn.hidden = !err; btn.onclick = () => location.reload(); }
   if (ready) { el.classList.add('out'); const t = setTimeout(() => el.remove(), 600); return () => clearTimeout(t); }
  }, [ready, stage, err]);
@@ -191,12 +178,10 @@ export default function App() {
  const isMap = !top && tab === 'map';
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} />
-  <ClickSpark sparkColor={theme === 'dark' ? '#f2a15c' : '#c86a24'} sparkSize={9} sparkRadius={18} sparkCount={7} duration={420}>
    <div className={'app' + (isMap ? ' is-map' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
     <BottomNav tab={tab} onTab={goTab} depth={stack.length} />
    </div>
-  </ClickSpark>
  </Nav.Provider>;
 }
