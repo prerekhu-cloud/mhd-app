@@ -98,9 +98,9 @@ export default function Home() {
    <PlaceInput value={to} go placeholder="Kam? Obec, zastávka, adresa" icon={<Ic n="fa-location-dot" />} onPick={r => { setTo(r); setTimeout(() => nav.connTo(r, from || undefined), 60); }} />
   </section>
   <nav className="feats" ref={fref} aria-label="Rychlé volby">
-   <button className="feat green" onClick={() => nav.openDeps()}><span className="feat-ic"><Ic n="fa-clock" /></span><span><b>Odjezdy</b><small>z nejbližší zastávky, nebo si najděte svou</small></span></button>
-   <button className="feat blue" onClick={() => nav.openMap(null)}><span className="feat-ic"><Ic n="fa-map" /></span><span><b>Mapa</b><small>vozidla naživo, trasy a 3D</small></span></button>
-   <button className="feat linka" onClick={() => nav.openAI()}><span className="feat-ic"><Ic n="fa-lightbulb" /></span><span><b>Pan Linka</b><small>AI rádce – zeptejte se na cestu</small></span></button>
+   <button className="feat green" onClick={() => nav.openDeps()}><span className="feat-ic"><Ic n="fa-clock" /></span><span><b>Odjezdy</b></span></button>
+   <button className="feat blue" onClick={() => nav.openMap(null)}><span className="feat-ic"><Ic n="fa-map" /></span><span><b>Mapa</b></span></button>
+   <button className="feat linka" onClick={() => nav.openAI()}><span className="feat-ic"><Ic n="fa-lightbulb" /></span><span><b>Pan Linka</b></span></button>
   </nav>
   <div className="home-side">
    <Seg className="home-seg" items={[['fav', 'Oblíbené', 'fa-star'], ['near', 'V okolí', 'fa-location-crosshairs']]} value={tab} onChange={setTab} />

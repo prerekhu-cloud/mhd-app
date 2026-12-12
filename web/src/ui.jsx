@@ -35,7 +35,7 @@ export function LineBadge({L, p, j, big, onClick, icon, bare}) {   /* bare: bez 
 
 /* zpoždění: hlášené, odhad (~), živě bez údaje, nebo „v plánu“ */
 export function DelayPill({x, plan}) {
- if (!x) return plan ? <span className="dp plan">v plánu</span> : null;
+ if (!x) return plan ? <span className="dp plan" title="Bez živých dat – podle jízdního řádu">v plánu</span> : null;
  if (x.d == null) return <span className="dp live" title="vozidlo je na trase, zpoždění zdroj nehlásí"><Ic n="fa-tower-broadcast" /> živě</span>;
  const d = x.d, t = x.est ? '~' : '';
  const title = x.est ? 'odhad podle polohy vozidla' : 'hlášené zpoždění' + (x.v && x.v.src ? ' (' + x.v.src + ')' : '');

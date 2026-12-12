@@ -709,3 +709,17 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .tk-pr small { width: 100%; color: var(--mut); }
 .sheet .tk .btn.tk-go { margin-top: 2px; }
 .tk-note { color: var(--mut); font-size: 12.5px; line-height: 1.45; }
+.map-nob { position: absolute; z-index: 5; left: 50%; top: 40%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); color: var(--mut); font-size: 13px; font-weight: 500; pointer-events: none; white-space: nowrap; }
+
+/* výluky a mimořádnosti u spojů */
+.cc-al { display: flex; align-items: flex-start; gap: 7px; margin: 2px 0 4px 30px; padding: 6px 10px; border-radius: 12px; background: var(--badbg); color: var(--bad); font-size: 12.5px; line-height: 1.35; }
+.cc-al.plan, .dis.plan { background: var(--midbg); color: var(--mid); }
+.cc-al span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cc-al i { margin-top: 2px; }
+.dis { display: flex; align-items: flex-start; gap: 9px; margin: 8px 0 4px; padding: 10px 12px; border-radius: 14px; background: var(--badbg); color: var(--bad); text-decoration: none; font-size: 13px; line-height: 1.4; }
+.dis span { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dis small { color: var(--mut); font-size: 12px; }
+.dis i { margin-top: 3px; }
+/* sdílená cesta */
+.shared-b { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 14px; border-radius: 16px; background: var(--livebg); color: var(--tx); font-size: 13.5px; }
+.shared-b > i { color: var(--live); }

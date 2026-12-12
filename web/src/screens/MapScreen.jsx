@@ -26,27 +26,18 @@ const stopCol = () => isDarkT() ? '#f2a15c' : '#c86a24';
 const isDarkT = () => document.documentElement.dataset.theme === 'dark';
 const vehHtml = (it) => { const Ln = it.L, x = it.x, d = x && x.d != null ? (x.d <= .5 ? '✓' : '+' + Math.round(x.d)) : ''; const cls = x ? (x.d == null ? 'on' : x.d <= .5 ? 'ok' : x.d <= 3 ? 'mid' : 'bad') : ''; return '<div class="mveh' + (Ln.k === 'vlak' ? ' train' : '') + '" style="--lc:' + Ln.c + ';--lt:' + Ln.tc + '"><b>' + MG.h(lineLabel(Ln, it.p, it.j)) + '</b>' + (x ? '<i class="' + cls + '">' + (d || '•') + '</i>' : '') + '</div>'; };
 
-/* podklad mapy: Mapbox jako v OpavaGO (světlý / tmavý podle vzhledu, základní, satelit);
-   bez tokenu Esri (světlé / tmavé plátno s popisky, uliční mapa, letecké snímky) – funguje bez klíče */
+/* podklad mapy: jen Mapbox (základní, světlá / tmavá podle vzhledu, letecká); bez tokenu žádný podklad */
 const ATTR_MB = '© <a href="https://www.mapbox.com/about/maps/">Mapbox</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-const ESRI = n => 'https://server.arcgisonline.com/ArcGIS/rest/services/' + n + '/MapServer/tile/{z}/{y}/{x}';
+const mbStyle = (kind, dark) => kind === 'sat' ? 'satellite-streets-v12' : kind === 'basic' ? 'streets-v12' : dark ? 'dark-v11' : 'light-v11';
 function baseLayer(kind, dark) {
- const tok = mbToken();
- if (tok) {
-  const st = kind === 'sat' ? 'satellite-streets-v12' : kind === 'basic' ? 'streets-v12' : dark ? 'dark-v11' : 'light-v11';
-  return L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/' + st + '/tiles/512/{z}/{x}/{y}@2x?access_token=' + tok, {tileSize: 512, zoomOffset: -1, maxZoom: 20, crossOrigin: true, attribution: ATTR_MB + ' · CIS JŘ'});
- }
- if (kind === 'sat') return L.tileLayer(ESRI('World_Imagery'), {maxZoom: 20, maxNativeZoom: 19, attribution: 'Powered by Esri · Maxar, Earthstar Geographics · CIS JŘ'});
- if (kind === 'basic') return L.tileLayer(ESRI('World_Street_Map'), {maxZoom: 20, maxNativeZoom: 19, attribution: 'Powered by Esri · HERE, Garmin, © OpenStreetMap · CIS JŘ'});
- const c = dark ? 'Dark' : 'Light', o = {maxZoom: 20, maxNativeZoom: 16};
- return L.layerGroup([L.tileLayer(ESRI('Canvas/World_' + c + '_Gray_Base'), {...o, attribution: 'Powered by Esri · HERE, Garmin, © OpenStreetMap · CIS JŘ'}), L.tileLayer(ESRI('Canvas/World_' + c + '_Gray_Reference'), o)]);
+ const tok = mbToken(); if (!tok) return null;
+ return L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/' + mbStyle(kind, dark) + '/tiles/512/{z}/{x}/{y}@2x?access_token=' + tok, {tileSize: 512, zoomOffset: -1, maxZoom: 20, crossOrigin: true, attribution: ATTR_MB + ' · CIS JŘ'});
 }
 /* výběr podkladu: kolečka s náhledem skutečné dlaždice v místě mapy (světlá mapa je v tmavém vzhledu tmavá) */
 const tileXY = (lat, lon, z) => { const n = 2 ** z, r = lat * Math.PI / 180; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)]; };
 function thumbUrl(kind, dark, c, z) {
  const [x, y] = tileXY(c[0], c[1], z), tok = mbToken();
- if (tok) { const st = kind === 'sat' ? 'satellite-streets-v12' : kind === 'basic' ? 'streets-v12' : dark ? 'dark-v11' : 'light-v11'; return 'https://api.mapbox.com/styles/v1/mapbox/' + st + '/tiles/256/' + z + '/' + x + '/' + y + '@2x?access_token=' + tok; }
- return ESRI(kind === 'sat' ? 'World_Imagery' : kind === 'basic' ? 'World_Street_Map' : 'Canvas/World_' + (dark ? 'Dark' : 'Light') + '_Gray_Base').replace('{z}', z).replace('{y}', y).replace('{x}', x);
+ return tok ? 'https://api.mapbox.com/styles/v1/mapbox/' + mbStyle(kind, dark) + '/tiles/256/' + z + '/' + x + '/' + y + '@2x?access_token=' + tok : '';
 }
 const LIGHTS = [['dawn', 'Ráno', LP_DAWN], ['day', 'Den', LP_DAY], ['dusk', 'Večer', LP_DUSK], ['night', 'Noc', LP_NIGHT]];
 function LayerPick({opts, value, onPick, foot}) {
@@ -190,13 +181,13 @@ export default function MapScreen({overlay}) {
  useEffect(() => {
   const m = map.current; if (!m) return;
   if (base.current) m.removeLayer(base.current);
-  base.current = baseLayer(layer, isDark()).addTo(m); base.current.bringToBack && base.current.bringToBack();
+  base.current = baseLayer(layer, isDark()); if (base.current) { base.current.addTo(m); base.current.bringToBack(); }
   drawStops();
  }, [layer, thv]);
  /* mapa: na městě uživatele (zářící tečka), bez polohy celá ČR */
  useEffect(() => {
   const m = map.current = L.map(el.current, {zoomControl: false, preferCanvas: false, minZoom: 6, maxZoom: 19, zoomSnap: .5, attributionControl: true});
-  base.current = baseLayer(MG.store.get('v2-map-layer', 'map'), isDark()).addTo(m);
+  base.current = baseLayer(MG.store.get('v2-map-layer', 'map'), isDark()); if (base.current) base.current.addTo(m);
   if (geo.me) m.setView([geo.me.lat, geo.me.lon], 14); else m.fitBounds(CZ, {padding: [10, 10]});
   m.createPane('route').style.zIndex = 420; m.createPane('stops').style.zIndex = 450; m.createPane('veh').style.zIndex = 620;
   layers.current = {stops: L.layerGroup().addTo(m), route: L.layerGroup().addTo(m), veh: L.layerGroup().addTo(m), me: L.layerGroup().addTo(m), rsvg: L.svg({pane: 'route', padding: .5})};
@@ -329,6 +320,7 @@ export default function MapScreen({overlay}) {
   </div> : null;
  return <div className={'mapscr' + (ps || card ? ' has-card' : '') + (is3d ? ' is3d' : '')}>
   <div className="map" ref={el} data-lenis-prevent />
+  {!mbToken() ? <div className="map-nob"><Ic n="fa-map" /> Mapový podklad Mapbox není k dispozici</div> : null}
   <div className="map-top">
    {ov && ov.conn ? <button className="map-back glass" onClick={() => nav.setTab('search')}><Ic n="fa-arrow-left" /> Zpět do hledání</button> : null}
    {ov && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}

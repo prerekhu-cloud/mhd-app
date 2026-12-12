@@ -7,6 +7,8 @@ import {useMGEvent, useNow} from '../hooks.js';
 import {walkTotal} from './Search.jsx';
 import {BellBtn} from './Alerts.jsx';
 import {CarrierBtn, TripSheet, TicketBtn, buyLink, ticketGroups} from './Trip.jsx';
+import {shareConn} from '../share.js';
+import {loadDisrupt, disruptFor} from '../disrupt.js';
 
 const czMid = n => !n ? 'bez mezizastávek' : n + (n === 1 ? ' mezizastávka' : n < 5 ? ' mezizastávky' : ' mezizastávek');
 
@@ -27,7 +29,8 @@ function useRealWalks(S, c) {
 
 export default function ConnDetail({i}) {
  const nav = useNav(), S = nav.search, R = S.res;
- useMGEvent('live'); useNow(30000);
+ useMGEvent(['live', 'disrupt']); useNow(30000);
+ useEffect(() => { loadDisrupt(); }, []);
  const ref = useRef(null);
  const [flash, setFlash] = useState(null), [tripOf, setTripOf] = useState(null);
  const c = R && R.results[S.sel != null ? S.sel : i];
@@ -49,7 +52,8 @@ export default function ConnDetail({i}) {
  return <div className="page conn">
   <PageHead eyebrow={S.from.name + ' → ' + S.to.name} title={MG.hm(dep) + ' – ' + MG.hm(arr)} onClose={nav.pop}
    sub={fmtDur(arr - dep) + ' · ' + (rides.length - 1 ? (rides.length - 1) + '× přestup' : 'přímo') + (c.shifted ? ' · upraveno' : '')}
-   actions={<><BellBtn R={R} c={c} className="big" /><button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map" /></button></>} />
+   actions={<><button className="ib" title="Sdílet cestu" aria-label="Sdílet cestu" onClick={() => shareConn(R, c)}><Ic n="fa-share-nodes" /></button><BellBtn R={R} c={c} className="big" /><button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map" /></button></>} />
+  {S.shared ? (() => { const xN = lv[lv.length - 1] && lv[lv.length - 1].x, dN = xN && xN.d >= 1 ? Math.round(xN.d) : 0, lr = rides[rides.length - 1]; return <div className="shared-b"><Ic n="fa-share-nodes" /><span>Sdílená cesta · příjezd do <b>{D.stName(D.pl.get(lr.p.s[lr.ai]).st)}</b> v <b>{MG.hm(arr + dN)}</b>{dN ? ' (zpoždění ' + dN + ' min)' : xN ? ' · včas' : ''}</span></div>; })() : null}
   <button className="btn pink wide" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button>
   {walkIn > 0 ? <div className="leave"><Ic n="fa-person-walking" /><span>Vyjděte v <b>{MG.hm(leaveAt)}</b>{today && leaveIn >= 0 && leaveIn < 120 ? (leaveIn === 0 ? ' – teď' : ' – za ' + leaveIn + ' min') : ''}{today && leaveIn < 0 && leaveIn > -walkIn ? ' – už je čas vyrazit' : ''}{lv0 >= 1 ? ' · spoj má zpoždění ' + Math.round(lv0) + ' min' : ''}</span></div> : null}
   {!ok ? <div className="warn"><Ic n="fa-triangle-exclamation" /> Po posunu některý přestup nenavazuje – posuň jízdu šipkami « ».</div> : null}
@@ -71,6 +75,7 @@ export default function ConnDetail({i}) {
       <div className="st-stop"><span className="tm">{dl >= 1 ? <><s>{hm(t.dep)}</s> {hm(t.dep + dl)}</> : hm(t.dep)}</span><b>{D.stName(pb.st)}</b><button className="btn xs ghost" onClick={() => nav.openStop(pb.st)}><Ic n="fa-clock" s="regular" /> odjezdy</button></div>
       {mids.length ? <details className="st-mid"><summary>{czMid(mids.length)} · {fmtDur(t.arr - t.dep)}</summary>{mids.map((x, k) => <div key={k}>{x}</div>)}</details> : <div className="st-mid plain">{czMid(0)} · {fmtDur(t.arr - t.dep)}</div>}
       <div className="st-stop"><span className="tm">{dl >= 1 ? <><s>{hm(t.arr)}</s> {hm(t.arr + dl)}</> : hm(t.arr)}</span><b>{D.stName(pa.st)}</b></div>
+      {disruptFor(R, l).map((a, k) => <a key={'d' + k} className={'dis' + (a.type === 'výluka' ? ' plan' : '')} href={a.url || undefined} target="_blank" rel="noopener"><Ic n="fa-triangle-exclamation" /><span><b>{a.type === 'výluka' ? 'Výluka' : 'Mimořádnost'}: {a.title}</b>{a.text ? <small>{a.text}</small> : null}</span>{a.url ? <Ic n="fa-arrow-up-right-from-square" /> : null}</a>)}
       <div className="st-acts"><button className="btn xs" onClick={() => setTripOf({l, dl})}><Ic n="fa-list-ol" /> Celý spoj</button><CarrierBtn rides={[l]} res={R} />{(() => { const b = buyLink(L, l.p); return b ? <TicketBtn res={R} rides={(ticketGroups(R, rides).find(g => g.rides.includes(l)) || {rides: [l]}).rides} label={'Jízdenka – ' + b.label} /> : null; })()}</div>
      </div></div>
     </React.Fragment>;

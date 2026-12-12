@@ -1,5 +1,5 @@
 /* mhdGO – service worker: aplikace a knihovny z mezipaměti, data jízdních řádů nejdřív ze sítě */
-const SHELL = 'mhdgo-shell-v5', DATA = 'mhdgo-data-v1';
+const SHELL = 'mhdgo-shell-v6', DATA = 'mhdgo-data-v1';
 const CORE = ['./', './mhdgo.html', './index.html', './mhdgo-lite.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './icons/notif-s-white.png', './icons/notif-s-black.png', './icons/badge-s.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA && k.startsWith('mhdgo-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

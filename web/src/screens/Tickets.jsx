@@ -23,7 +23,7 @@ export default function Tickets({at}) {
  return <div className="page tickets">
   <PageHead eyebrow="Jízdné" title={sys ? sys.name : 'Jízdenky v ČR'} icon={<Ic n="fa-ticket" />} onClose={nav.pop} sub={pt ? (oi >= 0 ? 'okres ' + D.okresy[oi].name + ' · ' + D.kraj(oi).name : 'mimo ČR') : 'poloha neznámá'} />
   {sys ? <SysCard s={sys} main /> : null}
-  <button className="ai-cta" onClick={() => nav.openAI('Kolik bude stát jízdenka na moji cestu a kde ji nejlépe koupím?')}><span className="ai-cta-ic"><Ic n="fa-wand-magic-sparkles" /></span><span><b>Zeptej se Linky na cenu cesty</b><small>dohledá ji na oficiálních webech dopravců</small></span><Ic n="fa-arrow-right" /></button>
+  <button className="ai-cta" onClick={() => nav.openAI('Kolik bude stát jízdenka na moji cestu a kde ji nejlépe koupím?')}><span className="ai-cta-ic"><Ic n="fa-wand-magic-sparkles" /></span><span><b>Zeptejte se pana Linky na cenu cesty</b></span><Ic n="fa-arrow-right" /></button>
   <div className="sec-t">Vlaky</div>
   <div className="tx-tr">{TK.TRAINS.map(t => <a key={t[0]} href={t[1]} target="_blank" rel="noopener" className="card"><b>{t[0]}</b><small>{t[2]}</small></a>)}</div>
   <div className="sec-t">Ostatní kraje</div>

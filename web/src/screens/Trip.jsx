@@ -52,7 +52,7 @@ export function TicketSheet({open, onClose, res, rides}) {
    const pr = b && b.sys && b.sys.prices;
    return <div key={gi} className="tk-g">
     <div className="tk-h">{g.rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} icon />)}
-     <span className="tk-ht"><b>{b ? b.label : 'Jízdenka u řidiče'}</b><small>{b ? b.how : 'tady se jízdenka kupuje až ve voze'}</small></span></div>
+     <span className="tk-ht"><b>{b ? b.label : 'Jízdenka u řidiče'}</b>{b && !b.carrier ? <small>{b.how}</small> : null}</span></div>
     {b ? <>
      <ol className="tk-steps">
       <li><span>Odkud</span><b>{from}</b><CopyBtn txt={from} what="odkud" /></li>
@@ -63,7 +63,6 @@ export function TicketSheet({open, onClose, res, rides}) {
      {pr ? <div className="tk-pr"><small>{pr.title} · {pr.valid}</small>{pr.rows.map((r, i) => <span key={i}>{r[0]} <b>{r[1]} Kč</b></span>)}</div> : null}
      <a className="btn acc wide tk-go" href={b.url} target="_blank" rel="noopener" onClick={() => copyTxt(from, 'Zkopírováno „' + from + '“ – v e-shopu vložte do pole Odkud')}>
       <Ic n="fa-ticket" /> Koupit – {b.short || b.label} <Ic n="fa-arrow-up-right-from-square" /></a>
-     <small className="tk-note">{b.carrier ? 'Odkaz rovnou na konkrétní spoj dopravce neumožňují – v e-shopu stačí zadat údaje výše a vybrat spoj ' + hm(g.dep) + '.' : 'Jízdenka platí na celou cestu v systému ' + b.label + '; vyberte ji podle času na cestě.'}</small>
     </> : null}
    </div>;
   })}</div>

@@ -34,5 +34,46 @@
    "type": "image/png",
    "purpose": "maskable"
   }
+ ],
+ "shortcuts": [
+  {
+   "name": "Odjezdy",
+   "short_name": "Odjezdy",
+   "description": "Odjezdy z nejbližší zastávky",
+   "url": "./?go=odjezdy",
+   "icons": [
+    {
+     "src": "icons/sc-odjezdy.png",
+     "sizes": "96x96",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Domů",
+   "short_name": "Domů",
+   "description": "Spojení domů",
+   "url": "./?go=domu",
+   "icons": [
+    {
+     "src": "icons/sc-domu.png",
+     "sizes": "96x96",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Práce",
+   "short_name": "Práce",
+   "description": "Spojení do práce",
+   "url": "./?go=prace",
+   "icons": [
+    {
+     "src": "icons/sc-prace.png",
+     "sizes": "96x96",
+     "type": "image/png"
+    }
+   ]
+  }
  ]
 }

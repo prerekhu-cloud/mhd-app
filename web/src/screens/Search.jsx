@@ -12,6 +12,8 @@ import {TimeSheet} from '../TimeWheel.jsx';
 import {BellBtn} from './Alerts.jsx';
 import {isFavConn, toggleFavConn} from './FavExtra.jsx';
 import {CarrierBtn} from './Trip.jsx';
+import {shareConn, sameRides, rebuildConn} from '../share.js';
+import {loadDisrupt, disruptFor} from '../disrupt.js';
 import {townStops} from '../towns.js';
 
 /* souhrn chůze a čekání: „3 min na zastávku • 2 min na přestup + 2 min čekání • 6 min do cíle“ */
@@ -60,7 +62,7 @@ const keyOf = c => c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j + ':' 
 
 /* karta spojení jako v OpavaGO */
 export function ConnCard({res, c, onClick, sel}) {
- useMGEvent('live'); useNow(30000);
+ useMGEvent(['live', 'disrupt']); useNow(30000);
  const {dep, arr, rides} = C.connTimes(res, c), lv = C.connLive(res, c), now = C.clk();
  const d0 = lv[0] && lv[0].x && lv[0].x.d > 0 ? lv[0].x.d : 0, dN = lv[lv.length - 1] && lv[lv.length - 1].x && lv[lv.length - 1].x.d > 0 ? lv[lv.length - 1].x.d : 0;
  const today = res.ymd === now.ymd, mins = Math.round(dep + d0 - now.m), risk = lv.some(x => x.risk);
@@ -76,6 +78,7 @@ export function ConnCard({res, c, onClick, sel}) {
    {lv.map((x, i) => <div key={i} className="cc-leg">
     {i > 0 ? <div className="cc-xfer"><Ic n="fa-arrow-right-arrow-left" /> přestup {x.risk ? <b className="bad">– ohrožen zpožděním</b> : null}</div> : null}
     <div className="cc-ride"><VehBadgeIc k={(D.ln.get(x.l.p.l) || {}).k} size="sm" /><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} bare /><span>{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span></div>
+    {disruptFor(res, x.l).slice(0, 2).map((a, k) => <div key={'d' + k} className={'cc-al' + (a.type === 'výluka' ? ' plan' : '')}><Ic n="fa-triangle-exclamation" /><span><b>{a.type === 'výluka' ? 'Výluka' : 'Mimořádnost'}</b> {a.title}</span></div>)}
    </div>)}
    <div className="cc-foot">{sm ? <span className="cc-walk"><Ic n="fa-person-walking" /> {sm}</span> : <span />}<span className="cc-btns"><CarrierBtn rides={rides} res={res} /><BellBtn R={res} c={c} /></span></div>
   </div>
@@ -86,6 +89,7 @@ function ConnSearch() {
  const nav = useNav(), S = nav.search, set = nav.setSearch;
  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tsOpen, setTsOpen] = useState(false), [walk, setWalk] = useState(null), [hOpen, setHOpen] = useState(false);
  const listRef = useRef(null);
+ useEffect(() => { loadDisrupt(); }, []);
  const run = async (opt) => {
   opt = opt || {};
   const from = S.from && isFinite(S.from.lat) ? S.from : await C.mePoint();
@@ -101,13 +105,22 @@ function ConnSearch() {
    /* obec / část obce: všechny její zastávky */
    const withStops = async p => { const gs = await townStops(p); return gs ? {...p, stops: gs} : p; };
    const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 6);
-   if (!opt.append) pushHistory(from, S.to, S.when);
+   if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
    if (r.err) { setMsg(r.err); setBusy(false); return; }
+   /* sdílená cesta: přesně ten spoj (složený ze sdílených jízd, jinak nalezený mezi výsledky) */
+   let pickI = -1;
+   if (S.pick && !opt.append) {
+    pickI = r.results.findIndex(c => sameRides(r, c, S.pick.r));
+    if (pickI < 0) { const c = rebuildConn(r, S.pick.r, S.pick.x); if (c) { r.results = [c].concat(r.results.filter(x => x.key !== c.key)); pickI = 0; } }
+   }
    set(s => {
     let results = r.results;
     if (opt.append && s.res && s.res.ymd === r.ymd) { const have = new Set(s.res.results.map(keyOf)); results = opt.append === 'before' ? r.results.filter(c => !have.has(keyOf(c))).concat(s.res.results) : s.res.results.concat(r.results.filter(c => !have.has(keyOf(c)))); results.sort((a, b) => C.connTimes(r, a).dep - C.connTimes(r, b).dep); }
-    return {...s, from, res: Object.assign(r, {results}), sel: 0};
+    return {...s, from, res: Object.assign(r, {results}), sel: 0, pick: null, shared: S.pick ? s.shared : false};
    });
+   /* sdílená cesta: otevřít přímo ten spoj */
+   if (S.pick && !opt.append) { if (pickI >= 0) setTimeout(() => nav.openConnDetail(pickI), 0); else MG.toast && MG.toast('Sdílený spoj se nenašel – ukazuji spojení ve stejný čas', 4500); }
+   loadDisrupt();
    ctx.conn = {from, to: S.to};
    const pts = []; for (const c of r.results) for (const l of c.legs) if (!l.walk) { const pl = D.pl.get(l.p.s[l.bi]); if (pl) pts.push([pl.lat, pl.lon]); }
    setFocus(pts); MG.live.tick();
@@ -132,9 +145,7 @@ function ConnSearch() {
  useStagger(listRef, [R && R.results.length, shown.length]);
  const share = async () => {
   const c = R && (shown[0] || [])[0]; if (!c) return;
-  const {dep, arr, rides} = C.connTimes(R, c);
-  const txt = 'mhdGO: ' + S.from.name + ' → ' + S.to.name + ', ' + MG.hm(dep) + '–' + MG.hm(arr) + ' (' + rides.map(l => D.lineText(D.ln.get(l.p.l))).join(' → ') + ')';
-  try { if (navigator.share) await navigator.share({text: txt}); else { await navigator.clipboard.writeText(txt); MG.toast && MG.toast('Zkopírováno'); } } catch (_) {}
+  await shareConn(R, c);
  };
  const wh = S.when;
  return <>

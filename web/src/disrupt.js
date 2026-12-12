@@ -1,0 +1,43 @@
+/* výluky a mimořádnosti u konkrétních spojů: hlášení PID (pid.cz, přes worker mhdgo-live ?alerts=1)
+   se párují podle linky, oblasti (Praha a Středočeský kraj) a času jízdy */
+import {MG, D, C} from './core.js';
+import {msOf} from './alerts.js';
+
+let list = [], at = 0, busy = null;
+const PID_KRAJ = new Set(['PHA', 'STC']);
+
+/* načtení nejvýš jednou za 5 minut; po načtení událost „disrupt“ */
+export function loadDisrupt() {
+ if (!MG.cfg.WORKER || busy || Date.now() - at < 5 * 60000) return busy;
+ const u = MG.cfg.WORKER + (MG.cfg.WORKER.includes('?') ? '&' : '?') + 'alerts=1';
+ busy = fetch(u).then(r => r.ok ? r.json() : null).then(j => {
+  if (j && Array.isArray(j.alerts)) { list = j.alerts.filter(a => a && a.title && Array.isArray(a.lines) && a.lines.length); MG.emit('disrupt'); }
+ }).catch(() => {}).finally(() => { at = Date.now(); busy = null; });
+ return busy;
+}
+
+/* místa z nadpisu hlášení („Nákladové nádraží Žižkov – Ohrada: …“, „Praha Masarykovo nádraží“) */
+const places = t => String(t || '').split(/\s[-–]\s|:|,|\(|\)/).map(x => MG.fold(x)).filter(x => x.length >= 4);
+const stopHit = (name, ps) => { const f = MG.fold(name), parts = String(name).split(','), last = MG.fold(parts[parts.length - 1]); return ps.some(x => x === last || x === f || f.endsWith(' ' + x)); };
+/* týká se hlášení úseku jízdy? když nadpis jmenuje zastávky linky, musí aspoň jedna ležet na úseku od nástupu po výstup */
+function onSegment(a, p, bi, ai) {
+ const ps = places(a.title); if (!ps.length) return true;
+ let onLine = false;
+ for (let k = 0; k < p.s.length; k++) { const pl = D.pl.get(p.s[k]); if (pl && stopHit(D.stName(pl.st), ps)) { if (k >= bi && k <= ai) return true; onLine = true; } }
+ return !onLine;
+}
+const inPid = pl => { if (!pl) return false; const oi = D.okresAt(pl.lat, pl.lon); const k = oi >= 0 ? D.kraj(oi) : null; return !!(k && PID_KRAJ.has(k.code)); };
+const norm = s => String(s || '').replace(/\s+/g, '').toUpperCase();
+
+/* hlášení pro jednu jízdu spojení (R = výsledek hledání, l = jízda) */
+export function disruptFor(R, l) {
+ if (!list.length || !l || l.walk) return [];
+ const L = D.ln.get(l.p.l); if (!L) return [];
+ const pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
+ const train = L.k === 'vlak';
+ if (train ? !(inPid(pb) || inPid(pa)) : L.sys !== 'PID') return [];
+ const name = norm(train ? (L.lab || '') : L.n); if (!name) return [];
+ const t = C.legTimes(R, l), t0 = msOf(R.ymd, t.dep), t1 = msOf(R.ymd, t.arr);
+ return list.filter(a => a.lines.some(x => norm(x) === name) && (!a.from || a.from <= t1) && (!a.to || a.to >= t0) && onSegment(a, l.p, l.bi, l.ai));
+}
+export const disruptConn = (R, c) => c.legs.filter(l => !l.walk).flatMap(l => disruptFor(R, l).map(a => ({a, l})));

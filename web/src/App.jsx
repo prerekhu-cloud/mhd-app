@@ -20,6 +20,7 @@ import MapScreen from './screens/MapScreen.jsx';
 import Alerts from './screens/Alerts.jsx';
 import Account from './screens/Account.jsx';
 import {ALERTS} from './alerts.js';
+import {parseShare, openShared} from './share.js';
 import {ACCT} from './account.js';
 import {useMGEvent, useStored} from './hooks.js';
 
@@ -116,6 +117,7 @@ function BottomNav({tab, onTab, depth}) {
  const ref = useRef(null), ind = useRef(null);
  useLayoutEffect(() => {
   const b = ref.current && ref.current.querySelector('button.on'); if (!ind.current) return;
+  gsap.killTweensOf(ind.current);   /* rychlé přepnutí záložky a hned otevření stránky: starší animace nesmí ukazatel znovu rozsvítit */
   if (!b) { gsap.to(ind.current, {opacity: 0, duration: .2}); return; } /* otevřená stránka: žádná záložka není aktivní */
   gsap.to(ind.current, {x: b.offsetLeft, width: b.offsetWidth, opacity: 1, duration: .45, ease: 'power3.out'});
  }, [tab, depth]);
@@ -206,6 +208,19 @@ export default function App() {
   openAI: (q) => push({type: 'ai', q}),
   open: (type, extra) => push({type, ...(extra || {})})
  };
+ /* odkazy: zkratky z ikony na ploše (?go=odjezdy|domu|prace) a sdílená cesta (?cesta=…) */
+ useEffect(() => {
+  if (!ready) return;
+  const q = new URLSearchParams(location.search), go = q.get('go'), cesta = q.get('cesta');
+  if (!go && !cesta) return;
+  q.delete('go'); q.delete('cesta'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  if (go === 'odjezdy') nav.openDeps();
+  else if (go === 'domu' || go === 'prace') {
+   const lab = go === 'domu' ? 'Domů' : 'Práce', f = C.favs().find(x => x.label === lab);
+   if (f) C.mePoint().then(me => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, me || undefined));
+   else { goTab('favs'); MG.toast && MG.toast('Uložte si v Oblíbených místo ' + lab, 4000); }
+  } else if (cesta) { const o = parseShare(cesta); if (o) openShared(o, nav); else MG.toast && MG.toast('Odkaz na cestu je poškozený', 4000); }
+ }, [ready]);
  let page = null;
  if (top) {
   const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, tix: Tickets, set: Settings, alerts: Alerts, acct: Account}[top.type];
