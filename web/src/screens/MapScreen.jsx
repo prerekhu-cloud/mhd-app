@@ -312,7 +312,7 @@ export default function MapScreen({overlay}) {
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
    </div>
   </div> : null;
- return <div className={'mapscr' + (ps || card ? ' has-card' : '')}>
+ return <div className={'mapscr' + (ps || card ? ' has-card' : '') + (is3d ? ' is3d' : '')}>
   <div className="map" ref={el} data-lenis-prevent />
   <div className="map-top">
    {ov && ov.conn ? <button className="map-back glass" onClick={() => nav.setTab('search')}><Ic n="fa-arrow-left" /> Zpět do hledání</button> : null}

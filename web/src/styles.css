@@ -409,7 +409,7 @@ s { opacity: .6; }
 .mapboxgl-ctrl-attrib, .mapboxgl-ctrl-logo { opacity: .75; }
 .m3-pop .mapboxgl-popup-content { font: 500 12.5px var(--font); border-radius: 10px; padding: 6px 10px; }
 /* 3D: joystick a přiblížení */
-.joy { position: absolute; z-index: 705; left: 16px; bottom: calc(var(--nav-h) + 30px + var(--safe-b)); transition: bottom .3s; width: 104px; height: 104px; border-radius: 50%; border: 1px solid var(--line); box-shadow: var(--sh); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-tap-highlight-color: transparent; }
+.joy { position: absolute; z-index: 705; right: 16px; bottom: calc(var(--nav-h) + 30px + var(--safe-b)); width: 104px; height: 104px; border-radius: 50%; border: 1px solid var(--line); box-shadow: var(--sh); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-tap-highlight-color: transparent; }
 .joy::before { content: ""; position: absolute; inset: 14px; border-radius: 50%; border: 1px dashed var(--line2); }
 .joy i { position: absolute; color: var(--faint); font-size: 10px; } .joy .n { top: 6px; left: 50%; margin-left: -4px; } .joy .s { bottom: 6px; left: 50%; margin-left: -4px; } .joy .w { left: 7px; top: 50%; margin-top: -6px; } .joy .e { right: 7px; top: 50%; margin-top: -6px; }
 .joy-k { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: var(--acc); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
@@ -419,7 +419,8 @@ s { opacity: .6; }
 .map3d .mapboxgl-ctrl-bottom-right, .map3d .mapboxgl-ctrl-bottom-left { bottom: 0; }
 .map3d .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl { margin: 0 2px 0 0; } .map3d .mapboxgl-ctrl-bottom-left .mapboxgl-ctrl { margin: 0 0 4px 6px; }
 .map3d .mapboxgl-ctrl-attrib { font-size: 10px; }
-.mapscr.has-card .joy { bottom: auto; top: calc(64px + var(--safe-t)); }
+/* joystick zůstává vždy vpravo dole; na užších displejích se karta ve 3D posune nad něj */
+@media (max-width: 819px) { .mapscr.is3d .map-card, .mapscr.is3d .map-pop { bottom: calc(var(--nav-h) + 30px + var(--safe-b) + 116px); } .mapscr.is3d .map-card:not(.has-h):not(.min) { max-height: 34vh; } .mapscr.is3d .map-card.has-h:not(.min) .mc-scroll { max-height: 32vh; } }
 .map3d .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-group { display: none; }
 
 /* ---------- pan Linka ---------- */
@@ -445,12 +446,16 @@ s { opacity: .6; }
 .srcs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); }
 .srcs small { flex-basis: 100%; color: var(--faint); font-weight: 600; font-size: 11px; text-transform: uppercase; }
 .srcs a { font-size: 12px; padding: 3px 8px; border-radius: 7px; background: var(--card2); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lk-bar { position: sticky; bottom: calc(var(--nav-h) + 24px + var(--safe-b)); display: flex; align-items: flex-end; gap: 8px; padding: 7px; border-radius: 28px; background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line); box-shadow: var(--sh); margin-top: 10px; }
+.lk-bar { position: fixed; z-index: 55; left: 50%; transform: translateX(-50%); width: min(608px, calc(100% - 32px)); bottom: calc(var(--nav-h) + 24px + var(--safe-b)); transition: bottom .2s; display: flex; align-items: flex-end; gap: 8px; padding: 7px; border-radius: 28px; background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line); box-shadow: var(--sh); margin-top: 10px; }
 .lk-bar textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; font-size: 16px; line-height: 1.4; padding: 8px 8px; max-height: 140px; }
 .lk-bar textarea::placeholder { color: var(--faint); }
 .sendb { width: 42px; height: 42px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); font-size: 16px; flex: 0 0 auto; }
 .sendb.busy { background: var(--warm); color: #fff; }
 .lk-foot { text-align: center; color: var(--faint); font-size: 11.5px; margin: 8px 0; }
+/* řádek pro dotaz je pevně dole; obsah má pod sebou místo, aby ho řádek nezakrýval */
+.page.advisor { padding-bottom: 92px; }
+body.kb .bnav { display: none; }
+body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .lk-off { text-align: center; }
 .lk-off p { color: var(--mut); line-height: 1.5; font-size: 14px; }
 .lab { font-size: 12px; font-weight: 500; color: var(--mut); text-transform: uppercase; letter-spacing: .06em; margin: 14px 2px 6px; }
@@ -557,7 +562,7 @@ s { opacity: .6; }
 @media all {
  .hero { padding: 6px 4px 12px; }
  .hero .hero-top, .hero .hero-foot { display: none; }
- .hero-hi, .hero .hero-hi { display: none !important; }
+ .hero .hero-hi { margin-top: 12px; font-size: 13px; letter-spacing: .08em; color: var(--mut); }
  .hero-mini { display: flex; align-items: baseline; gap: 10px; color: var(--mut); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
  .hero-mini b { color: var(--tx); font-weight: 400; font-family: var(--num); letter-spacing: 0; }
  .hero-q { font-size: 34px; margin-top: 6px; }
@@ -572,7 +577,7 @@ s { opacity: .6; }
 }
 
 /* ---------- větší obrazovky ---------- */
-@media (min-width: 700px) { .hero-q { font-size: 44px; } .hero { padding-top: 10px; } }
+@media (min-width: 700px) { .hero-q { font-size: 52px; margin-top: 8px; } .hero { padding: 16px 4px 18px; } .hero .hero-hi { margin-top: 22px; font-size: 15px; } }
 @media (min-width: 900px) {
  .main, .topbar { max-width: 760px; }
  .tiles { grid-template-columns: repeat(3, 1fr); }
@@ -589,7 +594,7 @@ s { opacity: .6; }
  .home-side > .seg { margin-top: 0; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
- .hero-hi { margin-top: 14px; } .hero-q { font-size: 44px; } .hero-foot { margin-top: 16px; }
+ .hero .hero-hi { margin-top: 8px; } .hero-q { font-size: 40px; } .hero-foot { margin-top: 16px; }
  :root { --nav-h: 58px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .splash-s * { stroke-dashoffset: 0; } }

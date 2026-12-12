@@ -139,6 +139,7 @@
   for (const v of bus) {
    const it = v.cis && v.spoj ? byCis.get(v.cis + ':' + v.spoj) : (v.src === 'PID' && v.spoj ? byPid.get(v.line + ':' + v.spoj) : v.city && v.spoj ? byCity.get(v.city + ':' + v.line + ':' + v.spoj) : null);
    if (it && !used.has(it.key)) { used.add(it.key); res.set(it.key, v); }
+   else if (it) { const o = res.get(it.key); if (o && o.delay == null && v.delay != null) res.set(it.key, v); }   /* týž vůz z druhého zdroje – nechat ten se zpožděním */
    else if (v.cis && v.spoj) extra.push(v);         /* přesný klíč bez spoje v datech – nehádat */
    else rest.push(v);
   }

@@ -27,7 +27,7 @@ export function AlertSheet({R, c, onClose}) {
  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
  const save = async () => {
   setBusy(true); setErr('');
-  try { MG.store.set('al-lead', lead); MG.store.set('al-exit', exit); const a = await ALERTS.set(R, c, {lead, exit}); MG.toast && MG.toast(a && a.srv ? 'Upozornění zapnuto – přijde i při zavřené aplikaci' : 'Upozornění zapnuto'); onClose(); }
+  try { MG.store.set('al-lead', lead); MG.store.set('al-exit', exit); const a = await ALERTS.set(R, c, {lead, exit}); MG.toast && MG.toast(a && a.srv ? 'Upozornění zapnuto – přijde i při zavřené aplikaci' : 'Upozornění zapnuto jen v otevřené aplikaci' + (a && a.why ? ': ' + a.why : ''), a && a.srv ? 2600 : 7000); onClose(); }
   catch (e) { setErr(String(e.message || e)); }
   setBusy(false);
  };
@@ -67,7 +67,7 @@ export default function Alerts() {
   <div className="card">
    <div className="set-row"><span><b>Povolení</b><small>{perm === 'granted' ? 'povoleno' : perm === 'denied' ? 'zakázáno – povolte v nastavení prohlížeče u tohoto webu' : perm === 'unsupported' ? 'tento prohlížeč oznámení neumí' : 'zatím nepovoleno'}</small></span>
     {perm === 'default' ? <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Povolit</button> : null}</div>
-   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Zobrazeno z aplikace (server nedostupný).'); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(ALERTS.supported() ? Notification.permission : 'unsupported'); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
+   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Jen v otevřené aplikaci. Důvod: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(ALERTS.supported() ? Notification.permission : 'unsupported'); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
   </div>
  </div>;
 }

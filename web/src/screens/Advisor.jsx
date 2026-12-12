@@ -35,6 +35,7 @@ export default function Advisor({q}) {
  /* v mhdGO 2 žádné klíče: vždy přes worker (pan Linka) */
  useEffect(() => { (async () => { if (AI.cfg.mode !== 'key') AI.cfg.mode = 'worker'; await AI.workerStatus(true); const r = AI.ready(); setReady(r); if (r && q && !asked.current) { asked.current = true; AI.send(q); } })(); }, [tries]);
  useEffect(() => { if (mascot.current) gsap.fromTo(mascot.current, {y: 18, scale: .9, opacity: 0}, {y: 0, scale: 1, opacity: 1, duration: .8, ease: 'back.out(1.6)', onComplete: () => mascot.current && gsap.to(mascot.current, {y: -8, duration: 1.8, ease: 'sine.inOut', yoyo: true, repeat: -1})}); }, [ready, AI.log.length === 0]);
+ useEffect(() => () => document.body.classList.remove('kb'), []);
  useEffect(() => { if (AI.log.length && logRef.current) window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}); }, [AI.log.length, AI.log.length && AI.log[AI.log.length - 1].t]);
  const send = (t) => { t = (t || text).trim(); if (!t) return; if (AI.busy) return; setText(''); if (inp.current) inp.current.style.height = 'auto'; AI.send(t); };
  const empty = !AI.log.length;
@@ -61,7 +62,7 @@ export default function Advisor({q}) {
      </div></div>)}
    </div>}
    <div className="lk-bar">
-    <textarea ref={inp} rows={1} value={text} placeholder="Zeptejte se pana Linky…" onChange={e => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(140, e.target.scrollHeight) + 'px'; }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} enterKeyHint="send" />
+    <textarea ref={inp} rows={1} value={text} placeholder="Zeptejte se pana Linky…" onFocus={() => { if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('kb'); }} onBlur={() => document.body.classList.remove('kb')} onChange={e => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(140, e.target.scrollHeight) + 'px'; }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} enterKeyHint="send" />
     <button className={'sendb' + (AI.busy ? ' busy' : '')} onClick={() => AI.busy ? AI.stop() : send()} aria-label={AI.busy ? 'Zastavit' : 'Odeslat'}><Ic n={AI.busy ? 'fa-stop' : 'fa-arrow-up'} /></button>
    </div>
    <div className="lk-foot">{AI.status && AI.status.engine === 'claude' ? 'Pan Linka používá model Claude od Anthropicu' : 'Pan Linka běží na Cloudflare Workers AI'} · odpovědi ověřte v odjezdech</div>

@@ -39,13 +39,32 @@
   out.sort((a, b) => b[0] - a[0]);
   return out.slice(0, n || 8).map(x => x[1]);
  };
+ /* adresy a místa: Photon (komoot), při výpadku jednou znovu a pak Nominatim (OSM) – jen jako záloha, nejvýš 1 dotaz za s.
+    Vrací pole; když nejde ani jeden zdroj, má pole příznak failed. */
+ const geoCache = new Map(); let nomAt = 0;
+ const tfetch = async (u, ms) => { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms); try { const r = await fetch(u, {signal: ctl.signal}); if (!r.ok) throw Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); } };
+ const uniq = a => a.filter(Boolean).filter((x, i, A) => A.indexOf(x) === i);
+ const photonQ = async (q, n, ref) => {
+  const j = await tfetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + n + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06', 6000);
+  return (j.features || []).map(f => { const p = f.properties || {}; const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : (p.housenumber && !p.name ? (p.city || p.town || p.village || '') + ' ' + p.housenumber : ''); const name = p.name || street || p.city || ''; return {kind: 'addr', addr: true, name, sub: uniq([p.name && street ? street : '', p.district || p.locality || '', p.city || p.town || p.village || '']).filter(x => x !== name).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]}; }).filter(x => x.name);
+ };
+ const nominatimQ = async (q, n) => {
+  const wait = nomAt + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); nomAt = Date.now();
+  const j = await tfetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=cz&accept-language=cs&limit=' + n + '&q=' + encodeURIComponent(q), 8000);
+  return (j || []).map(x => { const a = x.address || {}, city = a.city || a.town || a.village || a.municipality || '', road = a.road || a.pedestrian || a.square || '', hn = a.house_number || '';
+   const street = road ? road + (hn ? ' ' + hn : '') : hn ? city + ' ' + hn : '';
+   const name = x.name && x.name !== road && x.name !== city ? x.name : street || city || String(x.display_name || '').split(',')[0];
+   return {kind: 'addr', addr: true, name, sub: uniq([x.name && street && name !== street ? street : '', a.suburb || a.city_district || a.quarter || '', city]).filter(y => y !== name).join(', '), lat: +x.lat, lon: +x.lon}; }).filter(x => x.name && isFinite(x.lat));
+ };
  C.geocode = async (q, n, ref0) => {
-  try {
-   const ref = ref0 || C.refPt();
-   const r = await fetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n || 5) + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06');
-   const j = await r.json();
-   return (j.features || []).map(f => { const p = f.properties || {}; const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : ''; const name = p.name || street || p.city || ''; return {kind: 'addr', addr: true, name, sub: [p.name && street ? street : '', p.district || '', p.city || p.town || p.village || ''].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== name).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]}; }).filter(x => x.name);
-  } catch (_) { return []; }
+  n = n || 5; const ref = ref0 || C.refPt(), key = MG.fold(q) + '|' + n;
+  if (geoCache.has(key)) return geoCache.get(key);
+  let out = null;
+  for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref); } catch (_) {} }
+  if (!out || !out.length) { try { const nm = await nominatimQ(q, n); if (nm.length || !out) out = nm; } catch (_) {} }
+  if (!out) { const f = []; f.failed = true; return f; }
+  geoCache.set(key, out); if (geoCache.size > 200) geoCache.delete(geoCache.keys().next().value);
+  return out;
  };
  /* zpětné hledání místa (Photon): čtvrť / ulice a město */
  const revCache = new Map();

@@ -56,8 +56,15 @@ export function vehiclesIn(b, center, cap, opt) {
   if (used.has(t) || !inB(t)) continue;
   ex.push({key: 'xT' + t.num, extra: true, L: {k: 'vlak', n: '', cat: t.cat || '', c: '#5f6b7a', tc: '#fff'}, p: {n: [t.num]}, j: 0, lat: t.lat, lon: t.lon, head: t.head || '', x: {d: t.delay == null ? null : +t.delay, est: false, v: t}, live: t});
  }
+ /* týž vůz bývá ve více zdrojích (ODIS i celostátní data) – nespárovaný duplikát nekreslit */
+ const vk = v => v.cis && v.spoj ? v.cis + ':' + v.spoj : '', seenK = new Set(), seenP = new Set();
+ for (const v of used) { if (vk(v)) seenK.add(vk(v)); if (v.plate) seenP.add(String(v.plate)); }
+ const near = (v) => its.some(it => it.L && String(it.L.n) === String(v.line) && MG.dist(it.lat, it.lon, v.lat, v.lon) < 300);
  if (!opt.trainsOnly) for (const v of (LV.allBus ? LV.allBus() : [])) {
   if (used.has(v) || !inB(v)) continue;
+  const k = vk(v), pl = v.plate ? String(v.plate) : '';
+  if ((k && seenK.has(k)) || (pl && seenP.has(pl)) || near(v)) continue;
+  if (k) seenK.add(k); if (pl) seenP.add(pl);
   const id = v.plate || (v.cis && v.spoj ? v.cis + ':' + v.spoj : v.line + ':' + (v.head || '') + ':' + Math.round(v.lat * 300) + ':' + Math.round(v.lon * 300));
   ex.push({key: 'xB' + (v.src || '') + id, extra: true, L: {...EXTRA_L, n: String(v.line || '?')}, p: null, j: 0, lat: v.lat, lon: v.lon, head: v.head || '', x: {d: v.delay == null ? null : +v.delay, est: false, v}, live: v});
  }

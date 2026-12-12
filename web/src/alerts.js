@@ -92,22 +92,46 @@ export function liveDelay(g) {
 /* ---------- Web Push ---------- */
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 const sysDark = () => { try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (_) { return false; } };
+let swWhy = '';
 const swReg = async () => {
- if (!('serviceWorker' in navigator)) return null;
- const r = await navigator.serviceWorker.getRegistration().catch(() => null);
- if (!r) return null;
- return Promise.race([navigator.serviceWorker.ready, new Promise(res => setTimeout(() => res(null), 4000))]);
+ if (!('serviceWorker' in navigator)) { swWhy = 'Tento prohlížeč neumí oznámení na pozadí.'; return null; }
+ if (!/^https?:$/.test(location.protocol)) { swWhy = 'Aplikace je otevřená ze souboru – oznámení na pozadí fungují jen z webové adresy.'; return null; }
+ let r = await navigator.serviceWorker.getRegistration().catch(() => null);
+ if (!r) {                                                           /* ještě neregistrovaný – zkusit hned */
+  try { r = await navigator.serviceWorker.register('sw.js'); }
+  catch (e) { swWhy = 'Na webu chybí soubor sw.js vedle index.html (nebo ho server neposílá).'; return null; }
+ }
+ const ok = await Promise.race([navigator.serviceWorker.ready, new Promise(res => setTimeout(() => res(null), 12000))]);
+ if (!ok) swWhy = 'Service worker se nespustil – zkuste stránku obnovit.';
+ return ok;
 };
+/* odběr Web Push; při chybě vyhodí srozumitelný důvod */
 async function pushSub() {
- const reg = await swReg(); if (!reg || !reg.pushManager || !W()) return null;
- const k = await fetch(W() + 'push/klic').then(r => r.ok ? r.json() : null).catch(() => null);
- if (!k || !k.klic) return null;
+ const reg = await swReg();
+ if (!reg) throw new Error(swWhy || 'Service worker není k dispozici.');
+ if (!reg.pushManager) throw new Error('Tento prohlížeč neumí push oznámení.');
+ if (!W()) throw new Error('Chybí adresa serveru oznámení (Více → Nastavení).');
+ if ('Notification' in window && Notification.permission !== 'granted') throw new Error('Oznámení nejsou povolená – povolte je u tohoto webu.');
+ let k = null;
+ try { const r = await fetch(W() + 'push/klic', {cache: 'no-store'}); k = r.ok ? await r.json() : null; if (!r.ok) throw new Error('HTTP ' + r.status); }
+ catch (e) { throw new Error('Server oznámení neodpovídá (' + String(e.message || e).slice(0, 60) + ').'); }
+ if (!k || !k.klic) throw new Error('Server oznámení nemá klíč – zkontrolujte vazbu databáze DB u workeru.');
  let s = await reg.pushManager.getSubscription();
- if (s && MG.store.get('push-klic', '') !== k.klic) { try { await s.unsubscribe(); } catch (_) {} s = null; }
- if (!s) s = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(k.klic)});
+ const same = s && s.options && s.options.applicationServerKey && b64e(s.options.applicationServerKey) === k.klic.replace(/=+$/, '');
+ if (s && !same && MG.store.get('push-klic', '') !== k.klic) { try { await s.unsubscribe(); } catch (_) {} s = null; }
+ if (!s) {
+  try { s = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(k.klic)}); }
+  catch (e) {
+   /* starý odběr s jiným klíčem → zrušit a zkusit znovu */
+   const old = await reg.pushManager.getSubscription().catch(() => null);
+   if (old) { try { await old.unsubscribe(); s = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(k.klic)}); } catch (_) {} }
+   if (!s) throw new Error('Prohlížeč odmítl přihlásit oznámení (' + String(e.message || e.name || e).slice(0, 90) + ').');
+  }
+ }
  MG.store.set('push-klic', k.klic);
  return s.toJSON();
 }
+const b64e = buf => { const a = new Uint8Array(buf); let s = ''; for (const c of a) s += String.fromCharCode(c); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 async function post(path, body) {
  const r = await fetch(W() + path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
  const j = await r.json().catch(() => ({}));
@@ -148,9 +172,9 @@ export const ALERTS = {
  async sync(a) {
   let srv = false, why = '';
   try {
-   const sub = this.pushOk() ? await pushSub() : null;
-   if (sub) { await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g))}); srv = true; }
-   else why = !this.pushOk() ? 'prohlížeč neumí push' : !(await swReg()) ? 'aplikace není nainstalovaná jako web (service worker)' : 'server nedostupný';
+   if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
+   const sub = await pushSub();
+   await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g))}); srv = true;
   } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); }
   return srv;
@@ -162,10 +186,13 @@ export const ALERTS = {
  },
  async test() {
   if (this.supported() && Notification.permission === 'default') await Notification.requestPermission();
-  const sub = this.pushOk() ? await pushSub().catch(() => null) : null;
-  if (sub) { await post('push/test', {sub, dark: sysDark()}); return 'push'; }
-  await showLocal({id: 'test'}, {title: 'Oznámení mhdGO fungují', body: 'Dokud je aplikace otevřená. Pro oznámení i po zavření nainstalujte mhdGO na plochu.'}, true);
-  return 'local';
+  let why = '';
+  try {
+   if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
+   const sub = await pushSub(); await post('push/test', {sub, dark: sysDark()}); return {k: 'push'};
+  } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
+  await showLocal({id: 'test'}, {title: 'Oznámení mhdGO fungují', body: 'Zatím jen v otevřené aplikaci.'}, true);
+  return {k: 'local', why};
  },
 
  /* smyčka v otevřené aplikaci: úklid, opakované odeslání na server, záložní oznámení */

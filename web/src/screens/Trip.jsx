@@ -18,10 +18,22 @@ const SHOPS = [
  [/České dráhy/i, 'České dráhy', 'https://www.cd.cz/eshop/'],
  [/RegioJet|Student Agency/i, 'RegioJet', 'https://regiojet.cz/'],
  [/Leo Express/i, 'Leo Express', 'https://www.leoexpress.com/cs'],
- [/FlixBus|Flix/i, 'FlixBus', 'https://www.flixbus.cz/'],
+ [/FlixBus|Flix/i, 'FlixBus', 'https://shop.flixbus.cz/'],
  [/GW ?Train|GW BUS/i, 'GW Train Regio', 'https://www.gwtr.cz/'],
- [/Arriva/i, 'Arriva', 'https://www.arriva.cz/']
+ [/Arriva/i, 'Arriva', 'https://shop.arriva.cz/']
 ];
+/* přímo nákup (e-shop), ne úvodní stránka systému; kde web jízdenky na jednu cestu neprodává, je v popisu aplikace */
+const SYS_SHOP = {
+ PID: ['https://www.pidlitacka.cz/', 'e-shop PID Lítačka (jednotlivé jízdenky v aplikaci PID Lítačka)'],
+ IDSJMK: ['https://eshop.idsjmk.cz/', 'e-shop IDS JMK'],
+ ODIS: ['https://www.odiska.cz/', 'e-shop ODIS (ODISka)'],
+ IDSOK: ['https://eshop.idsok.cz/', 'e-shop IDSOK'],
+ IDPK: ['https://www.cd.cz/eshop/jizdenky-IDPK/default.htm', 'jízdenky IDPK v e-shopu ČD'],
+ IDZK: ['https://www.cd.cz/eshop/', 'jízdné IDZK ve vlaku v e-shopu ČD, v autobusu u řidiče'],
+ DUK: ['https://www.cd.cz/eshop/', 'jízdenky DÚK v aplikaci DÚKapka nebo Můj vlak'],
+ IREDO: ['https://www.cd.cz/eshop/', 'jízdenky IREDO v aplikaci IREDO, ve vlaku i v e-shopu ČD'],
+ IDOL: ['https://www.cd.cz/eshop/', 'jízdenky IDOL v aplikaci Idolka, ve vlaku i v e-shopu ČD']
+};
 const fold = s => MG.fold(String(s || '')).replace(/\s+/g, '');
 /* odkaz na jízdenku: vlak a dálkový autobus u dopravce, MHD a regionální doprava v e-shopu integrovaného systému */
 export function buyLink(L, p) {
@@ -30,6 +42,7 @@ export function buyLink(L, p) {
  const shop = () => { for (const n of names) for (const [re, label, url] of SHOPS) if (re.test(n)) return {label, url, how: 'e-shop dopravce'}; return null; };
  const sysLink = () => {
   const s = L.sys && TK && TK.SYS ? TK.SYS.find(x => fold(x.name) === fold(L.sys) || fold(x.id) === fold(L.sys)) : null; if (!s) return null;
+  const d = SYS_SHOP[s.id]; if (d) return {label: s.name, url: d[0], how: d[1]};
   const l = (s.links || []).find(x => /e-shop|eshop|elektronick|aplikac/i.test(x[0]));
   return {label: s.name, url: l ? l[1] : s.web, how: l ? l[0] : 'jízdné ' + s.name};
  };

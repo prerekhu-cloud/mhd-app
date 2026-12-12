@@ -132,7 +132,17 @@ async function collect(env) {
  if (on(env, 'RAIL', true)) jobs.push(run('rail', () => railRT(), r => { extraTrains.push(...r); return r.length; }));
  await Promise.all(jobs);
  { const have = new Set(trains.map(t => String(t.num))); for (const t of extraTrains) if (!have.has(String(t.num))) trains.push(t); }
- return {updated: Date.now(), vehicles, trains, alerts, stats, errors};
+ /* týž spoj z více zdrojů (ODIS a celostátní data) jen jednou – přednost má záznam se zpožděním */
+ const seen = new Map(), uniq = [];
+ for (const v of vehicles) {
+  const k = v.cis && v.spoj ? v.cis + ':' + v.spoj : '';
+  if (!k) { uniq.push(v); continue; }
+  const i = seen.get(k);
+  if (i == null) { seen.set(k, uniq.length); uniq.push(v); }
+  else if (uniq[i].delay == null && v.delay != null) uniq[i] = Object.assign({}, v, {plate: v.plate || uniq[i].plate, bearing: v.bearing ?? uniq[i].bearing});
+ }
+ if (uniq.length < vehicles.length) stats.dupes = vehicles.length - uniq.length;
+ return {updated: Date.now(), vehicles: uniq, trains, alerts, stats, errors};
  async function run(name, f, put) {
   try { const r = await withTimeout(f(), 9000); stats[name] = put(r); }
   catch (e) { errors[name] = String(e && e.message || e); }
