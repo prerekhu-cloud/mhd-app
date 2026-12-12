@@ -16,8 +16,9 @@
  *     (Tabulky si worker vytvoří sám.)
  *  4. Oznámení každou minutu: mhdgo-linka → Settings → Trigger events (Triggers) → Add → Cron Triggers →
  *     „* * * * *“ (každou minutu) → Add.
- *  5. Živá zpoždění v oznámeních: mhdgo-linka → Settings → Runtime → Compatibility flags → Add →
- *     global_fetch_strictly_public → Save (worker pak smí číst workery mhdgo-live a opavago na stejném účtu).
+ *  5. Živá zpoždění v oznámeních: mhdgo-linka → Settings → Bindings → Add binding → Service binding →
+ *     Variable name: LIVE, Service: mhdgo-live → Add; a znovu Service binding ODIS → opavago
+ *     (workery na stejném účtu na sebe přes adresu workers.dev nedosáhnou; bez vazeb chodí oznámení podle jízdního řádu).
  *  6. Ověření: https://mhdgo-linka.prerekhu.workers.dev/ai/status → {"enabled":true,"engine":"cloudflare",…}
  *             https://mhdgo-linka.prerekhu.workers.dev/push/stav → {"db":true,"vapid":true,…}
  *
@@ -32,7 +33,7 @@
  *  LIVE_URL        worker živých poloh (výchozí https://mhdgo-live.prerekhu.workers.dev/)
  *  ODIS_URL        živé polohy ODIS (výchozí https://opavago.prerekhu.workers.dev/, "" = vypnout)
  *  ALLOWED_ORIGINS čárkami oddělené adresy, ze kterých smí aplikace volat; bez ní odkudkoli
- *  Místo příznaku z kroku 5 lze přidat Service binding LIVE → mhdgo-live a ODIS → opavago.
+ *  Místo vazeb z kroku 5 jde použít příznak kompatibility global_fetch_strictly_public (nasazení přes wrangler).
  *
  * Rozhraní:
  *  GET  /ai/status                → {enabled, open, code, engine, model, mapbox, accounts, push}

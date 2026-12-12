@@ -37,7 +37,11 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
    - Pak mhdgo-linka → **Settings → Bindings → Add binding → D1 database**, název proměnné `DB`, vyber databázi `mhdgo`.
    - Tabulky si worker vytvoří sám.
 4. **Oznámení každou minutu**: mhdgo-linka → **Settings → Trigger events → Add → Cron Triggers**, zadej `* * * * *`.
-5. **Živá zpoždění v oznámeních**: mhdgo-linka → **Settings → Runtime → Compatibility flags → Add**, přidej `global_fetch_strictly_public` a ulož.
+5. **Živá zpoždění v oznámeních**: worker si čte živé polohy z workerů `mhdgo-live` a `opavago`. Na stejném účtu
+   na sebe workery přes adresu `…workers.dev` nedosáhnou, proto je propoj vazbou:
+   - mhdgo-linka → **Settings → Bindings → Add binding → Service binding**, název proměnné `LIVE`, služba (Service) `mhdgo-live` → **Add binding**.
+   - Znovu **Add binding → Service binding**, název proměnné `ODIS`, služba `opavago` → **Add binding**.
+   - Bez těchto vazeb oznámení chodí dál, jen počítají s časy podle jízdního řádu, bez živého zpoždění.
 6. Volitelně v **Variables and Secrets**:
    - `MAPBOX_TOKEN`: Mapbox token `pk.…`. 3D mapa pak funguje i ve verzi z GitHubu a z Cloudflare Pages. Token nikdy nedávej do repozitáře.
    - `ANTHROPIC_API_KEY` (Secret): pan Linka pak používá Claude místo Workers AI. Klíč patří jen sem, nikdy do aplikace.
@@ -45,6 +49,7 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
 7. **Ověření**:
    - `https://mhdgo-linka.prerekhu.workers.dev/ai/status` vrátí `"enabled":true` a `"accounts":true`.
    - `https://mhdgo-linka.prerekhu.workers.dev/push/stav` vrátí `"db":true` a `"vapid":true`. Za minutu tam má být i `"cronOk":true`.
+   - Když v aplikaci zapneš upozornění na spojení, do minuty má `/push/stav` ukazovat `"live":"ok"`. Pokud tam je `"chyba: …"`, chybí vazba `LIVE` z kroku 5.
 
 **Co je otestované (lokálně, s náhradní databází SQLite a bez skutečného odeslání do Googlu):**
 - registrace, přihlášení, špatné heslo, uložení a načtení oblíbených, odhlášení;
