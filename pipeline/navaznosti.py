@@ -8,6 +8,8 @@ V jízdních řádech je u řady spojů dané, že na sebe čekají nebo že vů
 Aplikace pak takový přestup nepovažuje za „nenavazující“ ani „ohrožený zpožděním“ a vyhledávání ho najde
 i s nulovým časem na přestup.
 
+Navíc ruční pravidla z navaznosti_rucni.json (uzly, kde na sebe linky čekají, ale CIS JŘ to neuvádí).
+
 Spoje se párují se spoji v cz.json podle linky, času odjezdu z výchozí zastávky a výchozí a cílové stanice
 (cz.json nemá id spojů GTFS). Výstup data/nv.json:
   {"v": 1, "built": ..., "nv": [[vzor z, index zastávky z, vzor do, index zastávky do, typ, max čekání, j z, j do, j z, j do, …], …]}
@@ -133,6 +135,35 @@ for ft, tt, fs, ts, ty, w in TRF:
             seen.add(k); NV[(fp, fk, tp, tk, ty, w)] += [fj, tj]
     ok += hit; miss += not hit
 log('spárováno', ok, 'nespárováno', miss, 'vynecháno s rezervou nad %d min' % MAXSLACK, far, 'dvojic vzorů', len(NV), 'návazností', len(seen))
+
+# ---------- ruční pravidla (pipeline/navaznosti_rucni.json): linky, které na sebe v uzlu čekají ----------
+# Spoje různých linek z pravidla, které na stanici přijedou a odjedou nejvýš `max` minut po sobě (podle jízdního řádu),
+# dostanou garantovanou návaznost (typ 1). Kde už je „vůz pokračuje“ (typ 4) z CIS JŘ, zůstane ten.
+cont = {(k[0], k[6], k[2], k[7]) for k in seen if k[4] == 4}
+rules = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'navaznosti_rucni.json'), encoding='utf-8'))['pravidla']
+for r in rules:
+    stn, lines, mx, w = fold(r['st']), {fold(x) for x in r['l']}, int(r.get('max', 3)), int(r.get('w', 0))
+    arr, dep = [], []    # (vzor, j, k, čas, linka)
+    for pi, p in PT.items():
+        ln = fold(LN[p['l']].get('n'))
+        if ln not in lines: continue
+        nm = names_of(pi)
+        for k, x in enumerate(nm):
+            if x != stn: continue
+            for j in range(len(p['t']) // 3):
+                a_, d_ = times(pi, j)
+                if k > 0: arr.append((pi, j, k, a_[k], ln))
+                if k < len(nm) - 1: dep.append((pi, j, k, d_[k], ln))
+    dep.sort(key=lambda x: x[3]); dts = [x[3] for x in dep]
+    import bisect
+    n0 = len(seen)
+    for fp, fj, fk, fa, fl in arr:
+        for tp, tj, tk, td, tl in dep[bisect.bisect_left(dts, fa):bisect.bisect_right(dts, fa + mx)]:
+            if tl == fl or (fp, fj, tp, tj) in cont or not mask(fp, fj) & mask(tp, tj): continue
+            key = (fp, fk, tp, tk, 1, w, fj, tj)
+            if key in seen: continue
+            seen.add(key); NV[(fp, fk, tp, tk, 1, w)] += [fj, tj]
+    log('ruční pravidlo', r['st'], '+'.join(r['l']), 'příjezdů', len(arr), 'odjezdů', len(dep), 'návazností', len(seen) - n0)
 # kompaktně: [vzor z, zastávka z, vzor do, zastávka do, typ, max čekání, j z, j do, j z, j do, …]
 out = {'v': 1, 'built': cz.get('built'), 'nv': [list(k) + v for k, v in sorted(NV.items())]}
 s = json.dumps(out, separators=(',', ':'))

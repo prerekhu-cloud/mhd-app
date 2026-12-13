@@ -51,6 +51,8 @@
   if (opt.me && 'moje poloha'.startsWith(f)) out.push({kind: 'me', name: 'Moje poloha', sub: 'aktuální poloha'});
   for (const x of F) if (MG.fold(x.label + ' ' + x.name).includes(f)) out.push({kind: 'fav', icon: x.icon, name: x.label, sub: x.name, lat: x.lat, lon: x.lon, st: x.st});
   for (const s of await A.findStops(q, 7)) out.push({kind: 'stop', name: s.name, sub: okName(s.ok) ? 'okres ' + okName(s.ok) : '', lat: s.lat, lon: s.lon, st: s.g, ok: s.ok, m: s.m});
+  /* instituce a ulice z místního rejstříku (hned, bez internetu) */
+  if (f.length >= 2 && K.localPlaces) for (const p of await K.localPlaces(q, 5).catch(() => [])) out.push(p);
   return out;
  }
  A.suggest = suggest;
@@ -70,7 +72,7 @@
   const run = MG.debounce(async () => {
    const my = ++seq, v = input.value.trim();
    items = await suggest(v, opt); if (my !== seq) return; paint();
-   if (v.length >= 3) { const ad = await A.geocode(v, 4); if (my !== seq) return; items = items.concat(ad).slice(0, 12); paint(); }
+   if (v.length >= 3) { const ad = await A.geocode(v, 4); if (my !== seq) return; items = items.concat(ad.filter(x => !items.some(y => y.kind === 'addr' && MG.fold(y.name) === MG.fold(x.name) && MG.dist(x.lat, x.lon, y.lat, y.lon) < 400))).slice(0, 12); paint(); }
   }, 140);
   input.addEventListener('input', run);
   input.addEventListener('focus', run);

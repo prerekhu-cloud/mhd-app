@@ -39,6 +39,7 @@ const WAVE = {
 /* dva tvary S v plátně 400 × 225 (s okrajem pro rozostření): levý konec dole, hřbet vpravo nahoře, konec se stáčí dolů */
 const RIBBON = [[[74, 138], [124, 150], [190, 120], [252, 76], [298, 64], [330, 84]], [[76, 126], [130, 144], [196, 126], [254, 86], [296, 70], [332, 80]]];
 const ribbonCache = {};
+let pageSeq = 0;   /* pořadí otevřených stránek (pan Linka: každé nové otevření = nová konverzace) */
 const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 let canFilter = null;
 function blurred(src, r) {
@@ -193,7 +194,7 @@ export default function App() {
  }, [tab, stack.length, top && top.type]);
  useEffect(() => { MG.store.set('v2-tab', tab); }, [tab]);
 
- const push = useCallback((page) => { history.pushState({p: page.type}, ''); setStack(s => [...s, page]); }, []);
+ const push = useCallback((page) => { const oid = ++pageSeq; history.pushState({p: page.type}, ''); setStack(s => [...s, {...page, oid}]); }, []);
  const pop = useCallback(() => { if (history.state && history.state.p) history.back(); else setStack(s => s.slice(0, -1)); }, []);
  const goTab = useCallback((k) => { if (stack.length) { const n = stack.length; setStack([]); try { history.go(-n); } catch (_) {} } setTab(k); }, [stack.length]);
  const nav = {
@@ -226,7 +227,7 @@ export default function App() {
  let page = null;
  if (top) {
   const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account}[top.type];
-  page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '')} {...top} /> : null;
+  page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '') + ':' + (top.oid || 0)} {...top} /> : null;
  } else {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];
  }

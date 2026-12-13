@@ -1,0 +1,6 @@
+{
+ "_": "Vzájemné návaznosti, které CIS JŘ neuvádí (pulzní uzly: spoje uvedených linek na sebe na zastávce čekají). st = název stanice jako v CIS JŘ, l = linky, max = nejvýš kolik minut rezervy podle jízdního řádu se počítá za návaznost, w = jak dlouho navazující spoj čeká (0 = neuvedeno).",
+ "pravidla": [
+  {"st": "Opava, Divadlo", "l": ["201", "203"], "max": 3, "w": 0, "pozn": "trolejbusy 201 a 203 se na Divadle potkávají ve stejnou minutu a na sebe čekají"}
+ ]
+}

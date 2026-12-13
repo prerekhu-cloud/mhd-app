@@ -12,8 +12,9 @@
  const AI = MG.ai = {msgs: [], log: [], busy: false, stream: null, noWeb: false, status: null,
   cfg: Object.assign({mode: '', key: '', code: '', model: 'claude-opus-5-5', web: true}, MG.store.get('ai', {}) || {})};
  const saveCfg = () => MG.store.set('ai', AI.cfg);
- try { const s = MG.store.get('ai-chat', null); if (s && Array.isArray(s.msgs) && Array.isArray(s.log)) { AI.msgs = s.msgs; AI.log = s.log; } } catch (_) {}
- const saveChat = () => { try { const o = {msgs: AI.msgs, log: AI.log.map(x => ({r: x.r, t: x.t, err: x.err, src: x.src, act: x.act}))}; if (JSON.stringify(o).length < 300000) MG.store.set('ai-chat', o); else MG.store.set('ai-chat', null); } catch (_) {} };
+ /* konverzace se neukládá: po každém novém otevření aplikace (a v mhdGO 2 i pana Linky) začíná pan Linka s čistým stolem */
+ try { MG.store.set('ai-chat', null); } catch (_) {}
+ const saveChat = () => {};
  const norm = w => w ? String(w).replace(/\/?(\?.*)?$/, '/') : '';
  /* worker s rádcem: nejdřív worker pana Linky, jinak worker živých poloh (oba mají /ai) */
  const workers = () => [...new Set([MG.cfg.AI_WORKER, MG.cfg.WORKER].map(norm).filter(Boolean))];

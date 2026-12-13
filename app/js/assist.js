@@ -57,6 +57,10 @@
   [/^tourism:(museum|gallery|attraction|viewpoint|zoo)$|^historic:/, 'fa-landmark-dome', 'památka a výlet'], [/^tourism:(hotel|hostel|guest_house|motel)$/, 'fa-bed', 'ubytování'],
   [/^amenity:(police)$/, 'fa-shield-halved', 'policie'], [/^amenity:(post_office)$/, 'fa-envelope', 'pošta'],
   [/^amenity:(place_of_worship)$|^building:(church|chapel)$/, 'fa-church', 'kostel'],
+  [/^landuse:cemetery$|^amenity:grave_yard$/, 'fa-cross', 'hřbitov'], [/^aeroway:aerodrome$/, 'fa-plane', 'letiště'], [/^amenity:fire_station$/, 'fa-fire-extinguisher', 'hasiči'],
+  [/^amenity:(social_facility|nursing_home)$/, 'fa-hand-holding-heart', 'sociální služby'], [/^amenity:(community_centre|concert_hall|exhibition_centre|conference_centre|events_venue)$/, 'fa-people-roof', 'kultura'],
+  [/^tourism:(camp_site)$/, 'fa-campground', 'kemp'], [/^tourism:(theme_park|aquarium)$/, 'fa-landmark-dome', 'památka a výlet'], [/^building:train_station$/, 'fa-train', 'nádraží'],
+  [/^amenity:(driving_school|music_school)$/, 'fa-school', 'škola'],
   [/^shop:|^amenity:(marketplace)$/, 'fa-bag-shopping', 'obchod'], [/^amenity:(restaurant|cafe|pub|bar|fast_food)$/, 'fa-mug-saucer', 'restaurace'],
   [/^(office|craft|industrial|man_made|landuse):/, 'fa-building', 'firma']
  ];
@@ -71,10 +75,9 @@
   return {ic: 'fa-location-dot', what: ''};
  };
  const photonQ = async (q, n, ref, plain) => {
-  /* bez parametru lang: Photon 1.x zrušil jazykové indexy a hodnotu „default“ odmítá (HTTP 400) – jazyk určí hlavička prohlížeče.
-     Druhý pokus jen s dotazem a polohou, kdyby server odmítl i ohraničení */
+  /* bez parametru lang: Photon 1.x zrušil jazykové indexy a hodnotu „default“ odmítá (HTTP 400) – jazyk určí hlavička prohlížeče */
   const u = MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4);
-  const j = await tfetch(plain ? u : u + '&bbox=12.09,48.55,18.86,51.06', 6000);
+  const j = await tfetch(plain ? u : u + '&bbox=12.09,48.55,18.86,51.06', 4000);
   const seen = new Set(), out = [];
   for (const f of (j.features || [])) {
    const p = f.properties || {};
@@ -107,7 +110,7 @@
   Locality: ['fa-city', 'obec'], PostalLoc: ['fa-city', 'obec'], POI: ['fa-location-dot', '']};
  const arcgisQ = async (q, n, ref) => {
   const j = await tfetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&forStorage=false&langCode=CS&sourceCountry=CZE&maxLocations=' + n +
-   '&outFields=Addr_type,PlaceName,Place_addr,City,Type&location=' + ref.lon.toFixed(4) + ',' + ref.lat.toFixed(4) + '&singleLine=' + encodeURIComponent(q), 6000);
+   '&outFields=Addr_type,PlaceName,Place_addr,City,Type&location=' + ref.lon.toFixed(4) + ',' + ref.lat.toFixed(4) + '&singleLine=' + encodeURIComponent(q), 4000);
   const seen = new Set();
   return (j.candidates || []).filter(c => c.location && isFinite(c.location.y) && c.score >= 75).map(c => {
    const a = c.attributes || {}, kd = AG_KIND[a.Addr_type] || ['fa-location-dot', ''], city = a.City || '';
@@ -117,16 +120,76 @@
    return {kind: 'addr', addr: true, name, ic: kd[0], what: kd[1], sub, lat: c.location.y, lon: c.location.x};
   }).filter(x => { const k = MG.fold(x.name) + '|' + MG.fold(x.sub); if (!x.name || seen.has(k)) return false; seen.add(k); return true; });
  };
- /* live = našeptávání při psaní: jen Photon (Nominatim našeptávání podle svých pravidel nedovoluje – jen dohledání po potvrzení) */
+ /* první neprázdná odpověď z více zdrojů: další zdroj se spustí, když předchozí selže, vrátí nic nebo do `wait` ms neodpoví
+    (pomalý Photon tak nebrzdí – za chvíli běží souběžně i Esri). null = všechny selhaly */
+ const firstOk = (fns, wait) => new Promise(resolve => {
+  let i = 0, left = fns.length, done = false, empty = null; const tm = [];
+  const next = () => { if (done || i >= fns.length) return; const f = fns[i++]; Promise.resolve().then(f).then(fin, () => fin(null)); };
+  const fin = v => {
+   if (done) return;
+   if (v && v.length) { done = true; tm.forEach(clearTimeout); resolve(v); return; }
+   if (v) empty = v;
+   if (--left === 0) { done = true; resolve(empty); } else next();
+  };
+  next(); for (let k = 1; k < fns.length; k++) tm.push(setTimeout(next, wait * k));
+ });
+ /* live = našeptávání při psaní: Photon a Esri (Nominatim našeptávání podle svých pravidel nedovoluje – jen dohledání po potvrzení) */
  C.geocode = async (q, n, ref0, live) => {
   n = n || 5; const ref = ref0 || C.refPt(), key = MG.fold(q) + '|' + n;
   if (geoCache.has(key)) return geoCache.get(key);
-  let out = null;
-  for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref, k > 0); } catch (_) {} }
-  if (!live && (!out || !out.length)) { try { const nm = await nominatimQ(q, n); if (nm.length || !out) out = nm; } catch (_) {} }
-  if (!out || (!out.length && !live)) { try { const ag = await arcgisQ(q, n, ref); if (ag.length || !out) out = ag; } catch (_) {} }
+  const src = [() => photonQ(q, n, ref), () => arcgisQ(q, n, ref)];
+  if (!live) src.push(() => nominatimQ(q, n));
+  const out = await firstOk(src, 1200);
   if (!out) { const f = []; f.failed = true; return f; }
   if (out.length || !live) geoCache.set(key, out); if (geoCache.size > 200) geoCache.delete(geoCache.keys().next().value);
+  return out;
+ };
+ /* místní rejstřík míst (pipeline/mista.py, data/mista/<okres>.json): instituce a ulice z OSM – návrhy hned, i bez internetu */
+ const MI = new Map();
+ C.loadMista = ok => {
+  if (ok == null || ok < 0) return Promise.resolve(null);
+  if (!MI.has(ok)) MI.set(ok, MG.fetchJSON('mista/' + ok + '.json').then(j => {
+   const K = j.k.map(k => { const i = k.indexOf(':'); return kindOf({osm_key: k.slice(0, i), osm_value: k.slice(i + 1), name: 1}); }), L = [];
+   for (const r of j.p) { const kd = K[r[1]], tw = j.o[r[4]] || '', sub = uniq([r[5], tw]).join(', '), f = MG.fold(r[0]);
+    L.push({kind: 'addr', addr: true, local: 1, name: r[0], ic: kd.ic, what: kd.what, sub, lat: r[2] / 1e5, lon: r[3] / 1e5, f, w: (f + ' ' + MG.fold(sub)).split(' ')}); }
+   for (const r of j.u) { const tw = j.o[r[1]] || '', f = MG.fold(r[0]);
+    L.push({kind: 'addr', addr: true, local: 2, name: r[0], ic: 'fa-road', what: 'ulice', sub: tw, lat: r[2] / 1e5, lon: r[3] / 1e5, f, w: (f + ' ' + MG.fold(tw)).split(' ')}); }
+   return L;
+  }).catch(e => { MI.delete(ok); MG.err && MG.err('mista', e); return null; }));
+  return MI.get(ok);
+ };
+ /* okresy kolem místa (do ~15 km) – rejstříky se načtou jen pro ně */
+ C.okresyNear = async (ref) => {
+  if (!ref || !isFinite(ref.lat) || !D.okresAt) return [];
+  if (D.loadGeo) await D.loadGeo().catch(() => {});
+  const out = new Set(), k = .135, kl = .21;
+  for (const [a, b] of [[0, 0], [k, 0], [-k, 0], [0, kl], [0, -kl], [k * .7, kl * .7], [-k * .7, kl * .7], [k * .7, -kl * .7], [-k * .7, -kl * .7]]) {
+   const o = D.okresAt(ref.lat + a, ref.lon + b); if (o != null && o >= 0) out.add(o);
+  }
+  return [...out];
+ };
+ /* hledání v rejstříku: celý název, začátek názvu, nebo každé slovo dotazu je začátkem slova názvu / adresy / obce.
+    Čísla v dotazu se nehledají (číslo domu dohledá Photon). Bližší místa dopředu. */
+ C.localPlaces = async (q, n, ref0) => {
+  const f = MG.fold(q).trim(); if (f.length < 2) return [];
+  const words = f.split(' ').filter(w => w && !/^\d+[a-z]?$/.test(w)); if (!words.length) return [];
+  const ref = ref0 || C.refPt(), fq = words.join(' ');
+  const lists = (await Promise.all((await C.okresyNear(ref)).map(C.loadMista))).filter(Boolean);
+  const hits = [];
+  for (const L of lists) for (const p of L) {
+   let sc;
+   if (p.f === fq) sc = 0; else if (p.f.startsWith(fq)) sc = 1;
+   else if (words.every(w => p.w.some(v => v.startsWith(w)))) sc = 2 + (p.f.startsWith(words[0]) ? 0 : 1); else continue;
+   const d = MG.dist(ref.lat, ref.lon, p.lat, p.lon);
+   hits.push([sc + (p.local === 2 ? .35 : 0) + Math.log10(1 + d / 1500) * .8, p, d]);
+  }
+  hits.sort((a, b) => a[0] - b[0]);
+  const seen = new Set(), out = [];
+  for (const [sc, p, d] of hits) {
+   const key = p.f + '|' + MG.fold(p.sub); if (seen.has(key)) continue; seen.add(key);
+   out.push({kind: 'addr', addr: true, local: p.local, name: p.name, ic: p.ic, what: p.what, sub: p.sub, lat: p.lat, lon: p.lon, d, sc});
+   if (out.length >= n) break;
+  }
   return out;
  };
  /* zpětné hledání místa (Photon): čtvrť / ulice a město */
@@ -218,8 +281,8 @@
    const da = a.x && a.x.d > 0 ? a.x.d : 0, db = b.x && b.x.d > 0 ? b.x.d : 0;
    const walk = c.legs.slice(c.legs.indexOf(a.l) + 1, c.legs.indexOf(b.l)).filter(l => l.walk).reduce((s, l) => s + l.dur, 0);
    const slack = (b.t.dep + db) - (a.t.arr + da) - walk, g = C.xferOf(a.l, b.l);
-   /* návaznost z jízdního řádu: vůz pokračuje (t 4) → nikdy ohrožen; spoj počká (t 1) → ohrožen, až když zpoždění přesáhne dobu čekání */
-   b.slack = slack; b.guar = g; b.risk = da > 0 && slack + (g ? (g.t === 4 || !g.w ? Infinity : g.w) : 0) < 1;
+   /* návaznost z jízdního řádu: vůz pokračuje (t 4) → nikdy ohrožen; spoj počká (t 1) → ohrožen, až když zpoždění přesáhne dobu čekání (neuvedená = 5 min) */
+   b.slack = slack; b.guar = g; b.risk = da > 0 && slack + (g ? (g.t === 4 ? Infinity : g.w || 5) : 0) < 1;
   }
   return out;
  };

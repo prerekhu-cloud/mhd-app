@@ -17,6 +17,9 @@ a přepočítá je po dnešní silniční síti (Dijkstra, zastávky přichycen�
 Výsledek se použije, jen když není o moc delší (≤ 1,8× + 400 m); jinak zůstane původní úsek.
 
   python3 pipeline/osm_routes.py <cz.osm.pbf> <adresář s cz.json a shp/>   (potřebuje pyosmium, numpy)
+Nakonec odstraní háčky: dopočtená trasa, která u zastávky otočí vůz o 180° a vrátí ho stejnou ulicí, se přepočítá
+tak, aby vůz zastávkou projel a pokračoval dál; háček bez zastávky (zajede do ulice a vrátí se) se vystřihne.
+
   OSMR_DEBUG=243,217 – výpis pro linky; OSMR_DUMP=soubor.json – nevhodné úseky a jejich přepočet
 """
 import glob, json, math, os, sys, time
@@ -241,7 +244,7 @@ def tile(t):
     if t not in tiles: tiles[t] = json.load(open(os.path.join(data, 'shp', '%d.json' % t), encoding='utf-8'))
     return tiles[t]
 stat = {'vzory': 0, 'kandidati': 0, 'nahrazeno': 0, 'bez_relace': 0, 'useky': 0, 'useky_osm': 0, 'cele': 0}
-PARTS = {}        # id vzoru -> [dlaždice, úseky (seznamy bodů), id relace nebo None, změněno]
+PARTS = {}        # id vzoru -> [dlaždice, úseky (seznamy bodů), id relace nebo None, změněno, indexy úseků z relace]
 for p in cz['pt']:
     L = LN.get(p['l'])
     if not L or L.get('sys') == 'PID' or L['k'] not in FOR_KIND or p.get('gt') is None or p['gt'] < 0: continue
@@ -252,7 +255,7 @@ for p in cz['pt']:
     old = decode(e[0]); cur = seglens(old, e[1])
     if len(cur) != len(stops_ll) - 1: continue
     parts = [old[e[1][k]:e[1][k + 1] + 1] for k in range(len(cur))]
-    PARTS[p['i']] = [p['gt'], parts, None, False]
+    PARTS[p['i']] = [p['gt'], parts, None, False, set()]
     refs = {norm(L.get('n', ''))} | {norm(c) for c in (L.get('cis') or [])}
     cand = [rid for ref in refs for rid in byref.get(ref, []) if 'pts' in rels[rid] and rels[rid]['route'] in FOR_KIND[L['k']]]
     if not cand: stat['bez_relace'] += 1; continue
@@ -268,7 +271,7 @@ for p in cz['pt']:
     if not got: continue
     for k, v in got.items(): parts[k] = v[0]
     PARTS[p['i']][2] = max(set(v[2] for v in got.values()), key=lambda r_: sum(1 for v in got.values() if v[2] == r_))
-    PARTS[p['i']][3] = True
+    PARTS[p['i']][3] = True; PARTS[p['i']][4] = set(got)
     stat['nahrazeno'] += 1; stat['useky_osm'] += len(got); stat['useky'] += len(cur)
     if len(got) == len(cur): stat['cele'] += 1
 log(stat)
@@ -302,7 +305,7 @@ def rk(lat, lon): return (int(round(lat * R5)), int(round(lon * R5)))
 segs = {}         # (body úseku) -> id úseku
 SEGS = []         # id úseku -> [body, [(vzor, k)]]
 VX = {}           # zaokrouhlený bod -> [(id úseku, index bodu)]
-for pid, (t, parts, rid, ch) in PARTS.items():
+for pid, (t, parts, rid, ch, relk) in PARTS.items():
     for k, pp in enumerate(parts):
         if len(pp) < 2: continue
         key = tuple(rk(*q) for q in pp)
@@ -339,6 +342,66 @@ for sid, ws in hits.items():
 del hits
 log('úseky po zrušených/zakázaných cestách', len(bad))
 
+# ---------------- 5b) háčky: trasa dojede kus cesty a vrátí se po ní zpět ----------------
+# a) U zastávky uprostřed dopočtené trasy (úseky se počítají každý zvlášť, takže výpočet na zastávce klidně otočí
+#    vůz o 180° a vrátí ho stejnou ulicí – autobus ale jede dál a objede blok). Takový háček se přepočítá tak,
+#    aby vůz zastávkou projel a pokračoval (bez otáčení na místě); v slepé ulici (jinak to nejde) háček zůstane.
+# b) Uvnitř úseku bez zastávky (vůz zajede do ulice a vrátí se, ač tam nic neobsluhuje) se háček vystřihne.
+# Úseky z relací OSM (zmapované ručně) se u zastávek nechávají.
+def cumd(pp):
+    c = [0.0]
+    for i in range(1, len(pp)): c.append(c[-1] + dist(pp[i - 1], pp[i]))
+    return c
+def at_d(pp, c, d):
+    """bod ve vzdálenosti d po čáře a index úseku, ve kterém leží"""
+    if d <= 0: return pp[0], 0
+    if d >= c[-1]: return pp[-1], len(pp) - 2
+    lo, hi = 0, len(c) - 1
+    while hi - lo > 1:
+        m = (lo + hi) // 2
+        if c[m] <= d: lo = m
+        else: hi = m
+    f = (d - c[lo]) / ((c[hi] - c[lo]) or 1)
+    return (pp[lo][0] + (pp[hi][0] - pp[lo][0]) * f, pp[lo][1] + (pp[hi][1] - pp[lo][1]) * f), lo
+HTOL, HSTEP, HMAX = 12.0, 5.0, 800.0
+def retrace_len(A, cA, B, cB):
+    """jak daleko vede konec čáry A a začátek čáry B po sobě (A končí a B začíná ve stejném bodě)"""
+    r = 0.0; d = HSTEP
+    while d <= HMAX and d <= cA[-1] and d <= cB[-1]:
+        if dist(at_d(A, cA, cA[-1] - d)[0], at_d(B, cB, d)[0]) > HTOL: break
+        r = d; d += HSTEP
+    return r
+def cut_inner(pp):
+    """vystřihne háčky uvnitř úseku (bez zastávky); vrací (nové body, počet)"""
+    n_cut = 0
+    while len(pp) > 3:
+        c = cumd(pp); done = True
+        for i in range(1, len(pp) - 1):
+            ax, ay = (pp[i][1] - pp[i - 1][1]) * KX, (pp[i][0] - pp[i - 1][0]) * KY
+            bx, by = (pp[i + 1][1] - pp[i][1]) * KX, (pp[i + 1][0] - pp[i][0]) * KY
+            na, nb = math.hypot(ax, ay), math.hypot(bx, by)
+            if na < 1e-6 or nb < 1e-6 or (ax * bx + ay * by) / (na * nb) > -0.85: continue
+            A, B = pp[:i + 1], pp[i:]
+            r = retrace_len(A, c[:i + 1], B, [x - c[i] for x in c[i:]])
+            if r < 25 or c[i] - r < 5 or c[i] + r > c[-1] - 5: continue
+            p0, i0 = at_d(pp, c, c[i] - r); p1, i1 = at_d(pp, c, c[i] + r)
+            pp = pp[:i0 + 1] + [p0, p1] + pp[i1 + 1:]; n_cut += 1; done = False; break
+        if done: break
+    return pp, n_cut
+HOOKS = []        # (vzor, k zastávky, délka háčku)
+inner = 0
+for pid, (t, parts, rid, ch, relk) in PARTS.items():
+    for k in range(len(parts)):
+        if k not in relk and len(parts[k]) > 3:
+            npp, nc = cut_inner(parts[k])
+            if nc: parts[k] = npp; PARTS[pid][3] = True; inner += nc
+    for k in range(1, len(parts)):
+        A, B = parts[k - 1], parts[k]
+        if (k - 1) in relk or k in relk or len(A) < 2 or len(B) < 2: continue
+        r = retrace_len(A, cumd(A), B, cumd(B))
+        if r >= 30: HOOKS.append((pid, k, r))
+log('háčky uvnitř úseků vystřiženy', inner, '; háčky u zastávek k přepočtu', len(HOOKS))
+
 CELL = 0.02
 def cells_of(pp, pad):
     la = [q[0] for q in pp]; lo = [q[1] for q in pp]
@@ -347,6 +410,7 @@ def cells_of(pp, pad):
             for j in range(int((min(lo) - po) // CELL), int((max(lo) + po) // CELL) + 1)}
 want = set()
 for sid in bad: want |= cells_of(SEGS[sid][0], 1500)
+for pid, k, r in HOOKS: want |= cells_of(PARTS[pid][1][k - 1][-2:] + PARTS[pid][1][k][:2], r + 1200)
 NODE, EDGES = {}, []      # hrana: (uzel a, uzel b, cena, smí a->b, smí b->a)
 for o in osmium.FileProcessor(pbf).with_locations().with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_filter(osmium.filter.KeyFilter("highway")):
     t = o.tags; hw = t.get('highway')
@@ -438,16 +502,51 @@ for sid in bad:
     OKW[BADW[sid]] += 1
     r = simplify(r, 2.0); fixed += 1
     for pid, k in users:
-        PARTS[pid][1][k] = r; PARTS[pid][3] = True
+        PARTS[pid][1][k] = r; PARTS[pid][3] = True; PARTS[pid][4].discard(k)
     if DEBUG and fixed <= 40: print('   přepočteno', len(users), 'vzorů, %d m -> %d m' % (Lold, Lnew), pp[0], pp[-1])
 log('přepočteno úseků', fixed, 'z', len(bad))
 log('přepočteno podle důvodu', dict(OKW.most_common(12)))
 log('nepřepočteno', dict(FAIL.most_common(16)))
 if DUMP: json.dump(DUMPED, open(DUMP, 'w'))
 
+# háčky u zastávek: projet zastávkou bez otočení (přes hranu silnice u zastávky jedním ze směrů)
+def via_stop(p0, q, p1, limit):
+    best = None
+    for d, t, ei in snap(q, 40)[:4]:
+        x, y, c, f_, r_ = EDGES[ei]
+        for (u, v, ok) in ((x, y, f_), (y, x, r_)):
+            if not ok: continue
+            a = route(p0, NODE[u], limit); b = route(NODE[v], p1, limit)
+            if not a or not b: continue
+            P = a[:-1] + [NODE[u], NODE[v]] + b[1:]
+            L_ = sum(dist(P[i], P[i + 1]) for i in range(len(P) - 1))
+            # zastávka: průmět na hranu u -> v
+            if best is None or L_ < best[0]: best = (L_, P, len(a) - 1, len(a))
+    return best
+hk = 0; HF = Counter()
+for pid, k, r in HOOKS:
+    parts = PARTS[pid][1]; A, B = parts[k - 1], parts[k]; cA, cB = cumd(A), cumd(B)
+    r = retrace_len(A, cA, B, cB)          # úseky mohl mezitím změnit přepočet výše
+    if r < 30: HF['už není'] += 1; continue
+    back = min(cA[-1], r + 40); fwd = min(cB[-1], r + 40)
+    p0, i0 = at_d(A, cA, cA[-1] - back); p1, i1 = at_d(B, cB, fwd)
+    q = A[-1]
+    res = via_stop(p0, q, p1, 4 * (back + fwd) + 3000)
+    if not res: HF['bez cesty'] += 1; continue
+    L_, P, ju, jv = res
+    if L_ > back + fwd + 2500: HF['dlouhá'] += 1; continue
+    # bod zastávky = průmět zastávky na hranu u -> v
+    U, V = P[ju], P[jv]; dq, tq = proj(q, U, V); S = lerp(U, V, tq)
+    nA = simplify(A[:i0 + 1] + P[:ju + 1] + [S], 2.0); nB = simplify([S] + P[jv:] + B[i1 + 1:], 2.0)
+    if retrace_len(nA, cumd(nA), nB, cumd(nB)) >= 30: HF['slepá ulice'] += 1; continue   # jinudy to nejde – háček zůstane
+    if cut_inner(nA)[1] or cut_inner(nB)[1]: HF['otočka jinde'] += 1; continue
+    parts[k - 1], parts[k] = nA, nB
+    PARTS[pid][3] = True; hk += 1
+log('háčky u zastávek přepočteny', hk, 'z', len(HOOKS), dict(HF))
+
 # ---------------- 6) uložení ----------------
 changed = set(); n = 0
-for pid, (t, parts, rid, ch) in PARTS.items():
+for pid, (t, parts, rid, ch, relk) in PARTS.items():
     if not ch: continue
     pts = [tuple(parts[0][0])]; sx = [0]
     for s_ in parts:

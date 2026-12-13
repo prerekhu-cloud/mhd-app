@@ -27,8 +27,10 @@ function Acts({acts}) {
  return <div className="lk-acts">{acts.filter(a => ACT[a.k]).map((a, i) => <button key={i} className="btn sm" onClick={() => run(a, i)} disabled={busy === i}><Ic n={ACT[a.k][0]} />{label(a).slice(0, 42)}</button>)}</div>;
 }
 
-export default function Advisor({q}) {
+export default function Advisor({q, oid}) {
  const nav = useNav();
+ /* každé nové otevření pana Linky = nová konverzace; návrat zpět (z odjezdů, počasí…) ji nechá */
+ useState(() => { if (AI.oid !== oid) { AI.oid = oid; AI.reset(); } return 0; });
  const [, force] = useState(0), [ready, setReady] = useState(null), [text, setText] = useState(''), [tries, setTries] = useState(0);
  const logRef = useRef(null), mascot = useRef(null), inp = useRef(null), asked = useRef(false);
  useEffect(() => { AI.onChange = () => force(x => x + 1); return () => { AI.onChange = null; }; }, []);

@@ -5,7 +5,7 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {D, C, MG, stIcon, geo} from './core.js';
 import {Ic, LineBadge} from './ui.jsx';
 import {useDebounced} from './hooks.js';
-import {findTowns, townIdx} from './towns.js';
+import {findTowns} from './towns.js';
 
 const refOf = (opt) => opt.near && isFinite(opt.near.lat) ? opt.near : geo.me;
 export async function suggestPlaces(q, opt) {
@@ -39,23 +39,19 @@ export async function suggestTowns(q, opt) {
  for (const t of await findTowns(q, 8, ref)) out.push({kind: t.kind, name: t.name, town: t.kind === 'part' ? t.town : t.name, sub: t.kind === 'part' ? 'část obce ' + t.town : D.okresy[t.ok] ? 'okres ' + D.okresy[t.ok].name : 'obec', lat: t.lat, lon: t.lon});
  return out;
 }
-/* obec, ve které hledáme (podle druhého konce cesty / polohy): „gymnázium“ → „gymnázium Opava“ najde i místní školy */
-async function localTown(ref) {
- const idx = await townIdx(); let best = null, bs = 1e9;
- for (const t of idx) { if (t.kind !== 'town' || Math.abs(t.lat - ref.lat) > .15) continue; const sc = MG.dist(ref.lat, ref.lon, t.lat, t.lon) / (1 + Math.log10(t.n)); if (sc < bs) { bs = sc; best = t; } }
- return best && bs < 4000 ? best.name : '';
-}
 const lg = d => d == null ? 0 : Math.log10(1 + d / 1500);
-/* adresy, ulice a místa (školy, úřady, fakulty, koleje, parky…) z Photonu; bližší k druhému konci cesty dopředu */
+/* instituce a ulice z místního rejstříku (data/mista, z OSM po okresech) – hned, bez čekání na internet */
+export function localAddr(q, opt) {
+ const ref = refOf(opt || {});
+ return C.localPlaces(q, 8, ref || undefined).catch(() => []);
+}
+/* adresy, ulice a místa (školy, úřady, fakulty, koleje, parky…) z internetu (Photon, záloha Esri); bližší k druhému konci cesty dopředu */
 export async function suggestAddr(q, opt) {
  const ref = refOf(opt || {}), live = !!(opt && opt.live);
- const town = ref && !/,/.test(q) && q.trim().length >= 3 ? await localTown(ref) : '';
- const qs = [C.geocode(q, 6, ref || undefined, live)];
- if (town && !MG.fold(q).includes(MG.fold(town))) qs.push(C.geocode(q + ' ' + town, 6, ref || undefined, live));
- const rs = await Promise.all(qs);
- if (rs.every(r => r.failed)) return rs[0];
+ const r0 = await C.geocode(q, 6, ref || undefined, live);
+ if (r0.failed) return r0;
  const all = [], seen = new Set();
- rs.forEach(r => r.forEach((x, i) => {
+ [r0].forEach(r => r.forEach((x, i) => {
   const k = MG.fold(x.name) + '|' + Math.round(x.lat * 400) + '|' + Math.round(x.lon * 250);
   if (seen.has(k)) return; seen.add(k);
   all.push({...x, rk: i, d: ref ? MG.dist(ref.lat, ref.lon, x.lat, x.lon) : null});
@@ -67,11 +63,19 @@ export async function suggestAddr(q, opt) {
   return co ? (co === hn ? .8 : cp === hn ? .2 : 0) : cp === hn ? .8 : 0; };
  return all.map(x => [x.rk * .3 + lg(x.d) - (num && x.what === 'adresa' ? .5 : 0) - numBonus(x), x]).sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
 }
-/* zastávky a adresy dohromady podle shody a vzdálenosti; obce, Moje poloha a Moje místa zůstávají nahoře */
+/* zastávky a adresy dohromady podle shody a vzdálenosti; obce, Moje poloha a Moje místa zůstávají nahoře.
+   Adresy, které už v seznamu jsou (místní rejstřík), se spojí s novými (z internetu) bez dvojic */
 function mergeAddr(items, ad, addrFirst) {
- const head = items.filter(x => x.kind !== 'stop'), stops = items.filter(x => x.kind === 'stop');
- if (addrFirst) return head.concat(ad, stops).slice(0, 14);
- const mix = stops.map((x, i) => [i * .25 + lg(x.d) - .15, x]).concat(ad.map((x, i) => [i * .3 + lg(x.d), x]));
+ const rest = items.filter(x => x.kind !== 'addr'), head = rest.filter(x => x.kind !== 'stop'), stops = rest.filter(x => x.kind === 'stop');
+ const adr = [];
+ for (const x of items.filter(x => x.kind === 'addr').concat(ad)) {
+  const f = MG.fold(x.name);
+  if (adr.some(y => MG.fold(y.name) === f && MG.dist(x.lat, x.lon, y.lat, y.lon) < 400)) continue;
+  adr.push(x);
+ }
+ /* s číslem domu: adresy s číslem (z internetu) před ulicemi a institucemi */
+ if (addrFirst) { adr.sort((a, b) => (b.what === 'adresa') - (a.what === 'adresa')); return head.concat(adr, stops).slice(0, 14); }
+ const mix = stops.map((x, i) => [i * .25 + lg(x.d) - .15, x]).concat(adr.map((x, i) => [i * .3 + lg(x.d), x]));
  return head.concat(mix.sort((a, b) => a[0] - b[0]).map(x => x[1])).slice(0, 14);
 }
 
@@ -131,14 +135,14 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
   if (towns) { suggestTowns(value && v === value.name ? '' : v, {me, near}).then(r => { if (my === seq.current) { setItems(r); setHi(-1); } }); return; }
   if (value && v === value.name) { suggestPlaces('', {me, near}).then(r => my === seq.current && setItems(r)); return; }
   setAst('');
-  suggestPlaces(v, {me, near}).then(async r => {
-   if (my !== seq.current) return; setItems(r); setHi(-1);
+  Promise.all([suggestPlaces(v, {me, near}), v.length >= 2 ? localAddr(v, {near}) : []]).then(async ([r, loc]) => {
+   if (my !== seq.current) return; setItems(mergeAddr(r, loc, /\d|,/.test(v))); setHi(-1);
    if (v.length >= 3) {
     setAst('load');
-    /* Photon až po chvilce klidu při psaní – šetří dotazy */
-    await new Promise(res => setTimeout(res, 220)); if (my !== seq.current) return;
+    /* internet až po chvilce klidu při psaní – šetří dotazy */
+    await new Promise(res => setTimeout(res, 120)); if (my !== seq.current) return;
     const ad = await suggestAddr(v, {near, live: true}); if (my !== seq.current) return;
-    setAst(ad.failed ? 'fail' : ''); if (!ad.failed) addrFor.current = v;
+    setAst(ad.failed && !loc.length ? 'fail' : ''); if (!ad.failed) addrFor.current = v;     /* místní návrhy jsou – bez hlášky */
     /* s číslem domu nebo čárkou je to skoro jistě adresa → adresy nahoru, jinak podle vzdálenosti mezi zastávky */
     setItems(x => mergeAddr(x, ad.failed ? [] : ad, /\d|,/.test(v)));
    }
@@ -150,12 +154,18 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
   if (value && text === value.name && !(focus && hi >= 0)) { pick(value); return; }
   const v = text.trim();
   if (!towns && hi < 0 && v.length >= 3 && addrFor.current !== v) {
-   const my = ++sub.current; setAst('load');
-   /* nejvýš 10 s – pak bez adres (zastávky a obce) */
-   const [base, ad] = await Promise.all([suggestPlaces(v, {me, near}), Promise.race([suggestAddr(v, {near}), new Promise(r => setTimeout(() => r(Object.assign([], {failed: true})), 10000))])]);
+   const my = ++sub.current, num = /\d/.test(v);
+   const [base0, loc] = await Promise.all([suggestPlaces(v, {me, near}), localAddr(v, {near})]);
+   if (my !== sub.current || textNow.current.trim() !== v) return;
+   const base = mergeAddr(base0, loc, num || /,/.test(v));
+   /* instituce nebo ulice v místním rejstříku a bez čísla domu: hned, na internet se nečeká */
+   if (!num && loc.length && base[0]) { pick(base[0]); return; }
+   setAst('load');
+   /* nejvýš 6 s – pak bez adres z internetu (zastávky, obce, místní rejstřík) */
+   const ad = await Promise.race([suggestAddr(v, {near}), new Promise(r => setTimeout(() => r(Object.assign([], {failed: true})), 6000))]);
    if (my !== sub.current || textNow.current.trim() !== v) return;      /* mezitím psal dál nebo hledal znovu */
    setAst(ad.failed ? 'fail' : ''); if (!ad.failed) addrFor.current = v;
-   const list = mergeAddr(base, ad.failed ? [] : ad, /\d|,/.test(v));
+   const list = mergeAddr(base, ad.failed ? [] : ad, num || /,/.test(v));
    if (list[0]) { pick(list[0]); return; }
    MG.toast && MG.toast(ad.failed ? 'Adresy teď nejdou načíst – zkontrolujte připojení.' : 'Místo jsem nenašel – zkuste upřesnit (ulice, číslo, obec).', 4000);
    return;
