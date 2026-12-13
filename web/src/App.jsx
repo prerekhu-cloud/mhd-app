@@ -232,6 +232,9 @@ export default function App() {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];
  }
  const isMap = !top && tab === 'map';
+ /* úvod: zamknout posouvání celé stránky (posouvá se jen seznam zastávek / oblíbených) */
+ const homeLock = !top && tab === 'home';
+ useEffect(() => { const h = document.documentElement; h.classList.toggle('home-lock', homeLock); if (homeLock) scrollTo(0, 0); return () => h.classList.remove('home-lock'); }, [homeLock]);
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} still={!anim} />
    <div className={'app' + (isMap ? ' is-map' : '') + (!top && tab === 'home' ? ' is-home' : '')}>

@@ -31,6 +31,7 @@ export default function Settings({help}) {
   <div className="sec-t">O aplikaci</div>
   <div className="card about">
    <p><Brand /> – spojení a více. Vytvořil PŘ, s využitím AI.</p>
+   {typeof __MHDGO_BUILD__ !== 'undefined' ? <p className="ver">Verze ze {__MHDGO_BUILD__}</p> : null}
    <p><b>Zdroje:</b> jízdní řády CIS JŘ (Ministerstvo dopravy, data se obnovují každý týden{D.core ? ', aktuální do ' + MG.ymdAdd(D.core.d0, D.core.nd - 1).split('-').reverse().map(Number).join('. ') : ''}); živé polohy a zpoždění Správa železnic, PID (Golemio), IDS JMK, ODIS, celostátní GTFS-RT (IDOL, JIKORD, IDZK, DÚK…), IREDO a MHD Hradec Králové.</p>
    <p>Mapy © Mapbox, © OpenStreetMap (ODbL); trasy linek OpenStreetMap; pěší trasy Valhalla (FOSSGIS); počasí Open-Meteo; hledání adres Photon (komoot). Pan Linka: Cloudflare Workers AI. Animace GSAP, posouvání Lenis, komponenty React Bits (© David Haz, MIT + Commons Clause).</p>
   </div>

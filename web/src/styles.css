@@ -48,14 +48,14 @@ s { opacity: .6; }
 
 /* ---------- pozadí: rozostřená stuha ve tvaru S (modrá → oranžová) se zrnem; stojí na místě, pomalu a plynule se vlní ---------- */
 .wave { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -2; pointer-events: none; overflow: hidden; contain: strict; }
-.wband { position: absolute; left: 50%; top: 50%; width: var(--wbw, 140vmax); height: calc(var(--wbw, 140vmax) * .5625); margin: calc(var(--wbw, 140vmax) * -.28125) 0 0 calc(var(--wbw, 140vmax) * -.5); transform: rotate(var(--wang, -50deg)); will-change: rotate; animation: wband 46s ease-in-out infinite alternate; }
+.wband { position: absolute; left: 50%; top: 50%; width: var(--wbw, 140vmax); height: calc(var(--wbw, 140vmax) * .5625); margin: calc(var(--wbw, 140vmax) * -.28125) 0 0 calc(var(--wbw, 140vmax) * -.5); transform: rotate(var(--wang, -50deg)); will-change: transform; animation: wband 46s ease-in-out infinite alternate; }
 /* viditelné, ale plynulé vlnění: dlouhé cykly s náběhem i dojezdem (ease-in-out), v každém bodu obratu se pohyb zastaví
-   – nic necukne; dva mírně odlišné tvary se navíc pomalu prolínají */
-.wl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; opacity: var(--wop, .8); will-change: translate, scale, opacity; animation: wl0 26s ease-in-out infinite alternate; }
+   – nic necukne; dva mírně odlišné tvary se navíc pomalu prolínají. Jen transform a opacity (funguje všude, kreslí grafika) */
+.wl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; opacity: var(--wop, .8); will-change: transform, opacity; animation: wl0 26s ease-in-out infinite alternate; }
 .wl1 { animation: wl1 33s ease-in-out -11s infinite alternate; }
-@keyframes wl0 { 0% { translate: -3% 2%; scale: 1; } 50% { translate: 2.5% -2.5%; scale: 1.06; } 100% { translate: .5% 3%; scale: .97; } }
-@keyframes wl1 { 0% { opacity: 0; translate: 2.5% -2%; scale: 1.04; } 50% { opacity: calc(var(--wop, .8) * .95); translate: -2.5% 2.5%; scale: .98; } 100% { opacity: calc(var(--wop, .8) * .25); translate: 1.5% -3%; scale: 1.06; } }
-@keyframes wband { 0% { rotate: -3deg; } 100% { rotate: 3deg; } }
+@keyframes wl0 { 0% { transform: translate(-3%, 2%) scale(1); } 50% { transform: translate(2.5%, -2.5%) scale(1.06); } 100% { transform: translate(.5%, 3%) scale(.97); } }
+@keyframes wl1 { 0% { opacity: 0; transform: translate(2.5%, -2%) scale(1.04); } 50% { opacity: .82; transform: translate(-2.5%, 2.5%) scale(.98); } 100% { opacity: .22; transform: translate(1.5%, -3%) scale(1.06); } }
+@keyframes wband { 0% { transform: rotate(calc(var(--wang, -50deg) - 3deg)); } 100% { transform: rotate(calc(var(--wang, -50deg) + 3deg)); } }
 .wave.paused .wl, .wave.paused .wband { animation-play-state: paused; }
 .wave.still .wl, .wave.still .wband { animation: none; } .wave.still .wl1 { opacity: 0; }
 .grain { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; opacity: .5; background-size: 128px 128px; }
@@ -160,6 +160,10 @@ s { opacity: .6; }
 /* úvod: stránka se neposouvá, posouvá se jen seznam V okolí / Oblíbené */
 .app.is-home { height: 100vh; height: 100dvh; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
 .app.is-home > .main { flex: 1; min-height: 0; width: 100%; }
+.app.is-home > .topbar { width: 100%; flex: 0 0 auto; }
+/* úvod: celá stránka stojí (body má jinak min-height 100vh = výška bez lišty prohlížeče, a o tu by šla posunout)
+   a nepruží; posouvá se jen seznam */
+html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hidden; overscroll-behavior: none; }
 .app.is-home .home { height: 100%; display: flex; flex-direction: column; }
 .app.is-home .home > * { flex: 0 0 auto; }
 .app.is-home .home > .home-side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -186,7 +190,7 @@ s { opacity: .6; }
 .pin-row input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 16px; font-weight: 400; }
 .pin-row input::placeholder { color: var(--faint); font-weight: 300; }
 .pin-row .ib.sm { background: transparent; border: 0; color: var(--mut); backdrop-filter: none; }
-.sug { position: relative; z-index: 30; margin-top: 6px; max-height: min(56vh, 430px); overflow: auto; border-radius: 22px; background: var(--pop); border: 1px solid var(--line); box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .3); padding: 6px; }
+.sug { position: relative; z-index: 30; margin-top: 6px; max-height: min(56vh, 430px); overscroll-behavior: contain; overflow: auto; border-radius: 22px; background: var(--pop); border: 1px solid var(--line); box-shadow: 0 24px 50px -20px rgba(0, 0, 0, .3); padding: 6px; }
 .sg { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border-radius: 16px; text-align: left; }
 .sg:hover, .sg.hi { background: var(--card2); }
 .sg-ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--card2); color: var(--mut); flex: 0 0 auto; }
@@ -620,10 +624,11 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
  .hero .hero-hi { margin-top: 8px; } .hero-q { font-size: 40px; } .hero-foot { margin-top: 16px; }
  /* nízká obrazovka: na seznam by nezbylo místo – posouvá se celá stránka jako dřív */
  .app.is-home { height: auto; min-height: 100vh; overflow: visible; display: block; padding-bottom: calc(var(--nav-h) + 30px + var(--safe-b)); }
+ html.home-lock, html.home-lock body { height: auto; min-height: 100vh; overflow: visible; overscroll-behavior: auto; }
  .app.is-home .home { height: auto; } .app.is-home .home-scroll { overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
  :root { --nav-h: 58px; }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .splash-s * { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { *:not(.wl):not(.wband) { animation: none !important; transition: none !important; } .splash-s * { stroke-dashoffset: 0; } }
 .toast { position: fixed; z-index: 1100; left: 50%; bottom: calc(var(--nav-h) + 30px + var(--safe-b)); transform: translate(-50%, 20px); max-width: calc(100% - 32px); padding: 11px 18px; border-radius: 999px; background: var(--acc); color: var(--acc-ink); font-size: 13.5px; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .bell.on { color: var(--warm); background: var(--warm-soft); border-color: transparent; }

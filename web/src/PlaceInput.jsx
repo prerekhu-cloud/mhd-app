@@ -1,7 +1,7 @@
 /* našeptávač míst jako v OpavaGO: moje poloha, Moje místa, zastávky celé ČR s linkami, adresy (Photon).
    Návrhy jsou seřazené i podle vzdálenosti od druhého konce cesty (near), jinak od polohy uživatele,
    a v prázdném poli nabízí zastávky poblíž. */
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {D, C, MG, stIcon, geo} from './core.js';
 import {Ic, LineBadge} from './ui.jsx';
 import {useDebounced} from './hooks.js';
@@ -72,8 +72,29 @@ function mergeAddr(items, ad, addrFirst) {
  return head.concat(mix.sort((a, b) => a[0] - b[0]).map(x => x[1])).slice(0, 14);
 }
 
+/* nabídka se vejde do viditelné části obrazovky (nad klávesnici a spodní lištu) a posouvá se sama –
+   na úvodní obrazovce se stránka neposouvá, takže by jinak část návrhů nešla vidět */
+export function useFitBelow(dep) {
+ const ref = useRef(null);
+ useLayoutEffect(() => {
+  const el = ref.current; if (!el) return;
+  const vv = window.visualViewport;
+  const fit = () => {
+   const top = el.getBoundingClientRect().top, nav = document.querySelector('.bnav');
+   let bottom = vv ? vv.height + vv.offsetTop : innerHeight;
+   if (nav && nav.offsetParent && getComputedStyle(nav).display !== 'none') bottom = Math.min(bottom, nav.getBoundingClientRect().top);
+   el.style.maxHeight = Math.max(140, Math.round(bottom - top - 10)) + 'px';
+  };
+  fit();
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  addEventListener('resize', fit);
+  return () => { if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); } removeEventListener('resize', fit); };
+ }, [dep]);
+ return ref;
+}
 export function SugList({items, onPick, hi, foot}) {
- return <div className="sug" data-lenis-prevent>
+ const ref = useFitBelow(items.length);
+ return <div className="sug" ref={ref} data-lenis-prevent>
   {items.map((r, i) => {
    const ic = r.kind === 'me' ? 'fa-location-crosshairs' : r.kind === 'fav' ? (r.icon || 'fa-star') : r.kind === 'addr' ? (r.ic || 'fa-building') : r.kind === 'town' ? 'fa-city' : r.kind === 'part' ? 'fa-house-chimney' : stIcon(r.m);
    const lines = r.kind === 'stop' ? D.stLines(r.st).slice(0, 9) : [];
@@ -91,6 +112,7 @@ export function SugList({items, onPick, hi, foot}) {
 export default function PlaceInput({value, onPick, placeholder, icon, me, autoFocus, onClear, onEnterEmpty, className, near, towns, go}) {
  const [text, setText] = useState(value ? value.name : '');
  const [focus, setFocus] = useState(false);
+ useEffect(() => () => document.body.classList.remove('kb'), []);   /* lišta zpět i když pole zmizí během psaní */
  const [items, setItems] = useState([]);
  const [hi, setHi] = useState(-1);
  const [ast, setAst] = useState('');                                 /* adresy: '' | 'load' | 'fail' */
@@ -134,7 +156,7 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
   <div className="pin-row">
    {icon || <Ic n="fa-magnifying-glass" />}
    <input ref={inp} value={text} placeholder={placeholder} autoComplete="off" enterKeyHint="search"
-    onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 160)}
+    onFocus={() => { setFocus(true); if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('kb'); }} onBlur={() => { setTimeout(() => setFocus(false), 160); document.body.classList.remove('kb'); }}
     onChange={e => { setText(e.target.value); }}
     onKeyDown={e => {
      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, Math.min(items.length - 1, h + (e.key === 'ArrowDown' ? 1 : -1)))); }
