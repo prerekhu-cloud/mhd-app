@@ -125,6 +125,10 @@
     if (L0.walk) { legs.unshift({walk: true, from: L0.from, to: s, dist: L0.dist, dur: Math.max(1, Math.ceil(L0.dist / WALK))}); if (L0.from < 0) break; s = L0.from; continue; }
     legs.unshift({p: L0.p, j: L0.j, day: L0.day, prof: L0.prof, bi: L0.bi, ai: L0.ai, from: L0.from, to: s}); s = L0.from; kk--;
    }
+   /* po sobě jdoucí pěší přesuny jako jeden */
+   for (let i = legs.length - 1; i > 0; i--) if (legs[i].walk && legs[i - 1].walk && legs[i - 1].from >= 0) {
+    const a = legs[i - 1], b2 = legs[i]; a.to = b2.to; a.dist += b2.dist; a.dur += b2.dur; legs.splice(i, 1);
+   }
    const eg = dstMap.get(bs) || 0;
    res.push({legs, arr: ba, egress: eg, end: bs, rounds: k});
    lastArr = ba;
@@ -227,6 +231,66 @@
     if (b) Object.assign(L, {p: b.p, j: b.j, day: b.day, prof: b.prof, bi: b.bi, ai: b.ai});
    }
   };
+  /* spojení bez zbytečností (RAPTOR nastupuje na první zastávce vzoru, kde to jde – pak vznikají cesty tam a zpět):
+     1) jízda, která sama dojede do cíle (nebo do zastávky pozdější jízdy) nejvýš o 3 (2) minuty později → další jízdy pryč;
+     2) přestup na spoj, který jede zastávkou, kde už předchozí spoj byl → přestoupit tam (bez cesty tam a zpět a bez pěšího přesunu) */
+  const stAt = (p, k) => { const pl = D.pl.get(p.s[k]); return pl ? n.stIdx.get(pl.st) : undefined; };
+  const chgOf = (a, b) => isTrain(a.p) || isTrain(b.p) ? 4 : 2;
+  const untangle = (c, S) => {
+   const sw = new Map(S); let chg = false;
+   for (let guard = 0; guard < 8; guard++) {
+    const idx = []; c.legs.forEach((l, i) => { if (!l.walk) idx.push(i); });
+    let done = false;
+    /* 3) pozdější jízda jede výchozí zastávkou (třeba po objetí smyčky) → nastoupit na ni rovnou, bez předchozích jízd */
+    const dep0 = c.legs[idx[0]] ? t0Of(c.legs[idx[0]]) + c.legs[idx[0]].p.dep[c.legs[idx[0]].prof][c.legs[idx[0]].bi] - (c.legs[0].walk ? c.legs[0].dur : 0) : 0;
+    for (let r = idx.length - 1; r >= 1 && !done; r--) {
+     const B = c.legs[idx[r]], bB = t0Of(B); let bm = -1, bd = -1e9;
+     for (let m = 0; m < B.ai; m++) {
+      if (m === B.bi) continue; const sm = stAt(B.p, m); if (sm == null || !sw.has(sm) || !D.canBoard(B.p, m)) continue;
+      const d = bB + B.p.dep[B.prof][m] - sw.get(sm); if (d >= t && d >= dep0 - 3 && d > bd) { bm = m; bd = d; }
+     }
+     if (bm >= 0) { const sm = stAt(B.p, bm), w = sw.get(sm); B.bi = bm; B.from = sm;
+      c.legs.splice(0, idx[r], {walk: true, from: -1, to: sm, dist: w * WALK, dur: Math.max(1, w)}); done = true; }
+    }
+    for (let r = 0; r < idx.length - 1 && !done; r++) {
+     const A = c.legs[idx[r]], bA = t0Of(A);
+     let bk = -1, bw = 1e9, bt = 0;
+     for (let k = A.ai + 1; k < A.p.s.length; k++) {
+      const si = stAt(A.p, k); if (si == null || !dstW.has(si) || !D.canAlight(A.p, k)) continue;
+      const w = dstW.get(si), tot = bA + A.p.arr[A.prof][k] + w;
+      if (tot <= c.arr + 3 && (w < bw || (w === bw && tot < bt))) { bk = k; bw = w; bt = tot; }
+     }
+     if (bk >= 0) { A.ai = bk; A.to = stAt(A.p, bk); c.legs.length = idx[r] + 1; c.egress = bw; c.end = A.to; c.arr = bt; done = true; break; }
+     for (let q = idx.length - 1; q > r + 1 && !done; q--) {
+      const J = c.legs[idx[q]], arrJ = t0Of(J) + J.p.arr[J.prof][J.ai], N = idx[q + 1] != null ? c.legs[idx[q + 1]] : null;
+      for (let k = A.ai + 1; k < A.p.s.length; k++) {
+       if (stAt(A.p, k) !== J.to || !D.canAlight(A.p, k)) continue;
+       const arrK = bA + A.p.arr[A.prof][k];
+       let walk = 0; if (N) for (let i = idx[q] + 1; i < idx[q + 1]; i++) walk += c.legs[i].dur || 0;
+       const ok = arrK <= arrJ + 2 && (!N ? true : arrK + walk + (walk ? 0 : chgOf(A, N)) <= t0Of(N) + N.p.dep[N.prof][N.bi] + .01);
+       if (ok) { A.ai = k; A.to = J.to; c.legs.splice(idx[r] + 1, idx[q] - idx[r]); if (!N) c.arr += arrK - arrJ; done = true; }
+       break;
+      }
+     }
+    }
+    for (let r = 0; r < idx.length - 1 && !done; r++) {
+     const A = c.legs[idx[r]], B = c.legs[idx[r + 1]], bA = t0Of(A), bB = t0Of(B);
+     for (let m = B.ai - 1; m > B.bi && !done; m--) {
+      const sm = stAt(B.p, m); if (sm == null || sm === B.from || !D.canBoard(B.p, m)) continue;
+      for (let k = A.bi + 1; k <= A.ai; k++) {
+       if (stAt(A.p, k) !== sm || !D.canAlight(A.p, k)) continue;
+       if (bA + A.p.arr[A.prof][k] + chgOf(A, B) <= bB + B.p.dep[B.prof][m] + .01) {
+        A.ai = k; A.to = sm; B.bi = m; B.from = sm; c.legs.splice(idx[r] + 1, idx[r + 1] - idx[r] - 1); done = true;
+       }
+       break;
+      }
+     }
+    }
+    if (!done) break;
+    chg = true;
+   }
+   return chg;
+  };
   const direct = MG.dist(from.lat, from.lon, to.lat, to.lon), want = opt.count || 5;
   /* vyřadit spojení, ke kterým existuje jiné, které odjíždí stejně nebo později a je lepší:
      – se stejným počtem jízd přijede stejně nebo dřív,
@@ -241,6 +305,11 @@
    return b.arr <= a.arr && (b.dep - a.dep) + (a.arr - b.arr) > 5 * (rb - ra);
   };
   const prune = (list) => list.filter(a => !list.some(b => dom(b, a)));
+  const maxWait = c => { let mw = 0, prev = null, walk = 0;
+   for (const l of c.legs) { if (l.walk) { if (prev) walk += l.dur || 0; continue; }
+    if (prev) mw = Math.max(mw, t0Of(l) + l.p.dep[l.prof][l.bi] - (t0Of(prev) + prev.p.arr[prev.prof][prev.ai]) - walk);
+    prev = l; walk = 0; }
+   return mw; };
   let early = [];
   const collect = (S) => {
    const results = []; let tt = t; early = [];
@@ -264,10 +333,11 @@
     if (!r.length) break;
     for (const c of r) {
      if (!c.legs.some(l => !l.walk)) continue;
-     tidy(c, S);
+     tidy(c, S); untangle(c, S);
      /* první hledání: i varianta „vyrazit hned“ (bez posunu jízd) */
      if (it === 0) early.push(fin(Object.assign({}, c, {legs: c.legs.map(l => Object.assign({}, l))})));
-     later(c); fin(c);
+     /* posun na pozdější spoj může vybrat spoj jiné trasy (jede přes zastávku, kudy jede i další) → znovu rozplést */
+     later(c); if (untangle(c, S)) later(c); fin(c);
      if (!results.some(x => x.key === c.key)) results.push(c);
     }
     /* další hledání od minuty po nejdřívějším nalezeném odjezdu (jinak se najde stále totéž spojení) */
@@ -294,6 +364,8 @@
     const bestArr = rival.length ? Math.min(...rival.map(x => x.arr)) : Infinity;
     const extra = Math.max(0, (c.acc[1] || 0) - w0);
     if (c.arr <= bestArr - (8 + 3 * Math.max(0, extra - 3))) results.push(c);
+    /* nebo bez přestupu (s méně přestupy) za pár minut chůze navíc: „dojít o zastávku dál a jet rovnou“ */
+    else if (rival.length && extra <= 6) { const b0 = rival.reduce((a, x) => x.arr < a.arr ? x : a); if (rides(c) < rides(b0) && c.arr <= b0.arr + 2) results.push(c); }
    }
   } else { results = collect(src); early0 = early; }
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
@@ -305,7 +377,8 @@
   if (ev.length && results.length) {
    const m = Math.min(...ev.map(x => x.dep));
    const e0 = ev.filter(x => x.dep <= m + 5).sort((a, b) => (a.arr + 5 * rides(a)) - (b.arr + 5 * rides(b)) || a.dep - b.dep)[0];
-   if (results[0].dep - e0.dep > 8 && e0.arr <= results[0].arr + 30) { e0.early = true; results.unshift(e0); }
+   /* jen bez dlouhého čekání na přestup (jinak je to totéž spojení s hodinou čekání na nádraží) */
+   if (results[0].dep - e0.dep > 8 && (e0.arr < results[0].arr || (e0.arr <= results[0].arr + 30 && maxWait(e0) <= 15))) { e0.early = true; results.unshift(e0); }
   }
   const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
   return {results: results.slice(0, want), n, src, dst, walkOnly, qday};
