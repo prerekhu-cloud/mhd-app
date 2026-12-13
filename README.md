@@ -30,7 +30,8 @@ vlna se zrnem, tenké bílé písmo Poppins velkými písmeny. Vzhled: Nastaven�
   když Photon do ~1 s neodpoví nebo nic nenajde, běží souběžně geokódování Esri (po potvrzení i Nominatim).
   **Instituce a ulice** (školy, úřady, nemocnice, obchody, parky, hřbitovy, ulice…) jsou navíc v místním rejstříku
   `data/mista/<okres>.json` z OSM (jako `MHD41_SEARCH` v OpavaGO) – návrhy z okresů kolem se ukážou hned, i bez internetu;
-  internet je potřeba jen pro čísla domů.
+  hledá se i uprostřed slova a podle jiných názvů z OSM (`alt_name`, `old_name`, `short_name`…), takže „slezská nemocnice“
+  najde Moravskoslezskou nemocnici. Internet je potřeba jen pro čísla domů.
 - **Pan Linka** začíná při každém otevření s prázdnou konverzací (návrat zpět z odjezdů / počasí ji nechá).
 - **Návaznosti spojů** z CIS JŘ (`transfers.txt`, ~98 tisíc v celé ČR): *vůz pokračuje jako další linka* (např. 201 → 203
   v Opavě – zůstává se sedět, počítá se jako „přímo“) a *spoj počká* (garantovaný přestup, nejvýš N min). Takový přestup
@@ -184,7 +185,11 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
    a `national.py` – celostátní `cz.json` a dlaždice tras `shp/`
    `osm_routes.py` – trasy autobusů, trolejbusů a tramvají po relacích linek z OSM (po úsecích mezi zastávkami) a přepočet
    úseků, které vedou po zrušených (`was:highway` u přeřazené silnice), polních, pěších nebo zakázaných cestách
-   (a háčky: u zastávky dopočtená trasa neotáčí vůz o 180°, projede zastávkou a pokračuje; háček bez zastávky se vystřihne)
+   (a háčky: u zastávky dopočtená trasa neotáčí vůz o 180°, projede zastávkou a pokračuje – když to kolem zastávky nejde,
+   přepočte se celý úsek od předchozí po další zastávku, pokud není delší; háček bez zastávky se vystřihne).
+   Úsek mezi dvěma zastávkami, který má v OSM zmapovaný jiná linka, se převezme z její relace.
+   Oficiální geometrie tras: PID GTFS (`shapes.txt`, Praha). KODIS/ODIS vydává jen PDF schémata („Všechna práva vyhrazena“),
+   GTFS IDS JMK trasy (`shapes.txt`) neobsahuje – jinde proto relace OSM a výpočet po silnicích.
    `navaznosti.py` – návaznosti spojů z `transfers.txt` CIS JŘ (typ 1 spoj počká, typ 4 vůz pokračuje) a ruční pulzní
    uzly z `navaznosti_rucni.json` (např. Opava, Divadlo: 201 a 203 na sebe čekají) → `nv.json`
    `mista.py` – instituce a ulice z OSM po okresech pro našeptávač → `mista/<okres>.json`

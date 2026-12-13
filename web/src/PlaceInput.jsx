@@ -70,7 +70,7 @@ function mergeAddr(items, ad, addrFirst) {
  const adr = [];
  for (const x of items.filter(x => x.kind === 'addr').concat(ad)) {
   const f = MG.fold(x.name);
-  if (adr.some(y => MG.fold(y.name) === f && MG.dist(x.lat, x.lon, y.lat, y.lon) < 400)) continue;
+  if (adr.some(y => MG.fold(y.name) === f && y.what === x.what && MG.dist(x.lat, x.lon, y.lat, y.lon) < 400)) continue;
   adr.push(x);
  }
  /* s číslem domu: adresy s číslem (z internetu) před ulicemi a institucemi */

@@ -47,6 +47,8 @@ for o in osmium.FileProcessor(pbf, osmium.osm.RELATION).with_filter(osmium.filte
     if not ways: continue
     rels[o.id] = {'route': t.get('route'), 'ref': t.get('ref', ''), 'name': t.get('name', ''), 'ways': ways}
 need = {w for r in rels.values() for w in r['ways']}
+# cesty v relacích autobusů a trolejbusů: autobus tam smí, i když značky říkají jinak (pěší zóna s výjimkou pro MHD bez bus=yes)
+RELW = {w for r in rels.values() if r['route'] not in ('tram', 'light_rail') for w in r['ways']}
 log('relace', len(rels), 'cest', len(need))
 
 # ---------------- 2) geometrie cest ----------------
@@ -277,6 +279,61 @@ for p in cz['pt']:
 log(stat)
 del W
 
+# pomocné výpočty po čáře (i pro háčky v 5b)
+def cumd(pp):
+    c = [0.0]
+    for i in range(1, len(pp)): c.append(c[-1] + dist(pp[i - 1], pp[i]))
+    return c
+def at_d(pp, c, d):
+    """bod ve vzdálenosti d po čáře a index úseku, ve kterém leží"""
+    if d <= 0: return pp[0], 0
+    if d >= c[-1]: return pp[-1], len(pp) - 2
+    lo, hi = 0, len(c) - 1
+    while hi - lo > 1:
+        m = (lo + hi) // 2
+        if c[m] <= d: lo = m
+        else: hi = m
+    f = (d - c[lo]) / ((c[hi] - c[lo]) or 1)
+    return (pp[lo][0] + (pp[hi][0] - pp[lo][0]) * f, pp[lo][1] + (pp[hi][1] - pp[lo][1]) * f), lo
+HTOL, HSTEP, HMAX = 12.0, 5.0, 800.0
+def retrace_len(A, cA, B, cB):
+    """jak daleko vede konec čáry A a začátek čáry B po sobě (A končí a B začíná ve stejném bodě)"""
+    r = 0.0; d = HSTEP
+    while d <= HMAX and d <= cA[-1] and d <= cB[-1]:
+        if dist(at_d(A, cA, cA[-1] - d)[0], at_d(B, cB, d)[0]) > HTOL: break
+        r = d; d += HSTEP
+    return r
+# ---------------- 4b) úsek z relace jiné linky mezi stejnými zastávkami ----------------
+# Kudy vede úsek mezi dvěma po sobě jdoucími zastávkami (stejná stanoviště), zmapovali v OSM často u jiné linky –
+# např. městská linka má relaci a regionální ne. Dopočtený úsek se nahradí úsekem z relace (nejkratším z nich),
+# pokud není o moc delší než dopočtený (jinak jde zřejmě o jinou cestu, třeba objížďku).
+def plen(pp): return sum(dist(pp[i], pp[i + 1]) for i in range(len(pp) - 1))
+PSI = {}
+for p in cz['pt']:
+    if p['i'] in PARTS: L = LN[p['l']]; PSI[p['i']] = (p['s'], 'tram' if L['k'] == 'tram' else 'road', L.get('n'))
+PAIR = {}
+for pid, (t, parts, rid, ch, relk) in PARTS.items():
+    s, g, _ = PSI[pid]
+    for k in relk:
+        if len(parts[k]) < 2: continue
+        key = (g, s[k], s[k + 1]); L_ = plen(parts[k])
+        if key not in PAIR or L_ < PAIR[key][0]: PAIR[key] = (L_, parts[k])
+npair = nrej = 0
+for pid, (t, parts, rid, ch, relk) in PARTS.items():
+    s, g, ln_ = PSI[pid]
+    for k in range(len(parts)):
+        if k in relk or len(parts[k]) < 2: continue
+        e = PAIR.get((g, s[k], s[k + 1]))
+        if not e or e[0] > 1.4 * plen(parts[k]) + 250: continue
+        new = [tuple(q) for q in e[1]]
+        # musí navazovat: konce u stejných zastávek a bez otočky na styku se sousedními úseky
+        if dist(new[0], parts[k][0]) > 40 or dist(new[-1], parts[k][-1]) > 40: nrej += 1; continue
+        if k > 0 and len(parts[k - 1]) >= 2 and retrace_len(parts[k - 1], cumd(parts[k - 1]), new, cumd(new)) >= 30: nrej += 1; continue
+        if k + 1 < len(parts) and len(parts[k + 1]) >= 2 and retrace_len(new, cumd(new), parts[k + 1], cumd(parts[k + 1])) >= 30: nrej += 1; continue
+        parts[k] = new; relk.add(k); PARTS[pid][3] = True; npair += 1
+        if ln_ in DEBUG: print('   úsek z relace jiné linky', ln_, pid, k)
+log('úseky převzaté z relací jiných linek', npair, 'nenavazují', nrej, 'dvojic zastávek s relací', len(PAIR))
+
 # ---------------- 5) úseky po zrušených, polních nebo zakázaných cestách ----------------
 # Dopočítaná trasa (i stará relace) někdy vede po cestě, která už silnicí není (was:highway=…, např. bývalá
 # II/443 u Otic), po polní cestě nebo tam, kam je vjezd zakázán. Takový úsek se přepočítá vlastním hledáním
@@ -320,7 +377,7 @@ hits = {}         # id úseku -> {id cesty: {indexy bodů}}
 BT = {}           # id cesty -> proč je nevhodná (statistika)
 DUMP = os.environ.get('OSMR_DUMP'); BTAG = {}; BADI = {}; DUMPED = []
 for o in osmium.FileProcessor(pbf).with_locations().with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_filter(osmium.filter.KeyFilter("highway")):
-    if not bad_way(o.tags): continue
+    if not bad_way(o.tags) or o.id in RELW: continue
     try: nodes = [(n.lat, n.lon) for n in o.nodes]
     except osmium.InvalidLocationError: continue
     for la, lo in nodes:
@@ -348,29 +405,6 @@ log('úseky po zrušených/zakázaných cestách', len(bad))
 #    aby vůz zastávkou projel a pokračoval (bez otáčení na místě); v slepé ulici (jinak to nejde) háček zůstane.
 # b) Uvnitř úseku bez zastávky (vůz zajede do ulice a vrátí se, ač tam nic neobsluhuje) se háček vystřihne.
 # Úseky z relací OSM (zmapované ručně) se u zastávek nechávají.
-def cumd(pp):
-    c = [0.0]
-    for i in range(1, len(pp)): c.append(c[-1] + dist(pp[i - 1], pp[i]))
-    return c
-def at_d(pp, c, d):
-    """bod ve vzdálenosti d po čáře a index úseku, ve kterém leží"""
-    if d <= 0: return pp[0], 0
-    if d >= c[-1]: return pp[-1], len(pp) - 2
-    lo, hi = 0, len(c) - 1
-    while hi - lo > 1:
-        m = (lo + hi) // 2
-        if c[m] <= d: lo = m
-        else: hi = m
-    f = (d - c[lo]) / ((c[hi] - c[lo]) or 1)
-    return (pp[lo][0] + (pp[hi][0] - pp[lo][0]) * f, pp[lo][1] + (pp[hi][1] - pp[lo][1]) * f), lo
-HTOL, HSTEP, HMAX = 12.0, 5.0, 800.0
-def retrace_len(A, cA, B, cB):
-    """jak daleko vede konec čáry A a začátek čáry B po sobě (A končí a B začíná ve stejném bodě)"""
-    r = 0.0; d = HSTEP
-    while d <= HMAX and d <= cA[-1] and d <= cB[-1]:
-        if dist(at_d(A, cA, cA[-1] - d)[0], at_d(B, cB, d)[0]) > HTOL: break
-        r = d; d += HSTEP
-    return r
 def cut_inner(pp):
     """vystřihne háčky uvnitř úseku (bez zastávky); vrací (nové body, počet)"""
     n_cut = 0
@@ -410,16 +444,18 @@ def cells_of(pp, pad):
             for j in range(int((min(lo) - po) // CELL), int((max(lo) + po) // CELL) + 1)}
 want = set()
 for sid in bad: want |= cells_of(SEGS[sid][0], 1500)
-for pid, k, r in HOOKS: want |= cells_of(PARTS[pid][1][k - 1][-2:] + PARTS[pid][1][k][:2], r + 1200)
+for pid, k, r in HOOKS:
+    want |= cells_of(PARTS[pid][1][k - 1][-2:] + PARTS[pid][1][k][:2], r + 1200)
+    want |= cells_of(PARTS[pid][1][k - 1] + PARTS[pid][1][k], 800)      # celý úsek od předchozí po další zastávku
 NODE, EDGES = {}, []      # hrana: (uzel a, uzel b, cena, smí a->b, smí b->a)
 for o in osmium.FileProcessor(pbf).with_locations().with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_filter(osmium.filter.KeyFilter("highway")):
-    t = o.tags; hw = t.get('highway')
-    if hw not in DRIVE or bad_way(t): continue
-    if hw == 'service' and t.get('service') in ('driveway', 'parking_aisle', 'drive-through') and not bus_ok(t): continue
+    t = o.tags; hw = t.get('highway'); inrel = o.id in RELW
+    if not inrel and (hw not in DRIVE or bad_way(t)): continue
+    if not inrel and hw == 'service' and t.get('service') in ('driveway', 'parking_aisle', 'drive-through') and not bus_ok(t): continue
     try: nodes = [(n.ref, n.lat, n.lon) for n in o.nodes]
     except osmium.InvalidLocationError: continue
     if not any((int(la // CELL), int(lo // CELL)) in want for _, la, lo in nodes): continue
-    f = DRIVE[hw] * (0.8 if bus_ok(t) else 1.0)
+    f = DRIVE.get(hw, 1.3) * (0.8 if bus_ok(t) or inrel else 1.0)
     ow = t.get('oneway'); rb = t.get('junction') in ('roundabout', 'circular')
     if t.get('oneway:bus') == 'no' or t.get('oneway:psv') == 'no': ow = 'no'; rb = False
     fwd = ow in ('yes', 'true', '1') or rb; rev = ow == '-1'
@@ -460,8 +496,9 @@ def route(a, b, limit, ban=None):
     bu = (EDGES[ban][0], EDGES[ban][1]) if ban is not None else None
     if not S or not T: return None
     best, prev, h = {}, {}, []
+    # A*: odhad zbytku = vzdušná vzdálenost × nejnižší cena za metr (0,8 u silnic pro autobusy) – nepřecení
     def push(n_, c, p):
-        if c < best.get(n_, 1e18): best[n_] = c; prev[n_] = p; heapq.heappush(h, (c, n_))
+        if c < best.get(n_, 1e18): best[n_] = c; prev[n_] = p; heapq.heappush(h, (c + 0.8 * dist(NODE[n_], b), c, n_))
     for d, t, ei in S:
         x, y, c, f_, r_ = EDGES[ei]; P = lerp(NODE[x], NODE[y], t)
         if f_: push(y, d * 3 + (1 - t) * c, ('s', P))
@@ -480,8 +517,9 @@ def route(a, b, limit, ban=None):
                 cc = ds * 3 + abs(tt - ts) * c + dt * 3
                 if cc < fbest: fbest = cc; direct = [a, lerp(NODE[x], NODE[y], ts), lerp(NODE[x], NODE[y], tt), b]
     while h:
-        c, u = heapq.heappop(h)
-        if c > best.get(u, 1e18) or c > limit or c >= fbest: continue
+        f, c, u = heapq.heappop(h)
+        if f >= fbest: break
+        if c > best.get(u, 1e18) or c > limit: continue
         g = goal.get(u)
         if g and c + g[0] < fbest: fbest = c + g[0]; found = u; direct = None
         for v, w in ADJ.get(u, ()):
@@ -527,25 +565,47 @@ def via_stop(p0, q, p1, limit):
             # zastávka: průmět na hranu u -> v
             if best is None or L_ < best[0]: best = (L_, P, len(a) - 1, len(a))
     return best
-hk = 0; HF = Counter()
+def hook_ok(nA, nB, parts, k):
+    """bez háčku u zastávky, bez otočky uvnitř a bez nového háčku u předchozí / další zastávky"""
+    if retrace_len(nA, cumd(nA), nB, cumd(nB)) >= 30: return 'slepá ulice'
+    if cut_inner(nA)[1] or cut_inner(nB)[1]: return 'otočka jinde'
+    if k >= 2 and len(parts[k - 2]) >= 2 and retrace_len(parts[k - 2], cumd(parts[k - 2]), nA, cumd(nA)) >= 30: return 'háček vedle'
+    if k + 1 < len(parts) and len(parts[k + 1]) >= 2 and retrace_len(nB, cumd(nB), parts[k + 1], cumd(parts[k + 1])) >= 30: return 'háček vedle'
+    return None
+def split_at_stop(P, ju, jv, q):
+    U, V = P[ju], P[jv]; dq, tq = proj(q, U, V); S = lerp(U, V, tq)       # bod zastávky = průmět na hranu u -> v
+    return P[:ju + 1] + [S], [S] + P[jv:]
+hk = 0; hw = 0; HF = Counter()
 for pid, k, r in HOOKS:
     parts = PARTS[pid][1]; A, B = parts[k - 1], parts[k]; cA, cB = cumd(A), cumd(B)
     r = retrace_len(A, cA, B, cB)          # úseky mohl mezitím změnit přepočet výše
     if r < 30: HF['už není'] += 1; continue
+    q = A[-1]; why = None
+    # a) kousek před a za zastávkou: vůz zastávkou projede a objede blok
     back = min(cA[-1], r + 40); fwd = min(cB[-1], r + 40)
     p0, i0 = at_d(A, cA, cA[-1] - back); p1, i1 = at_d(B, cB, fwd)
-    q = A[-1]
     res = via_stop(p0, q, p1, 4 * (back + fwd) + 3000)
-    if not res: HF['bez cesty'] += 1; continue
-    L_, P, ju, jv = res
-    if L_ > back + fwd + 2500: HF['dlouhá'] += 1; continue
-    # bod zastávky = průmět zastávky na hranu u -> v
-    U, V = P[ju], P[jv]; dq, tq = proj(q, U, V); S = lerp(U, V, tq)
-    nA = simplify(A[:i0 + 1] + P[:ju + 1] + [S], 2.0); nB = simplify([S] + P[jv:] + B[i1 + 1:], 2.0)
-    if retrace_len(nA, cumd(nA), nB, cumd(nB)) >= 30: HF['slepá ulice'] += 1; continue   # jinudy to nejde – háček zůstane
-    if cut_inner(nA)[1] or cut_inner(nB)[1]: HF['otočka jinde'] += 1; continue
+    if not res: why = 'bez cesty'
+    elif res[0] > back + fwd + 2500: why = 'dlouhá'
+    else:
+        hA, hB = split_at_stop(res[1], res[2], res[3], q)
+        nA = simplify(A[:i0 + 1] + hA, 2.0); nB = simplify(hB + B[i1 + 1:], 2.0)
+        why = hook_ok(nA, nB, parts, k)
+    if why:
+        # b) celý úsek od předchozí po další zastávku jinudy (např. linka k zastávce přijede z druhé strany),
+        #    jen když není delší než dosavadní trasa s háčkem
+        old = cA[-1] + cB[-1]
+        res = via_stop(A[0], q, B[-1], 1.25 * old + 600)
+        if res and res[0] <= 1.1 * old + 150:
+            hA, hB = split_at_stop(res[1], res[2], res[3], q)
+            nA = simplify(hA, 2.0); nB = simplify(hB, 2.0)
+            w2 = hook_ok(nA, nB, parts, k)
+            if not w2: why = None; hw += 1
+    if PSI[pid][2] in DEBUG: print('   háček', PSI[pid][2], pid, 'zastávka', k, '%d m' % r, why or 'opraveno')
+    if why: HF[why] += 1; continue
     parts[k - 1], parts[k] = nA, nB
     PARTS[pid][3] = True; hk += 1
+log('z toho celým úsekem', hw)
 log('háčky u zastávek přepočteny', hk, 'z', len(HOOKS), dict(HF))
 
 # ---------------- 6) uložení ----------------

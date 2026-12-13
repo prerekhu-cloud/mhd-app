@@ -72,7 +72,7 @@
   const run = MG.debounce(async () => {
    const my = ++seq, v = input.value.trim();
    items = await suggest(v, opt); if (my !== seq) return; paint();
-   if (v.length >= 3) { const ad = await A.geocode(v, 4); if (my !== seq) return; items = items.concat(ad.filter(x => !items.some(y => y.kind === 'addr' && MG.fold(y.name) === MG.fold(x.name) && MG.dist(x.lat, x.lon, y.lat, y.lon) < 400))).slice(0, 12); paint(); }
+   if (v.length >= 3) { const ad = await A.geocode(v, 4); if (my !== seq) return; items = items.concat(ad.filter(x => !items.some(y => y.kind === 'addr' && MG.fold(y.name) === MG.fold(x.name) && y.what === x.what && MG.dist(x.lat, x.lon, y.lat, y.lon) < 400))).slice(0, 12); paint(); }
   }, 140);
   input.addEventListener('input', run);
   input.addEventListener('focus', run);

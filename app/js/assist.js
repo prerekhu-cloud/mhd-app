@@ -178,17 +178,18 @@
   const hits = [];
   for (const L of lists) for (const p of L) {
    let sc;
-   if (p.f === fq || p.al.includes(fq)) sc = 0; else if (p.f.startsWith(fq) || p.al.some(a => a.startsWith(fq))) sc = 1;
-   else if (words.every(w => p.w.some(v => v.startsWith(w)))) sc = 2 + (p.f.startsWith(words[0]) ? 0 : 1);
-   /* i uprostřed slova: „slezská nemocnice“ → Moravskoslezská nemocnice */
-   else if (words.every(w => p.w.some(v => w.length >= 4 ? v.includes(w) : v.startsWith(w)))) sc = 3.6; else continue;
+   /* shoda: celý název 0, začátek názvu .4, slova .8–1, uprostřed slova 1.5 („slezská nemocnice“ → Moravskoslezská nemocnice);
+      vzdálenost přidá až ~1 (20 km), takže blízké Mendelovo gymnázium předběhne vzdálené „Gymnázium …“ */
+   if (p.f === fq || p.al.includes(fq)) sc = 0; else if (p.f.startsWith(fq) || p.al.some(a => a.startsWith(fq))) sc = .4;
+   else if (words.every(w => p.w.some(v => v.startsWith(w)))) sc = .8 + (p.f.startsWith(words[0]) ? 0 : .2);
+   else if (words.every(w => p.w.some(v => w.length >= 4 ? v.includes(w) : v.startsWith(w)))) sc = 1.5; else continue;
    const d = MG.dist(ref.lat, ref.lon, p.lat, p.lon);
    hits.push([sc + (p.local === 2 ? .35 : 0) + Math.log10(1 + d / 1500) * .8, p, d]);
   }
   hits.sort((a, b) => a[0] - b[0]);
   const seen = new Set(), out = [];
   for (const [sc, p, d] of hits) {
-   const key = p.f + '|' + MG.fold(p.sub); if (seen.has(key)) continue; seen.add(key);
+   const key = p.f + '|' + MG.fold(p.sub) + '|' + p.what; if (seen.has(key)) continue; seen.add(key);    /* ulice a školka „Krnovská“ zvlášť */
    out.push({kind: 'addr', addr: true, local: p.local, name: p.name, ic: p.ic, what: p.what, sub: p.sub, lat: p.lat, lon: p.lon, d, sc});
    if (out.length >= n) break;
   }
