@@ -50,4 +50,10 @@ jobs:
           git add data mhdgo.html mhdgo-lite.html index.html
           if git diff --cached --quiet; then echo "beze změn"; exit 0; fi
           git commit -m "Data: aktualizace jízdních řádů $(date +%Y-%m-%d)"
-          git push
+          # mezitím mohl do větve přibýt jiný commit: přeskládat (u dat vyhrávají čerstvá) a zkusit znovu
+          for i in 1 2 3 4; do
+            git push && exit 0
+            sleep $((i * 10))
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" || { git rebase --abort; exit 1; }
+          done
+          exit 1
