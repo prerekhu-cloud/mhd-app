@@ -461,8 +461,9 @@ for pid, (t, parts, rid, ch, relk) in PARTS.items():
         if k in relk or len(pp) < 2 or k + 1 >= len(dep): continue
         L_, sd = plen(pp), dist(pp[0], pp[-1]); mins = max(.5, dep[k + 1] - dep[k])
         if L_ > 1.6 * sd + 300 and L_ / 1000 / (mins / 60) > lim: DET.append((pid, k, mins, lim))
+        elif len(pp) == 2 and sd > 400 and kind != 'tram': DET.append((pid, k, mins, -lim))   # jen přímka: výpočet selhal
 del PTI
-log('nemožné objížďky (úseků)', len(DET))
+log('nemožné objížďky a přímky (úseků)', len(DET), 'z toho přímek', sum(1 for d in DET if d[3] < 0))
 
 CELL = 0.02
 def cells_of(pp, pad):
@@ -592,8 +593,9 @@ DF, DCACHE = Counter(), {}
 for pid, k, mins, lim in DET:
     pp = PARTS[pid][1][k]
     if len(pp) < 2: continue
-    L_, sd = plen(pp), dist(pp[0], pp[-1])
-    if not (L_ > 1.6 * sd + 300 and L_ / 1000 / (mins / 60) > lim): DF['už není'] += 1; continue
+    L_, sd = plen(pp), dist(pp[0], pp[-1]); straight = lim < 0; lim = abs(lim)
+    if straight and len(pp) != 2: DF['už není'] += 1; continue
+    if not straight and not (L_ > 1.6 * sd + 300 and L_ / 1000 / (mins / 60) > lim): DF['už není'] += 1; continue
     key = (rk(*pp[0]), rk(*pp[-1]), round(L_))
     if key not in DCACHE:
         res = None
@@ -601,15 +603,17 @@ for pid, k, mins, lim in DET:
             c = route(pp[0], pp[-1], 4 * sd + 3000, bad=bad_)
             if not c: continue
             Ln = plen(c)
-            if Ln < 0.8 * L_ and (Ln <= 1.6 * sd + 300 or Ln / 1000 / (mins / 60) <= lim * 1.25):
-                res = (simplify(c, 2.0), 'i po účelových cestách' if bad_ else 'po silnicích'); break
-        if res is None and L_ > 3 * sd + 1000: res = ([pp[0], pp[-1]], 'přímo')
+            if straight and Ln < L_ + 5: res = 'rovná silnice'; break          # silnice tu opravdu vede rovně
+            if (Ln < 0.8 * L_ or straight) and (Ln <= 1.6 * sd + 300 or Ln / 1000 / (mins / 60) <= lim * 1.25):
+                res = (simplify(c, 2.0), ('přímka ' if straight else '') + ('i po účelových cestách' if bad_ else 'po silnicích')); break
+        if res is None and not straight and L_ > 3 * sd + 1000: res = ([pp[0], pp[-1]], 'přímo')
         DCACHE[key] = res
     res = DCACHE[key]
-    if res is None: DF['nepřepočteno'] += 1; continue
+    if res == 'rovná silnice': DF[res] += 1; continue
+    if res is None: DF['přímka zůstala' if straight else 'nepřepočteno'] += 1; continue
     PARTS[pid][1][k] = res[0]; PARTS[pid][3] = True; DF[res[1]] += 1
     if PSI[pid][2] in DEBUG: print('   objížďka', PSI[pid][2], pid, k, '%d m -> %d m (vzdušně %d m, %g min)' % (L_, plen(res[0]), sd, mins), res[1])
-log('nemožné objížďky přepočteny', dict(DF))
+log('nemožné objížďky a přímky přepočteny', dict(DF))
 
 # háčky u zastávek: projet zastávkou bez otočení (přes hranu silnice u zastávky jedním ze směrů)
 def via_stop(p0, q, p1, limit, cands=None, good=None):
