@@ -21,11 +21,12 @@ export function connSummary(res, c, lv) {
  const toStop = res.from && res.from.stops ? 0 : c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur || 0 : 0);   /* z obce: nastupuje se na její zastávce */
  let xw = 0, xt = 0, ri = -1; const walks = [];
  c.legs.forEach(l => { if (!l.walk) { ri++; walks[ri] = 0; } else if (ri >= 0 && l.from >= 0) walks[ri] += l.dur || 0; });
- for (let k = 1; k < lv.length; k++) { const w = walks[k - 1] || 0; xw += w; xt += Math.max(0, lv[k].t.dep - lv[k - 1].t.arr - w); }
+ for (let k = 1; k < lv.length; k++) { if (lv[k].guar && lv[k].guar.t === 4) continue;   /* vůz pokračuje jako další linka – žádný přestup */
+  const w = walks[k - 1] || 0; xw += w; xt += Math.max(0, lv[k].t.dep - lv[k - 1].t.arr - w); }
  const out = [];
  if (toStop > 0) out.push(toStop + ' min na zastávku');
  xw = Math.round(xw); xt = Math.round(xt);
- if (lv.length > 1) out.push(xw > 0 ? xw + ' min na přestup' + (xt > 0 ? ' + ' + xt + ' min čekání' : '') : xt > 0 ? xt + ' min čekání na přestup' : 'přestup ihned');
+ if (nX(lv)) out.push(xw > 0 ? xw + ' min na přestup' + (xt > 0 ? ' + ' + xt + ' min čekání' : '') : xt > 0 ? xt + ' min čekání na přestup' : 'přestup ihned');
  if (c.egress > 0) out.push(c.egress + ' min do cíle');
  return out.join(' • ');
 }
@@ -57,6 +58,8 @@ function HistorySheet({open, onClose, onPick}) {
 const ME = () => ({kind: 'me', name: 'Moje poloha', lat: geo.me ? geo.me.lat : undefined, lon: geo.me ? geo.me.lon : undefined});
 
 const CITY = new Set(['metro', 'tram', 'trol', 'mhd', 'lan', 'lod']);
+/* počet přestupů – když vůz pokračuje jako další linka (zůstává se sedět), přestup to není */
+export const nX = lv => lv.filter((x, i) => i > 0 && !(x.guar && x.guar.t === 4)).length;
 export const walkTotal = (c) => (c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0)) + c.legs.filter((l, i) => l.walk && i > 0 && l.from >= 0).reduce((s, l) => s + (l.dur || 0), 0) + (c.egress || 0);
 const keyOf = c => c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j + ':' + l.day).join('|');
 
@@ -71,11 +74,11 @@ export function ConnCard({res, c, onClick, sel}) {
  return <div role="button" tabIndex={0} className={'ccard' + (sel ? ' sel' : '') + (risk ? ' risk' : '')} onClick={onClick} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}>
   <div className="cc-top">
    <div className="cc-t">{tag ? <small className="cc-tag">{tag}</small> : null}<b>{MG.hm(dep + d0)}</b><i>–</i><b>{MG.hm(arr + dN)}</b></div>
-   <div className="cc-d"><b>{fmtDur(arr + dN - dep - d0)}</b><small>{rides.length - 1 ? (rides.length - 1) + '× přestup' : 'přímo'}</small></div>
+   <div className="cc-d"><b>{fmtDur(arr + dN - dep - d0)}</b><small>{nX(lv) ? nX(lv) + '× přestup' : 'přímo'}</small></div>
   </div>
   <div className="cc-legs">
    {lv.map((x, i) => <div key={i} className="cc-leg">
-    {i > 0 ? <div className="cc-xfer"><Ic n="fa-arrow-right-arrow-left" /> přestup {x.risk ? <b className="bad">– ohrožen zpožděním</b> : null}</div> : null}
+    {i > 0 ? <div className="cc-xfer"><Ic n={x.guar && x.guar.t === 4 ? 'fa-couch' : 'fa-arrow-right-arrow-left'} /> {x.guar && x.guar.t === 4 ? 'vůz pokračuje – zůstat sedět' : 'přestup'} {x.risk ? <b className="bad">– ohrožen zpožděním</b> : x.guar && x.guar.t !== 4 ? <span className="xg">– spoj počká</span> : null}</div> : null}
     <div className="cc-ride"><VehBadgeIc k={(D.ln.get(x.l.p.l) || {}).k} size="sm" /><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} bare /><span className="cc-rt">{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span><DelayPill x={x.x} plan /></div>
     {disruptFor(res, x.l).slice(0, 2).map((a, k) => <div key={'d' + k} className={'cc-al' + (a.type === 'výluka' ? ' plan' : '')}><Ic n="fa-triangle-exclamation" /><span><b>{a.type === 'výluka' ? 'Výluka' : 'Mimořádnost'}</b> {a.title}</span></div>)}
    </div>)}
@@ -135,7 +138,7 @@ function ConnSearch() {
   if (!R) return [];
   return R.results.map((c, i) => [c, i]).filter(([c]) => {
    const rides = c.legs.filter(l => !l.walk);
-   if (S.filt.direct && rides.length > 1) return false;
+   if (S.filt.direct && rides.some((l, i) => i > 0 && (C.xferOf(rides[i - 1], l) || {}).t !== 4)) return false;   /* „vůz pokračuje“ se nepočítá */
    if (S.filt.city && !rides.every(l => CITY.has((D.ln.get(l.p.l) || {}).k))) return false;
    if (S.filt.walk && walkTotal(c) > 6) return false;
    return true;

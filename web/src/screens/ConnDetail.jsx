@@ -4,7 +4,7 @@ import {MG, D, C, fmtDist, fmtDur, hm, KIND_CZ} from '../core.js';
 import {Ic, Info, LineBadge, DelayPill, PageHead, Empty, useStagger, VehBadgeIc} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
-import {walkTotal} from './Search.jsx';
+import {walkTotal, nX} from './Search.jsx';
 import {BellBtn} from './Alerts.jsx';
 import {CarrierBtn, TripSheet} from './Trip.jsx';
 import {shareConn} from '../share.js';
@@ -50,7 +50,7 @@ export default function ConnDetail({i}) {
  let prev = null, walkBetween = 0;
  return <div className="page conn">
   <PageHead eyebrow={S.from.name + ' → ' + S.to.name} title={MG.hm(dep) + ' – ' + MG.hm(arr)} onClose={nav.pop}
-   sub={fmtDur(arr - dep) + ' · ' + (rides.length - 1 ? (rides.length - 1) + '× přestup' : 'přímo') + (c.shifted ? ' · upraveno' : '')}
+   sub={fmtDur(arr - dep) + ' · ' + (nX(lv) ? nX(lv) + '× přestup' : 'přímo') + (c.shifted ? ' · upraveno' : '')}
    actions={<><button className="ib" title="Sdílet cestu" aria-label="Sdílet cestu" onClick={() => shareConn(R, c)}><Ic n="fa-share-nodes" /></button><BellBtn R={R} c={c} className="big" /><button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map" /></button></>} />
   {S.shared ? (() => { const xN = lv[lv.length - 1] && lv[lv.length - 1].x, dN = xN && xN.d >= 1 ? Math.round(xN.d) : 0, lr = rides[rides.length - 1]; return <div className="shared-b"><Ic n="fa-share-nodes" /><span>Sdílená cesta · příjezd do <b>{D.stName(D.pl.get(lr.p.s[lr.ai]).st)}</b> v <b>{MG.hm(arr + dN)}</b>{dN ? ' (zpoždění ' + dN + ' min)' : xN ? ' · včas' : ''}</span></div>; })() : null}
   <button className="btn pink wide" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button>
@@ -64,7 +64,7 @@ export default function ConnDetail({i}) {
     const L = D.ln.get(l.p.l), info = byL.get(l) || {}, t = info.t || C.legTimes(R, l), pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
     const dl = info.x && info.x.d > 0 ? info.x.d : 0;
     let xfer = null;
-    if (prev) { const pa0 = C.legTimes(R, prev).arr, wait = Math.round(t.dep - pa0 - walkBetween), bad = t.dep < pa0 + walkBetween + 1 - .01; xfer = <div className={'st xfer' + (bad || info.risk ? ' bad' : '')}><span className="st-rail" /><div className="st-b"><Ic n="fa-arrow-right-arrow-left" /> Přestup – {D.stName(pb.st)}{wait > 0 ? ' · čekání ' + wait + ' min' : ''}{bad ? <span className="xbad">Přestup nenavazuje</span> : info.risk ? <span className="xbad">Ohrožen zpožděním (rezerva {Math.round(info.slack)} min)</span> : null}</div></div>; }
+    if (prev) { const g = C.xferOf(prev, l), pa0 = C.legTimes(R, prev).arr, wait = Math.round(t.dep - pa0 - walkBetween), bad = t.dep < pa0 + walkBetween + (g ? 0 : 1) - .01; xfer = <div className={'st xfer' + (bad || info.risk ? ' bad' : g ? ' guar' : '')}><span className="st-rail" /><div className="st-b"><Ic n={g && g.t === 4 ? 'fa-couch' : 'fa-arrow-right-arrow-left'} /> {g && g.t === 4 ? 'Bez přestupu' : 'Přestup'} – {D.stName(pb.st)}{wait > 0 ? ' · čekání ' + wait + ' min' : ''}{bad ? <span className="xbad">Přestup nenavazuje</span> : info.risk ? <span className="xbad">Ohrožen zpožděním (rezerva {Math.round(info.slack)} min)</span> : g ? <span className="xok">{C.xferTxt(g, l)}</span> : null}</div></div>; }
     walkBetween = 0; prev = l;
     const mids = l.p.s.slice(l.bi + 1, l.ai).map(pg => { const pl = D.pl.get(pg); return pl ? D.stName(pl.st) : ''; });
     return <React.Fragment key={li}>{xfer}

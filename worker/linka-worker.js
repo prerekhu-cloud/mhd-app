@@ -386,7 +386,7 @@ function cleanLegs(legs) {
   const s = x => trunc(String(x == null ? '' : x), 60);
   const lv = g.lv && typeof g.lv === 'object' ? {n: s(g.lv.n), cis: Array.isArray(g.lv.cis) ? g.lv.cis.slice(0, 6).map(s) : [], spoj: num(g.lv.spoj), line: s(g.lv.line), sys: s(g.lv.sys), city: s(g.lv.city), head: s(g.lv.head), odis: !!g.lv.odis} : null;
   const pts = Array.isArray(g.pts) ? g.pts.slice(0, 80).filter(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite)) : [];
-  out.push({kind: s(g.kind), line: s(g.line), from: s(g.from), to: s(g.to), head: s(g.head), dep, arr, lv, pts});
+  out.push({kind: s(g.kind), line: s(g.line), from: s(g.from), to: s(g.to), head: s(g.head), dep, arr, lv, pts, cont: g.cont ? 1 : undefined});
  }
  return out;
 }
@@ -444,14 +444,14 @@ export function alertState(cfg, now, delays) {
  const trip = i => { const g = L[i], nx = L[i + 1]; return (g.kind ? g.kind + ' ' : '') + g.line + '\n' + legLine(g, pos(d(i))) + (nx ? '\npak ' + nextLab(g, nx) + '\n' + legLine(nx, pos(d(i + 1))) : ''); };
  for (let i = 0; i < L.length; i++) {
   const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
-  if (nowM <= depM) {
+  if (nowM <= depM && !g.cont) {   /* cont: vůz pokračuje z předchozí jízdy, cestující sedí dál */
    const m = depM - nowM, st = stavTxt(di);
    return {phase: i ? 'prestup-odjezd' : 'odjezd', i, m, title: za(m) + ' odjezd' + (st ? ' ' + st : ''),
     body: multi ? trip(i) : (g.kind ? g.kind + ' ' : '') + g.line + '\n' + tmx(g.dep, pos(di)) + ' ' + g.from + '\n' + tmx(g.arr, pos(di)) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, st = stavTxt(di), nx = L[i + 1];
-   return {phase: nx ? 'jizda-prestup' : 'jizda', i, m, title: za(m) + (nx ? ' přestup' : ' příjezd') + (st ? ' ' + st : ''),
+   return {phase: nx ? 'jizda-prestup' : 'jizda', i, m, title: za(m) + (nx ? (nx.cont ? ' pokračuje jako ' + nextLab(g, nx) : ' přestup') : ' příjezd') + (st ? ' ' + st : ''),
     body: multi ? trip(i) : '→ ' + tmx(g.arr, pos(di)) + ' ' + g.to};
   }
  }

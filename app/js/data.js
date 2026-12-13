@@ -25,6 +25,25 @@
   D._idxP = MG.fetchJSON('stops.json').then(j => { D.idx = j.st.map(s => ({g: s[0], name: s[1], lat: s[2], lon: s[3], ok: s[4], m: s[5], f: MG.fold(s[1])})); return D.idx; });
   return D._idxP;
  };
+ /* ---------- návaznosti z jízdních řádů (nv.json, pipeline/navaznosti.py) ----------
+    t = 1: navazující spoj počká (w = nejvýš kolik minut, 0 = neuvedeno), t = 4: vůz pokračuje jako další spoj (zůstat sedět).
+    Klíč vzor:spoj → [{tp, tj, fk, tk, t, w}] */
+ D.nav = null;
+ D.loadNav = () => {
+  if (D.nav) return Promise.resolve(D.nav);
+  if (D._navP) return D._navP;
+  D._navP = MG.fetchJSON('nv.json').then(j => {
+   const m = new Map();
+   for (const e of j.nv || []) {
+    const [fp, fk, tp, tk, t, w] = e;
+    for (let i = 6; i + 1 < e.length; i += 2) { const k = fp + ':' + e[i]; let a = m.get(k); if (!a) m.set(k, a = []); a.push({tp, tj: e[i + 1], fk, tk, t, w}); }
+   }
+   return (D.nav = m);
+  }).catch(e => { D._navP = null; MG.err('nv', e); return (D.nav = new Map()); });
+  return D._navP;
+ };
+ const NONAV = [];
+ D.navOf = (p, j) => (D.nav && p && D.nav.get(p.i + ':' + j)) || NONAV;
  /* ---------- kalendář ---------- */
  D.dayIdx = (ymd) => MG.dayDiff(D.core.d0, ymd || MG.pragueParts(MG.now()).ymd);
  D.svcOn = (svc, day) => { if (day < 0 || day >= D.core.nd) return false; const u = D.svc[svc]; return !!(u && (u[day >> 3] >> (day & 7) & 1)); };

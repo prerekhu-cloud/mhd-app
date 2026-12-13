@@ -287,6 +287,7 @@ html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hid
 .cc-bell { position: absolute; top: -6px; right: -4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--warm); color: #fff; font-size: 11px; }
 .cc-legs { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--mut); }
 .cc-ride { display: flex; align-items: center; gap: 8px; } .cc-ride i { font-size: 10px; color: var(--faint); } .cc-rt { flex: 1; min-width: 0; } .cc-ride .dp { height: 21px; padding: 0 7px; font-size: 11.5px; }
+.cc-xfer .xg { color: var(--ok); font-weight: 600; }
 .cc-xfer, .cc-walk { font-size: 12.5px; color: var(--faint); } .cc-xfer i, .cc-walk i { margin-right: 4px; } .cc-walk i { color: var(--warm); }
 .walkres { display: flex; align-items: center; gap: 12px; } .walkres > i { font-size: 22px; color: var(--warm); } .walkres div { flex: 1; display: flex; flex-direction: column; } .walkres small { color: var(--mut); }
 .inp { height: 46px; border-radius: 16px; border: 1px solid var(--line); background: var(--card2); padding: 0 14px; font-size: 16px; font-weight: 500; width: 100%; outline: 0; }
@@ -367,6 +368,7 @@ html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hid
 .st.walk .st-b > i { color: var(--warm); }
 .st.xfer.bad .st-b { color: var(--bad); }
 .xbad { flex-basis: 100%; font-weight: 600; color: var(--bad); }
+.xok { flex-basis: 100%; font-weight: 600; color: var(--ok, #1a9a5a); }
 .st-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .st-dir { flex: 1; min-width: 120px; font-weight: 500; font-size: 13.5px; }
 .sh { display: inline-flex; gap: 4px; margin-left: auto; }

@@ -145,7 +145,7 @@ export default function App() {
  const [stack, setStack] = useState([]);
  const [search, setSearch] = useState({mode: 'conn', from: null, to: null, when: null, res: null, sel: 0, filt: {}, stopQ: null});
  const [mapOverlay, setMapOverlay] = useState(null);
- const [themePref] = useStored('v2-theme2', 'auto'), [anim] = useStored('v2-anim', true);
+ const [themePref] = useStored('v2-theme2', 'auto');
  const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
  useEffect(() => { const mq = matchMedia('(prefers-color-scheme: dark)'), f = e => setSysDark(e.matches); mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => { mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f); }; }, []);
  const theme = themePref === 'light' || themePref === 'dark' ? themePref : sysDark ? 'dark' : 'light';
@@ -235,7 +235,7 @@ export default function App() {
  const homeLock = !top && tab === 'home';
  useEffect(() => { const h = document.documentElement; h.classList.toggle('home-lock', homeLock); if (homeLock) scrollTo(0, 0); return () => h.classList.remove('home-lock'); }, [homeLock]);
  return <Nav.Provider value={nav}>
-  <Wave theme={theme} paused={isMap} still={!anim} />
+  <Wave theme={theme} paused={isMap} />
    <div className={'app' + (isMap ? ' is-map' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>

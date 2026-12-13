@@ -43,6 +43,7 @@ python3 "$P/packs.py" "$W" "$W/out"
 python3 "$P/netmerge.py" "$W/out"
 python3 "$P/national.py" "$W/out" "$W/out"   # celá ČR najednou: cz.json + dlaždice tras shp/
 python3 "$P/osm_routes.py" "$W/src/osm/cz.osm.pbf" "$W/out"   # trasy po relacích OSM, bez zrušených a polních cest
+python3 "$P/navaznosti.py" "$W/src/cisjr" "$W/out"   # návaznosti spojů (spoj počká / vůz pokračuje) -> nv.json
 if [ -s "$W/src/kordis_gtfs.zip" ]; then python3 "$P/kordis_stops.py" "$W/src/kordis_gtfs.zip" "$W/out"; fi
 if [ -z "${SKIP_BEDEKR:-}" ]; then python3 "$P/bedekr.py" "$W" "$W/out" || echo "bedekr přeskočen"; fi
 echo "== kopíruji do data/"

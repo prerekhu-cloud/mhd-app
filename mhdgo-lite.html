@@ -202,6 +202,7 @@ body.dark #tabs .ai-tab.on{color:#a58bff}
 .st.walk .st-b,.st.xfer .st-b{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;color:var(--mut)}
 .st.risk .st-b{color:var(--bad)}
 .warn{flex-basis:100%;background:var(--bad-s);color:var(--bad);border-radius:10px;padding:7px 10px;font-weight:700;font-size:13px}
+.xok{flex-basis:100%;color:var(--ok);font-weight:700;font-size:13px}
 .st-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.st-dir{font-weight:700;font-size:13.5px;flex:1;min-width:0}
 .st-stop{display:flex;align-items:center;gap:9px}.st-stop .tm{font-weight:800;font-variant-numeric:tabular-nums;min-width:44px}.st-stop .tm s{color:var(--faint);font-weight:600}
 .st-stop b{font-weight:700;min-width:0}
@@ -532,6 +533,25 @@ MG.jtsk = function(ex, ny, H){
   D._idxP = MG.fetchJSON('stops.json').then(j => { D.idx = j.st.map(s => ({g: s[0], name: s[1], lat: s[2], lon: s[3], ok: s[4], m: s[5], f: MG.fold(s[1])})); return D.idx; });
   return D._idxP;
  };
+ /* ---------- návaznosti z jízdních řádů (nv.json, pipeline/navaznosti.py) ----------
+    t = 1: navazující spoj počká (w = nejvýš kolik minut, 0 = neuvedeno), t = 4: vůz pokračuje jako další spoj (zůstat sedět).
+    Klíč vzor:spoj → [{tp, tj, fk, tk, t, w}] */
+ D.nav = null;
+ D.loadNav = () => {
+  if (D.nav) return Promise.resolve(D.nav);
+  if (D._navP) return D._navP;
+  D._navP = MG.fetchJSON('nv.json').then(j => {
+   const m = new Map();
+   for (const e of j.nv || []) {
+    const [fp, fk, tp, tk, t, w] = e;
+    for (let i = 6; i + 1 < e.length; i += 2) { const k = fp + ':' + e[i]; let a = m.get(k); if (!a) m.set(k, a = []); a.push({tp, tj: e[i + 1], fk, tk, t, w}); }
+   }
+   return (D.nav = m);
+  }).catch(e => { D._navP = null; MG.err('nv', e); return (D.nav = new Map()); });
+  return D._navP;
+ };
+ const NONAV = [];
+ D.navOf = (p, j) => (D.nav && p && D.nav.get(p.i + ':' + j)) || NONAV;
  /* ---------- kalendář ---------- */
  D.dayIdx = (ymd) => MG.dayDiff(D.core.d0, ymd || MG.pragueParts(MG.now()).ymd);
  D.svcOn = (svc, day) => { if (day < 0 || day >= D.core.nd) return false; const u = D.svc[svc]; return !!(u && (u[day >> 3] >> (day & 7) & 1)); };
@@ -1032,10 +1052,17 @@ MG.jtsk = function(ex, ny, H){
      if (prev < INF && D.canBoard(p, i)) {
       const lab0 = lab[k - 1][s];
       const chg = lab0 && lab0.p ? (q.train || (D.ln.get(lab0.p.l) || {}).k === 'vlak' ? 4 : 2) : 0;
-      const ready = prev + chg;
-      if (!trip || trip.base + p.dep[trip.prof][i] >= ready) {
+      const ready = prev + chg, curDep = trip ? trip.base + p.dep[trip.prof][i] : INF;
+      let bestTrip = trip, bestDep = curDep;
+      /* návaznost z jízdního řádu (spoj počká, nebo vůz pokračuje jako tato linka): stačí příjezd, bez rezervy na přestup */
+      if (lab0 && lab0.p && curDep > prev + .01) for (const e of D.navOf(lab0.p, lab0.j)) {
+       if (e.tp !== p.i || e.tk !== i) continue;
+       const j2 = e.tj, d = lab0.day; if (j2 >= nt || !D.svcOn(T[3 * j2 + 2], d)) continue;
+       const base = T[3 * j2] + (d - qday) * 1440, prof = T[3 * j2 + 1], dep = base + p.dep[prof][i];
+       if (dep >= prev - .01 && dep < bestDep) { bestDep = dep; bestTrip = {j: j2, d, base, prof, bi: i, bs: s}; }
+      }
+      if (curDep >= ready) {
        /* nejdřívější spoj s odjezdem >= ready */
-       let bestTrip = trip, bestDep = trip ? trip.base + p.dep[trip.prof][i] : INF;
        for (let dd = -1; dd <= 1; dd++) {
         const d = qday + dd, off = dd * 1440, lim = ready - off - q.mx[i];
         let lo = 0, hi = nt; while (lo < hi) { const m = (lo + hi) >> 1; if (T[3 * m] < lim) lo = m + 1; else hi = m; }
@@ -1047,8 +1074,8 @@ MG.jtsk = function(ex, ny, H){
          bestDep = dep; bestTrip = {j, d, base: st + off, prof, bi: i, bs: s};
         }
        }
-       if (bestTrip && bestTrip !== trip) trip = bestTrip;
       }
+      if (bestTrip && bestTrip !== trip) trip = bestTrip;
      }
     }
    }
@@ -1087,7 +1114,7 @@ MG.jtsk = function(ex, ny, H){
  R.search = async (from, to, ymd, t, opt) => {
   opt = opt || {};
   const oks = new Set([D.okresAt(from.lat, from.lon), D.okresAt(to.lat, to.lon)].filter(x => x >= 0));
-  await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {})]));
+  await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {}), D.loadNav()]));
   const n = R.net();
   const qday = D.dayIdx(ymd);
   /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */
@@ -1337,8 +1364,11 @@ MG.jtsk = function(ex, ny, H){
   if (p.osm_key === 'place' || /^(city|district|locality)$/.test(p.type || '')) return {ic: 'fa-city', what: /^(city|town|village)$/.test(p.osm_value) ? 'obec' : /^(suburb|quarter|neighbourhood|hamlet|isolated_dwelling)$/.test(p.osm_value) ? 'část obce' : ''};
   return {ic: 'fa-location-dot', what: ''};
  };
- const photonQ = async (q, n, ref) => {
-  const j = await tfetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06', 6000);
+ const photonQ = async (q, n, ref, plain) => {
+  /* bez parametru lang: Photon 1.x zrušil jazykové indexy a hodnotu „default“ odmítá (HTTP 400) – jazyk určí hlavička prohlížeče.
+     Druhý pokus jen s dotazem a polohou, kdyby server odmítl i ohraničení */
+  const u = MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4);
+  const j = await tfetch(plain ? u : u + '&bbox=12.09,48.55,18.86,51.06', 6000);
   const seen = new Set(), out = [];
   for (const f of (j.features || [])) {
    const p = f.properties || {};
@@ -1366,13 +1396,29 @@ MG.jtsk = function(ex, ny, H){
    const name = x.name && x.name !== road && x.name !== city ? x.name : street || city || String(x.display_name || '').split(',')[0];
    return {kind: 'addr', addr: true, name, sub: uniq([x.name && street && name !== street ? street : '', a.suburb || a.city_district || a.quarter || '', city]).filter(y => y !== name).join(', '), lat: +x.lat, lon: +x.lon}; }).filter(x => x.name && isFinite(x.lat));
  };
+ /* záloha, když Photon nejde: geokódování Esri (bez klíče, výsledky se neukládají – jako v OpavaGO) */
+ const AG_KIND = {PointAddress: ['fa-house', 'adresa'], StreetAddress: ['fa-house', 'adresa'], Subaddress: ['fa-house', 'adresa'], StreetName: ['fa-road', 'ulice'],
+  Locality: ['fa-city', 'obec'], PostalLoc: ['fa-city', 'obec'], POI: ['fa-location-dot', '']};
+ const arcgisQ = async (q, n, ref) => {
+  const j = await tfetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&forStorage=false&langCode=CS&sourceCountry=CZE&maxLocations=' + n +
+   '&outFields=Addr_type,PlaceName,Place_addr,City,Type&location=' + ref.lon.toFixed(4) + ',' + ref.lat.toFixed(4) + '&singleLine=' + encodeURIComponent(q), 6000);
+  const seen = new Set();
+  return (j.candidates || []).filter(c => c.location && isFinite(c.location.y) && c.score >= 75).map(c => {
+   const a = c.attributes || {}, kd = AG_KIND[a.Addr_type] || ['fa-location-dot', ''], city = a.City || '';
+   const head = String(c.address || '').split(',')[0].trim();
+   const name = a.Addr_type === 'POI' && a.PlaceName ? a.PlaceName : head || a.PlaceName || city;
+   const sub = uniq([a.Addr_type === 'POI' ? String(a.Place_addr || '').split(',')[0].trim() : '', city]).filter(x => x !== name).join(', ');
+   return {kind: 'addr', addr: true, name, ic: kd[0], what: kd[1], sub, lat: c.location.y, lon: c.location.x};
+  }).filter(x => { const k = MG.fold(x.name) + '|' + MG.fold(x.sub); if (!x.name || seen.has(k)) return false; seen.add(k); return true; });
+ };
  /* live = našeptávání při psaní: jen Photon (Nominatim našeptávání podle svých pravidel nedovoluje – jen dohledání po potvrzení) */
  C.geocode = async (q, n, ref0, live) => {
   n = n || 5; const ref = ref0 || C.refPt(), key = MG.fold(q) + '|' + n;
   if (geoCache.has(key)) return geoCache.get(key);
   let out = null;
-  for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref); } catch (_) {} }
+  for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref, k > 0); } catch (_) {} }
   if (!live && (!out || !out.length)) { try { const nm = await nominatimQ(q, n); if (nm.length || !out) out = nm; } catch (_) {} }
+  if (!out || (!out.length && !live)) { try { const ag = await arcgisQ(q, n, ref); if (ag.length || !out) out = ag; } catch (_) {} }
   if (!out) { const f = []; f.failed = true; return f; }
   if (out.length || !live) geoCache.set(key, out); if (geoCache.size > 200) geoCache.delete(geoCache.keys().next().value);
   return out;
@@ -1382,7 +1428,7 @@ MG.jtsk = function(ex, ny, H){
  C.revGeo = async (lat, lon) => {
   const k = lat.toFixed(3) + ',' + lon.toFixed(3); if (revCache.has(k)) return revCache.get(k);
   try {
-   const r = await fetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&lang=default&limit=1');
+   const r = await fetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&limit=1');
    const j = await r.json(), p = ((j.features || [])[0] || {}).properties || {};
    const city = p.city || p.town || p.village || p.county || '';
    const out = {name: p.district || p.locality || p.suburb || p.name || p.street || city, city};
@@ -1392,7 +1438,7 @@ MG.jtsk = function(ex, ny, H){
  /* adresa místa (Photon reverse): „Strossmayerova 12, Opava“ – pro sdílení hledání z Moje poloha */
  C.revAddr = async (lat, lon) => {
   try {
-   const j = await tfetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&lang=default&limit=1', 6000);
+   const j = await tfetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&limit=1', 6000);
    const p = ((j.features || [])[0] || {}).properties || {}, city = p.city || p.town || p.village || '';
    const head = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : p.name || '';
    const name = uniq([head, city]).join(', ');
@@ -1465,10 +1511,25 @@ MG.jtsk = function(ex, ny, H){
    const a = out[i - 1], b = out[i];
    const da = a.x && a.x.d > 0 ? a.x.d : 0, db = b.x && b.x.d > 0 ? b.x.d : 0;
    const walk = c.legs.slice(c.legs.indexOf(a.l) + 1, c.legs.indexOf(b.l)).filter(l => l.walk).reduce((s, l) => s + l.dur, 0);
-   const slack = (b.t.dep + db) - (a.t.arr + da) - walk;
-   b.slack = slack; b.risk = da > 0 && slack < 1;
+   const slack = (b.t.dep + db) - (a.t.arr + da) - walk, g = C.xferOf(a.l, b.l);
+   /* návaznost z jízdního řádu: vůz pokračuje (t 4) → nikdy ohrožen; spoj počká (t 1) → ohrožen, až když zpoždění přesáhne dobu čekání */
+   b.slack = slack; b.guar = g; b.risk = da > 0 && slack + (g ? (g.t === 4 || !g.w ? Infinity : g.w) : 0) < 1;
   }
   return out;
+ };
+ /* návaznost mezi dvěma jízdami spojení (null = běžný přestup) */
+ C.xferOf = (a, b) => {
+  if (!a || !b || a.walk || b.walk || a.day !== b.day) return null;
+  const st = (p, k) => (D.pl.get(p.s[k]) || {}).st;
+  for (const e of D.navOf(a.p, a.j)) if (e.tp === b.p.i && e.tj === b.j && st(a.p, e.fk) === st(a.p, a.ai) && st(b.p, e.tk) === st(b.p, b.bi)) return e;
+  return null;
+ };
+ /* popis návaznosti pro přestup na jízdu b (linka b) */
+ C.xferTxt = (g, b) => {
+  if (!g) return '';
+  if (g.t !== 4) return 'návaznost – spoj počká' + (g.w ? ' (nejvýš ' + g.w + ' min)' : '');
+  const L = D.ln.get(b.p.l) || {}, lab = L.k === 'vlak' ? D.trainLabel(L, b.p.n && b.p.n[b.j]) : ({trol: 'trolejbus ', tram: 'tramvaj '}[L.k] || 'linka ') + D.lineText(L);
+  return 'vůz pokračuje jako ' + lab + ' – můžete zůstat sedět';
  };
  /* posun jedné jízdy na předchozí / další spoj mezi stejnými zastávkami (jako OpavaGO); ostatní jízdy zůstanou */
  C.shiftLeg = (res, c, li, dir) => {
@@ -1505,7 +1566,7 @@ MG.jtsk = function(ex, ny, H){
   for (const l of c.legs) {
    if (l.walk) { if (prev) walk += l.dur || 0; continue; }
    const t = C.legTimes(res, l);
-   if (prev && t.dep < C.legTimes(res, prev).arr + walk + 1 - .01) return false;
+   if (prev && t.dep < C.legTimes(res, prev).arr + walk + (C.xferOf(prev, l) ? 0 : 1) - .01) return false;
    prev = l; walk = 0;
   }
   return true;
@@ -1987,7 +2048,7 @@ MG.jtsk = function(ex, ny, H){
    if (l.walk) { if (l.from >= 0 && l.dur > 0) h += '<div class="st xfer"><span class="st-rail"></span><div class="st-b"><i class="fa-solid fa-person-walking"></i> Přestup pěšky ' + l.dur + ' min · ' + H(nm(l.from)) + ' → ' + H(nm(l.to)) + ' · ' + MG.fmtDist(l.dist) + '</div></div>'; continue; }
    const L_ = D.ln.get(l.p.l), info = byLeg.get(l), t = info.t, pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
    const dl = info.x && info.x.d > 0 ? info.x.d : 0;
-   if (prev) { const wait = Math.round(t.dep - A.legTimes(r, prev).arr); h += '<div class="st xfer' + (info.risk ? ' risk' : '') + '"><span class="st-rail"></span><div class="st-b"><i class="fa-solid fa-arrow-right-arrow-left"></i> Přestup – ' + H(D.stName(pb.st)) + (wait > 0 ? ' · čekání ' + wait + ' min' : '') + (info.risk ? '<div class="warn"><i class="fa-solid fa-triangle-exclamation"></i> Přestup je ohrožen – předchozí spoj má zpoždění. Rezerva ' + Math.round(info.slack) + ' min.</div>' : '') + '</div></div>'; }
+   if (prev) { const wait = Math.round(t.dep - A.legTimes(r, prev).arr); h += '<div class="st xfer' + (info.risk ? ' risk' : '') + '"><span class="st-rail"></span><div class="st-b"><i class="fa-solid fa-arrow-right-arrow-left"></i> Přestup – ' + H(D.stName(pb.st)) + (wait > 0 ? ' · čekání ' + wait + ' min' : '') + (info.risk ? '<div class="warn"><i class="fa-solid fa-triangle-exclamation"></i> Přestup je ohrožen – předchozí spoj má zpoždění. Rezerva ' + Math.round(info.slack) + ' min.</div>' : info.guar ? '<div class="xok">' + H(K.xferTxt(info.guar, l)) + '</div>' : '') + '</div></div>'; }
    const mids = l.p.s.slice(l.bi + 1, l.ai).map(pg => { const pl = D.pl.get(pg); return pl ? D.stName(pl.st) : ''; });
    const kn = ({metro: 'Metro', tram: 'Tramvaj', trol: 'Trolejbus', mhd: 'Autobus', regio: 'Autobus', mezi: 'Dálkový autobus', vlak: 'Vlak', lan: 'Lanovka', lod: 'Přívoz'})[L_.k] || '';
    h += '<div class="st ride" style="--lc:' + L_.c + '"><span class="st-rail"></span><div class="st-b"><div class="st-top">' + legChip(l) + '<span class="st-dir">' + H(kn) + ' směr ' + H(D.headsign(l.p, l.j)) + '</span>' + A.dlBadge(info.x) + '</div>' +
@@ -2348,7 +2409,7 @@ MG.jtsk = function(ex, ny, H){
      for (const l of cn.legs) {
       if (l.walk) { if (l.from >= 0 && l.dur > 0) legs.push({type: 'walk_transfer', minutes: l.dur, from_stop: nm(l.from), to_stop: nm(l.to)}); continue; }
       const L_ = D.ln.get(l.p.l), x = byL.get(l), pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
-      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined}, liveOut(x.x)));
+      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined, transfer_note: x.guar ? A.xferTxt(x.guar, l) : undefined}, liveOut(x.x)));
      }
      if (cn.egress > 0) legs.push({type: 'walk', minutes: cn.egress, to: to.name});
      return {leave_at: MG.hm2(dep), arrive_at: MG.hm2(arr), duration_min: Math.round(arr - dep), transfers: rides.length - 1, legs};
@@ -2415,7 +2476,7 @@ MG.jtsk = function(ex, ny, H){
   'Zásady:\n' +
   '- Odjezdy, spojení, zpoždění, pěší trasy a počasí nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
-  '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk.\n' +
+  '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk. Když má jízda transfer_note, je to návaznost podle jízdního řádu (spoj počká, nebo vůz pokračuje jako další linka) – přestup neoznačuj jako ohrožený ani nenavazující a transfer_note zmiň.\n' +
   '- Jízdné, ceny jízdenek, tarify a nákup jízdenek neřešíš a nemáš o nich údaje. Na takovou otázku jednou větou odpověz, že jízdné mhdGO neuvádí a aktuální ceny a způsob nákupu jsou na webu dopravce nebo integrovaného systému kraje. Ceny nehledej, neodhaduj a neraď, kde nebo jak jízdenku koupit ani jak ji zaplatit.\n' +
   '- „Domů“, „Práce“ a podobné jsou uložená Moje místa – předej je nástrojům rovnou jako místo. „Odsud“ nebo „moje poloha“ je aktuální poloha uživatele.\n' +
   '- Když chybí podstatná informace (odkud, kam), zeptej se jednou krátkou otázkou.\n' +

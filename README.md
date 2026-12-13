@@ -26,7 +26,11 @@ vlna se zrnem, tenké bílé písmo Poppins velkými písmeny. Vzhled: Nastaven�
   jiný čas a den, rozbalení spoje se zastávkami, spojení odsud.
 - **Hledat** – **Spojení** (odkud/kam, prohození, odjezd teď / čas / příjezd, jen pěšky, filtry *Bez přestupu*, *Jen MHD*,
   *Málo chůze*, sdílení, *Dřívější / Další spoje*, živé zpoždění, ohrožené přestupy) a **Zastávky**. Adresy a místa hledá
-  Photon **česky** (`lang=default` = místní názvy; dřív byl nastavený `lang=de`, proto se ukazovalo Troppau, Prag…).
+  Photon bez parametru `lang` (Photon 1.x jazykové indexy zrušil a `lang=default` odmítá chybou 400 – názvy jsou místní, česky);
+  když Photon nejde, zkusí se Nominatim (jen po potvrzení) a geokódování Esri.
+- **Návaznosti spojů** z CIS JŘ (`transfers.txt`, ~98 tisíc v celé ČR): *vůz pokračuje jako další linka* (např. 201 → 203
+  v Opavě – zůstává se sedět, počítá se jako „přímo“) a *spoj počká* (garantovaný přestup, nejvýš N min). Takový přestup
+  se nehlásí jako nenavazující ani ohrožený (u „spoj počká“ až když zpoždění přesáhne dobu čekání).
 - **Detail spojení** – časová osa, posun jednotlivého úseku na dřívější/pozdější spoj (« »), pěší úseky, dopravce.
 - **Mapa** – podklady **Mapbox** jako v OpavaGO (*Mapa* světlá/tmavá podle vzhledu, *Základní*, *Satelit*); bez Mapbox tokenu
   Esri (funguje bez klíče). Tlačítkem **3D** se přepne na 3D mapu **Mapbox Standard** s 3D budovami, světlem podle skutečné
@@ -176,6 +180,7 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
    a `national.py` – celostátní `cz.json` a dlaždice tras `shp/`
    `osm_routes.py` – trasy autobusů, trolejbusů a tramvají po relacích linek z OSM (po úsecích mezi zastávkami) a přepočet
    úseků, které vedou po zrušených (`was:highway` u přeřazené silnice), polních, pěších nebo zakázaných cestách
+   `navaznosti.py` – návaznosti spojů z `transfers.txt` CIS JŘ (typ 1 spoj počká, typ 4 vůz pokračuje) → `nv.json`
 7. `bedekr.py` – památky z Wikidat
 8. `app/build.py` – sestavení `mhdgo-lite.html` z `app/`; `mhdgo.html` a `index.html` staví `web/` (`npm run build`)
 
@@ -187,4 +192,4 @@ verze bez mapy je `app/lite.html`, `app/css/lite.css`, `app/js/lite.js` a `pytho
 Lokálně: `python3 -m http.server` v kořeni repozitáře a otevřít `http://localhost:8000/mhdgo.html`.
 
 Licence dat: CIS JŘ (veřejná data), PID (CC BY 4.0), OpenStreetMap (ODbL), Wikidata (CC0), Wikipedie/Commons (CC BY-SA, autoři u fotografií).
-Počasí: Open-Meteo (CC BY 4.0). Pěší trasy: Valhalla nad OpenStreetMap. Hledání adres: Photon (komoot).
+Počasí: Open-Meteo (CC BY 4.0). Pěší trasy: Valhalla nad OpenStreetMap. Hledání adres: Photon (komoot), Nominatim (OSM), záloha Esri World Geocoding (výsledky se neukládají).

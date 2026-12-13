@@ -73,10 +73,17 @@
      if (prev < INF && D.canBoard(p, i)) {
       const lab0 = lab[k - 1][s];
       const chg = lab0 && lab0.p ? (q.train || (D.ln.get(lab0.p.l) || {}).k === 'vlak' ? 4 : 2) : 0;
-      const ready = prev + chg;
-      if (!trip || trip.base + p.dep[trip.prof][i] >= ready) {
+      const ready = prev + chg, curDep = trip ? trip.base + p.dep[trip.prof][i] : INF;
+      let bestTrip = trip, bestDep = curDep;
+      /* návaznost z jízdního řádu (spoj počká, nebo vůz pokračuje jako tato linka): stačí příjezd, bez rezervy na přestup */
+      if (lab0 && lab0.p && curDep > prev + .01) for (const e of D.navOf(lab0.p, lab0.j)) {
+       if (e.tp !== p.i || e.tk !== i) continue;
+       const j2 = e.tj, d = lab0.day; if (j2 >= nt || !D.svcOn(T[3 * j2 + 2], d)) continue;
+       const base = T[3 * j2] + (d - qday) * 1440, prof = T[3 * j2 + 1], dep = base + p.dep[prof][i];
+       if (dep >= prev - .01 && dep < bestDep) { bestDep = dep; bestTrip = {j: j2, d, base, prof, bi: i, bs: s}; }
+      }
+      if (curDep >= ready) {
        /* nejdřívější spoj s odjezdem >= ready */
-       let bestTrip = trip, bestDep = trip ? trip.base + p.dep[trip.prof][i] : INF;
        for (let dd = -1; dd <= 1; dd++) {
         const d = qday + dd, off = dd * 1440, lim = ready - off - q.mx[i];
         let lo = 0, hi = nt; while (lo < hi) { const m = (lo + hi) >> 1; if (T[3 * m] < lim) lo = m + 1; else hi = m; }
@@ -88,8 +95,8 @@
          bestDep = dep; bestTrip = {j, d, base: st + off, prof, bi: i, bs: s};
         }
        }
-       if (bestTrip && bestTrip !== trip) trip = bestTrip;
       }
+      if (bestTrip && bestTrip !== trip) trip = bestTrip;
      }
     }
    }
@@ -128,7 +135,7 @@
  R.search = async (from, to, ymd, t, opt) => {
   opt = opt || {};
   const oks = new Set([D.okresAt(from.lat, from.lon), D.okresAt(to.lat, to.lon)].filter(x => x >= 0));
-  await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {})]));
+  await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {}), D.loadNav()]));
   const n = R.net();
   const qday = D.dayIdx(ymd);
   /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */

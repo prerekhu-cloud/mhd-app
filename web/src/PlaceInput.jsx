@@ -151,8 +151,8 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
   const v = text.trim();
   if (!towns && hi < 0 && v.length >= 3 && addrFor.current !== v) {
    const my = ++sub.current; setAst('load');
-   /* nejvýš 5 s – pak bez adres (zastávky a obce) */
-   const [base, ad] = await Promise.all([suggestPlaces(v, {me, near}), Promise.race([suggestAddr(v, {near}), new Promise(r => setTimeout(() => r(Object.assign([], {failed: true})), 5000))])]);
+   /* nejvýš 10 s – pak bez adres (zastávky a obce) */
+   const [base, ad] = await Promise.all([suggestPlaces(v, {me, near}), Promise.race([suggestAddr(v, {near}), new Promise(r => setTimeout(() => r(Object.assign([], {failed: true})), 10000))])]);
    if (my !== sub.current || textNow.current.trim() !== v) return;      /* mezitím psal dál nebo hledal znovu */
    setAst(ad.failed ? 'fail' : ''); if (!ad.failed) addrFor.current = v;
    const list = mergeAddr(base, ad.failed ? [] : ad, /\d|,/.test(v));

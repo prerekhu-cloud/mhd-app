@@ -31,7 +31,7 @@ export const alertId = (R, c) => {
 };
 
 /* jízdy spojení ve tvaru, který čte server (časy v ms, klíče pro živé zpoždění, body trasy s minutami od odjezdu) */
-export const buildLegs = (R, c) => c.legs.filter(l => !l.walk).map(l => {
+export const buildLegs = (R, c) => c.legs.filter(l => !l.walk).map((l, i, rs) => {
  const L = D.ln.get(l.p.l) || {}, t = C.legTimes(R, l), p = l.p, prof = l.prof, head = D.headsign(p, l.j);
  const pts = [];
  for (let k = l.bi; k <= l.ai; k++) { const pl = D.pl.get(p.s[k]); if (pl) pts.push([+pl.lat.toFixed(5), +pl.lon.toFixed(5), p.arr[prof][k] - p.dep[prof][l.bi]]); }
@@ -42,7 +42,9 @@ export const buildLegs = (R, c) => c.legs.filter(l => !l.walk).map(l => {
   from: D.stName(D.pl.get(p.s[l.bi]).st), to: D.stName(D.pl.get(p.s[l.ai]).st), head,
   dep: msOf(R.ymd, t.dep), arr: msOf(R.ymd, t.arr),
   lv: {n: train && num ? String(num) : '', cis: (L.cis || []).map(String), spoj: p.c ? +p.c[l.j] || 0 : 0, line: String(L.n || ''), sys: L.sys || '', city: L.city || '', head, odis: /ODIS/.test(L.sys || '')},
-  pts: pp
+  pts: pp,
+  /* vůz sem pokračuje z předchozí jízdy (návaznost z jízdního řádu) – cestující zůstává sedět */
+  cont: i > 0 && (C.xferOf(rs[i - 1], l) || {}).t === 4 ? 1 : undefined
  };
 });
 
@@ -62,13 +64,13 @@ export function alertText(a, now, delays) {
  for (let i = 0; i < L.length; i++) {
   const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
   const head = g.kind + ' ' + g.line;
-  if (nowM <= depM) {
+  if (nowM <= depM && !g.cont) {
    const m = depM - nowM;
    return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: za(m) + ' odjezd' + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : head + '\n' + tm(g.dep, pos(di)) + ' ' + g.from + '\n' + tm(g.arr, pos(di)) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, nx = L[i + 1];
-   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: za(m) + (nx ? ' přestup' : ' příjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : '→ ' + tm(g.arr, pos(di)) + ' ' + g.to};
+   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: za(m) + (nx ? (nx.cont ? ' pokračuje jako ' + nextLab(g, nx) : ' přestup') : ' příjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : '→ ' + tm(g.arr, pos(di)) + ' ' + g.to};
   }
  }
  const g = L[L.length - 1];

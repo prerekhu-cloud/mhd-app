@@ -19,12 +19,11 @@ const HELP = [
 ];
 export default function Settings({help}) {
  const nav = useNav(); useMGEvent(['live', 'mapbox']);
- const [theme, setTheme] = useStored('v2-theme2', 'auto'), [anim, setAnim] = useStored('v2-anim', true);
+ const [theme, setTheme] = useStored('v2-theme2', 'auto');
  return <div className="page settings">
   <PageHead eyebrow={<Brand />} title={help ? 'Návod' : 'Nastavení'} icon={<Ic n={help ? 'fa-circle-question' : 'fa-sliders'} />} onClose={nav.pop} />
   {!help ? <div className="card">
    <div className="set-row"><span><b>Vzhled</b></span><div className="seg2">{[['auto', 'Podle systému'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)}>{l}</button>)}</div></div>
-   <div className="set-row"><span><b>Animované pozadí</b></span><button className={'tgl' + (anim ? ' on' : '')} role="switch" aria-checked={anim} aria-label="Animované pozadí" onClick={() => setAnim(!anim)} /></div>
   </div> : null}
   <div className="sec-t">{help ? 'Jak na to' : 'Návod'}</div>
   {HELP.map(([ic, t, d]) => <div key={t} className="card help"><Ic n={ic} /><div><b>{t}</b><p>{d}</p></div></div>)}

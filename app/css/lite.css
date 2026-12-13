@@ -186,6 +186,7 @@ body.dark #tabs .ai-tab.on{color:#a58bff}
 .st.walk .st-b,.st.xfer .st-b{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;color:var(--mut)}
 .st.risk .st-b{color:var(--bad)}
 .warn{flex-basis:100%;background:var(--bad-s);color:var(--bad);border-radius:10px;padding:7px 10px;font-weight:700;font-size:13px}
+.xok{flex-basis:100%;color:var(--ok);font-weight:700;font-size:13px}
 .st-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.st-dir{font-weight:700;font-size:13.5px;flex:1;min-width:0}
 .st-stop{display:flex;align-items:center;gap:9px}.st-stop .tm{font-weight:800;font-variant-numeric:tabular-nums;min-width:44px}.st-stop .tm s{color:var(--faint);font-weight:600}
 .st-stop b{font-weight:700;min-width:0}

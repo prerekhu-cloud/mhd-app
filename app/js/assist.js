@@ -70,8 +70,11 @@
   if (p.osm_key === 'place' || /^(city|district|locality)$/.test(p.type || '')) return {ic: 'fa-city', what: /^(city|town|village)$/.test(p.osm_value) ? 'obec' : /^(suburb|quarter|neighbourhood|hamlet|isolated_dwelling)$/.test(p.osm_value) ? 'část obce' : ''};
   return {ic: 'fa-location-dot', what: ''};
  };
- const photonQ = async (q, n, ref) => {
-  const j = await tfetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06', 6000);
+ const photonQ = async (q, n, ref, plain) => {
+  /* bez parametru lang: Photon 1.x zrušil jazykové indexy a hodnotu „default“ odmítá (HTTP 400) – jazyk určí hlavička prohlížeče.
+     Druhý pokus jen s dotazem a polohou, kdyby server odmítl i ohraničení */
+  const u = MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4);
+  const j = await tfetch(plain ? u : u + '&bbox=12.09,48.55,18.86,51.06', 6000);
   const seen = new Set(), out = [];
   for (const f of (j.features || [])) {
    const p = f.properties || {};
@@ -99,13 +102,29 @@
    const name = x.name && x.name !== road && x.name !== city ? x.name : street || city || String(x.display_name || '').split(',')[0];
    return {kind: 'addr', addr: true, name, sub: uniq([x.name && street && name !== street ? street : '', a.suburb || a.city_district || a.quarter || '', city]).filter(y => y !== name).join(', '), lat: +x.lat, lon: +x.lon}; }).filter(x => x.name && isFinite(x.lat));
  };
+ /* záloha, když Photon nejde: geokódování Esri (bez klíče, výsledky se neukládají – jako v OpavaGO) */
+ const AG_KIND = {PointAddress: ['fa-house', 'adresa'], StreetAddress: ['fa-house', 'adresa'], Subaddress: ['fa-house', 'adresa'], StreetName: ['fa-road', 'ulice'],
+  Locality: ['fa-city', 'obec'], PostalLoc: ['fa-city', 'obec'], POI: ['fa-location-dot', '']};
+ const arcgisQ = async (q, n, ref) => {
+  const j = await tfetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&forStorage=false&langCode=CS&sourceCountry=CZE&maxLocations=' + n +
+   '&outFields=Addr_type,PlaceName,Place_addr,City,Type&location=' + ref.lon.toFixed(4) + ',' + ref.lat.toFixed(4) + '&singleLine=' + encodeURIComponent(q), 6000);
+  const seen = new Set();
+  return (j.candidates || []).filter(c => c.location && isFinite(c.location.y) && c.score >= 75).map(c => {
+   const a = c.attributes || {}, kd = AG_KIND[a.Addr_type] || ['fa-location-dot', ''], city = a.City || '';
+   const head = String(c.address || '').split(',')[0].trim();
+   const name = a.Addr_type === 'POI' && a.PlaceName ? a.PlaceName : head || a.PlaceName || city;
+   const sub = uniq([a.Addr_type === 'POI' ? String(a.Place_addr || '').split(',')[0].trim() : '', city]).filter(x => x !== name).join(', ');
+   return {kind: 'addr', addr: true, name, ic: kd[0], what: kd[1], sub, lat: c.location.y, lon: c.location.x};
+  }).filter(x => { const k = MG.fold(x.name) + '|' + MG.fold(x.sub); if (!x.name || seen.has(k)) return false; seen.add(k); return true; });
+ };
  /* live = našeptávání při psaní: jen Photon (Nominatim našeptávání podle svých pravidel nedovoluje – jen dohledání po potvrzení) */
  C.geocode = async (q, n, ref0, live) => {
   n = n || 5; const ref = ref0 || C.refPt(), key = MG.fold(q) + '|' + n;
   if (geoCache.has(key)) return geoCache.get(key);
   let out = null;
-  for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref); } catch (_) {} }
+  for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref, k > 0); } catch (_) {} }
   if (!live && (!out || !out.length)) { try { const nm = await nominatimQ(q, n); if (nm.length || !out) out = nm; } catch (_) {} }
+  if (!out || (!out.length && !live)) { try { const ag = await arcgisQ(q, n, ref); if (ag.length || !out) out = ag; } catch (_) {} }
   if (!out) { const f = []; f.failed = true; return f; }
   if (out.length || !live) geoCache.set(key, out); if (geoCache.size > 200) geoCache.delete(geoCache.keys().next().value);
   return out;
@@ -115,7 +134,7 @@
  C.revGeo = async (lat, lon) => {
   const k = lat.toFixed(3) + ',' + lon.toFixed(3); if (revCache.has(k)) return revCache.get(k);
   try {
-   const r = await fetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&lang=default&limit=1');
+   const r = await fetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&limit=1');
    const j = await r.json(), p = ((j.features || [])[0] || {}).properties || {};
    const city = p.city || p.town || p.village || p.county || '';
    const out = {name: p.district || p.locality || p.suburb || p.name || p.street || city, city};
@@ -125,7 +144,7 @@
  /* adresa místa (Photon reverse): „Strossmayerova 12, Opava“ – pro sdílení hledání z Moje poloha */
  C.revAddr = async (lat, lon) => {
   try {
-   const j = await tfetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&lang=default&limit=1', 6000);
+   const j = await tfetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&limit=1', 6000);
    const p = ((j.features || [])[0] || {}).properties || {}, city = p.city || p.town || p.village || '';
    const head = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : p.name || '';
    const name = uniq([head, city]).join(', ');
@@ -198,10 +217,25 @@
    const a = out[i - 1], b = out[i];
    const da = a.x && a.x.d > 0 ? a.x.d : 0, db = b.x && b.x.d > 0 ? b.x.d : 0;
    const walk = c.legs.slice(c.legs.indexOf(a.l) + 1, c.legs.indexOf(b.l)).filter(l => l.walk).reduce((s, l) => s + l.dur, 0);
-   const slack = (b.t.dep + db) - (a.t.arr + da) - walk;
-   b.slack = slack; b.risk = da > 0 && slack < 1;
+   const slack = (b.t.dep + db) - (a.t.arr + da) - walk, g = C.xferOf(a.l, b.l);
+   /* návaznost z jízdního řádu: vůz pokračuje (t 4) → nikdy ohrožen; spoj počká (t 1) → ohrožen, až když zpoždění přesáhne dobu čekání */
+   b.slack = slack; b.guar = g; b.risk = da > 0 && slack + (g ? (g.t === 4 || !g.w ? Infinity : g.w) : 0) < 1;
   }
   return out;
+ };
+ /* návaznost mezi dvěma jízdami spojení (null = běžný přestup) */
+ C.xferOf = (a, b) => {
+  if (!a || !b || a.walk || b.walk || a.day !== b.day) return null;
+  const st = (p, k) => (D.pl.get(p.s[k]) || {}).st;
+  for (const e of D.navOf(a.p, a.j)) if (e.tp === b.p.i && e.tj === b.j && st(a.p, e.fk) === st(a.p, a.ai) && st(b.p, e.tk) === st(b.p, b.bi)) return e;
+  return null;
+ };
+ /* popis návaznosti pro přestup na jízdu b (linka b) */
+ C.xferTxt = (g, b) => {
+  if (!g) return '';
+  if (g.t !== 4) return 'návaznost – spoj počká' + (g.w ? ' (nejvýš ' + g.w + ' min)' : '');
+  const L = D.ln.get(b.p.l) || {}, lab = L.k === 'vlak' ? D.trainLabel(L, b.p.n && b.p.n[b.j]) : ({trol: 'trolejbus ', tram: 'tramvaj '}[L.k] || 'linka ') + D.lineText(L);
+  return 'vůz pokračuje jako ' + lab + ' – můžete zůstat sedět';
  };
  /* posun jedné jízdy na předchozí / další spoj mezi stejnými zastávkami (jako OpavaGO); ostatní jízdy zůstanou */
  C.shiftLeg = (res, c, li, dir) => {
@@ -238,7 +272,7 @@
   for (const l of c.legs) {
    if (l.walk) { if (prev) walk += l.dur || 0; continue; }
    const t = C.legTimes(res, l);
-   if (prev && t.dep < C.legTimes(res, prev).arr + walk + 1 - .01) return false;
+   if (prev && t.dep < C.legTimes(res, prev).arr + walk + (C.xferOf(prev, l) ? 0 : 1) - .01) return false;
    prev = l; walk = 0;
   }
   return true;
