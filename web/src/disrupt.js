@@ -30,15 +30,25 @@ function onSegment(a, p, bi, ai) {
 const inPid = pl => { if (!pl) return false; const oi = D.okresAt(pl.lat, pl.lon); const k = oi >= 0 ? D.kraj(oi) : null; return !!(k && PID_KRAJ.has(k.code)); };
 const norm = s => String(s || '').replace(/\s+/g, '').toUpperCase();
 
-/* železniční hlášení (ČD): stanice jmenované v nadpisu („Výluka Opava východ - Ostrava-Svinov“, „Kolín - Pardubice hl.n.“).
-   Vlak musí na úseku od nástupu po výstup projet aspoň dvěma z nich (jmenuje-li nadpis jen jednu, tou jednou) */
-let stSet = null, stN = -1;
-const stNames = () => { if (stSet && stN === D.st.size) return stSet; stSet = new Set(); for (const g of D.st.keys()) stSet.add(MG.fold(D.stName(g))); stN = D.st.size; return stSet; };
-const abbr = x => x.replace(/\bhl n\b/g, 'hlavni nadrazi').replace(/\bzast\b/g, 'zastavka');
-function railSt(a) {
- const S = stNames(); if (a._stn && a._stnN === S.size) return a._stn;
- const out = new Set();
- for (const x of places(a.title).map(abbr)) { const w = x.split(' '); for (let i = 0; i < w.length; i++) { const suf = w.slice(i).join(' '); if (S.has(suf)) { out.add(suf); break; } } }
+/* železniční hlášení (ČD): stanice jmenované v nadpisu a textu („Překážka na trati – Trať 021: úsek Častolovice – Kostelec
+   nad Orlicí“, „Kolín - Pardubice hl.n.“). Hledají se jen mezi stanicemi, kde staví vlaky. Vlak musí na úseku od nástupu
+   po výstup projet aspoň dvěma z nich (jmenuje-li hlášení jen jednu, tou jednou) */
+let trSet = null, trN = -1;
+const trainStations = () => {
+ if (trSet && trN === D.pt.size) return trSet;
+ trSet = new Set();
+ for (const p of D.pt.values()) { const L = D.ln.get(p.l); if (!L || L.k !== 'vlak') continue; for (const s of p.s) { const pl = D.pl.get(s); if (pl) trSet.add(MG.fold(D.stName(pl.st))); } }
+ trN = D.pt.size; return trSet;
+};
+const abbr = x => x.replace(/\bhl n\b/g, 'hlavni nadrazi').replace(/\bzast\b/g, 'zastavka').replace(/\bn\b/g, 'nad');
+export function railSt(a) {
+ const S = trainStations(); if (a._stn && a._stnN === S.size) return a._stn;
+ const w = abbr(MG.fold(a.title + ' ' + (a.text || ''))).split(' '), out = new Set();
+ for (let i = 0; i < w.length; i++) for (let n = 6; n >= 1; n--) {
+  if (i + n > w.length) continue;
+  const g = w.slice(i, i + n).join(' ');
+  if (g.length >= 3 && S.has(g)) { out.add(g); i += n - 1; break; }
+ }
  a._stn = [...out]; a._stnN = S.size; return a._stn;
 }
 function railOnSegment(a, p, bi, ai) {
