@@ -4,8 +4,8 @@ import os
 H = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(H)
 rd = lambda p: open(os.path.join(H, p), encoding='utf-8').read()
 logo = rd('assets/logo.svg').strip()
-# ---- verze bez mapy: odjezdy, spojení, navigace, počasí, jízdné, Moje místa, AI rádce ----
-LJS = ['util.js', 'krovak.js', 'data.js', 'live.js', 'raptor.js', 'assist.js', 'tickets.js', 'lite.js', 'lite-ai.js']
+# ---- verze bez mapy: odjezdy, spojení, navigace, počasí, Moje místa, AI rádce ----
+LJS = ['util.js', 'krovak.js', 'data.js', 'live.js', 'raptor.js', 'assist.js', 'lite.js', 'lite-ai.js']
 lite = rd('lite.html')
 lite = lite.replace('@ICON96@', rd('assets/icon96.b64').strip()).replace('@ICON512@', rd('assets/icon512.b64').strip()).replace('@LOGO@', logo)
 lite = lite.replace('/*@CSS@*/', rd('css/lite.css'))

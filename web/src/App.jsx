@@ -14,7 +14,6 @@ import Favorites from './screens/Favorites.jsx';
 import More from './screens/More.jsx';
 import Advisor from './screens/Advisor.jsx';
 import Weather from './screens/Weather.jsx';
-import Tickets from './screens/Tickets.jsx';
 import Settings from './screens/Settings.jsx';
 import MapScreen from './screens/MapScreen.jsx';
 import Alerts from './screens/Alerts.jsx';
@@ -226,7 +225,7 @@ export default function App() {
  }, [ready]);
  let page = null;
  if (top) {
-  const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, tix: Tickets, set: Settings, alerts: Alerts, acct: Account}[top.type];
+  const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account}[top.type];
   page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '')} {...top} /> : null;
  } else {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];

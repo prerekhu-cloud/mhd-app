@@ -10,7 +10,6 @@ export default function More() {
   ['Odjezdy', 'fa-clock', 'green', () => nav.openDeps()],
   ['Najít zastávku', 'fa-location-dot', 'blue', () => { nav.setSearch(s => ({...s, mode: 'stops'})); nav.setTab('search'); }],
   ['Pan Linka', 'fa-lightbulb', 'linka', () => nav.openAI()],
-  ['Jízdné', 'fa-ticket', 'amber', () => nav.open('tix')],
   ['Účet', 'fa-user', 'violet', () => nav.open('acct')],
   ['Nastavení', 'fa-sliders', 'gray show-sm', () => nav.open('set')],   /* jen na úzkých telefonech, kde nahoře tlačítko není */
   ['Návod', 'fa-circle-question', 'gray', () => nav.open('set', {help: true})]

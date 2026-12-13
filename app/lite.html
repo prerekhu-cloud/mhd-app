@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f4ebe2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="mhdGO">
-<meta name="description" content="mhdGO bez mapy – odjezdy se živým zpožděním, vyhledávání spojení, navigace na zastávku, počasí, jízdné, Moje místa a AI rádce pro celou Českou republiku.">
+<meta name="description" content="mhdGO bez mapy – odjezdy se živým zpožděním, vyhledávání spojení, navigace na zastávku, počasí, Moje místa a AI rádce pro celou Českou republiku.">
 <title>mhdGO – odjezdy a spojení</title>
 <link rel="icon" type="image/png" sizes="96x96" href="data:image/png;base64,@ICON96@">
 <link rel="apple-touch-icon" href="data:image/png;base64,@ICON512@">
@@ -31,7 +31,6 @@
  <button type="button" data-view="conn" role="tab"><i class="fa-solid fa-route"></i><span>Spojení</span></button>
  <button type="button" data-view="ai" role="tab" class="ai-tab"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Rádce</span></button>
  <button type="button" data-view="wx" role="tab"><i class="fa-solid fa-cloud-sun"></i><span>Počasí</span></button>
- <button type="button" data-view="tix" role="tab"><i class="fa-solid fa-ticket"></i><span>Jízdné</span></button>
 </nav>
 <main id="main">
  <section class="view" id="v-dep" hidden>
@@ -59,10 +58,6 @@
   <h1 class="vt">Počasí <small id="wx-place"></small></h1>
   <div class="sbox"><div class="srch"><i class="fa-solid fa-magnifying-glass"></i><input id="wq" placeholder="Počasí jinde – město nebo zastávka" autocomplete="off"><button type="button" class="ib" id="wq-me" title="Moje poloha"><i class="fa-solid fa-location-crosshairs"></i></button></div><div class="sug" id="wq-sug" hidden></div></div>
   <div id="wx-body"></div>
- </section>
- <section class="view" id="v-tix" hidden>
-  <h1 class="vt">Jízdné</h1>
-  <div id="tix-body"></div>
  </section>
 </main>
 <div id="sheet" hidden></div>

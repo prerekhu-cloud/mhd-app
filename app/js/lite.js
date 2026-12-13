@@ -1,4 +1,4 @@
-/* ===== mhdGO bez mapy – odjezdy, spojení, navigace na zastávku, počasí, jízdné, Moje místa =====
+/* ===== mhdGO bez mapy – odjezdy, spojení, navigace na zastávku, počasí, Moje místa =====
  Jádro (data.js, raptor.js, live.js) je stejné jako v mapové verzi; živé polohy se stahují pro okolí
  vybrané zastávky / spojení a slouží ke zpoždění v odjezdech i ve spojeních. */
 (function(){
@@ -379,11 +379,7 @@
    prev = l;
   }
   if (c.egress > 0) h += '<div class="st walk"><span class="st-rail"></span><div class="st-b"><i class="fa-solid fa-flag-checkered"></i> Pěšky ' + c.egress + ' min do cíle ' + H(r.to.name) + '</div></div>';
-  const sys = MG.tickets.forPoint(r.from.lat, r.from.lon), sys2 = MG.tickets.forPoint(r.to.lat, r.to.lon);
-  h += '<div class="pl-tix"><i class="fa-solid fa-ticket"></i><span>Jízdné: ' + (sys ? '<b>' + H(sys.name) + '</b>' + (sys2 && sys2 !== sys ? ' → <b>' + H(sys2.name) + '</b>' : '') : 'podle dopravce') + '</span><button type="button" class="btn xs" id="pl-tix">Ceny a nákup</button></div>';
-  const fn = r.from.st != null ? D.stName(r.from.st) : (c.acc && c.acc[0] != null ? nm(c.acc[0]) : r.from.name), tn = r.to.st != null ? D.stName(r.to.st) : nm(c.end);
-  h += '<div class="pl-note">Podle jízdního řádu CIS JŘ' + (LV.on ? '; zpoždění ze živých poloh vozidel (~ = odhad z polohy)' : '') + '.</div><a class="idos" target="_blank" rel="noopener" href="' + MG.tickets.idos(fn, tn, r.ymd, dep) + '"><i class="fa-solid fa-arrow-up-right-from-square"></i> Ověřit a koupit v IDOS</a></div>';
-  setTimeout(() => { const b = $('pl-tix'); if (b) b.onclick = () => { A.tixPoint = {lat: r.from.lat, lon: r.from.lon}; A.go('tix'); }; });
+  h += '<div class="pl-note">Podle jízdního řádu CIS JŘ' + (LV.on ? '; zpoždění ze živých poloh vozidel (~ = odhad z polohy)' : '') + '.</div></div>';
   return h;
  }
 
@@ -510,34 +506,6 @@
  }
 
  /* =====================================================================
-  JÍZDNÉ
- ===================================================================== */
- function renderTix() {
-  const el = $('tix-body'); if (!el) return;
-  const TK = MG.tickets;
-  const pt = A.tixPoint || (A.st != null && D.st.get(A.st)) || A.me || null;
-  const sys = pt ? TK.forPoint(pt.lat, pt.lon) : null;
-  const oi = pt ? D.okresAt(pt.lat, pt.lon) : -1;
-  const card = (s, open) => {
-   let h = '<div class="tix' + (open ? ' main' : '') + '"><div class="tx-h"><span class="tx-badge">' + H(s.name) + '</span><span class="tx-n"><b>' + H(s.full) + '</b><small>' + s.kraje.map(k => H((D.kraje.find(x => x.code === k) || {}).name || k)).join(', ') + '</small></span></div>';
-   if (s.tip) h += '<div class="note"><i class="fa-solid fa-circle-info"></i> ' + H(s.tip) + '</div>';
-   if (s.prices) h += '<div class="tx-pr"><div class="tx-pt">' + H(s.prices.title) + ' <small>' + H(s.prices.valid) + '</small></div><table><thead><tr><th></th>' + s.prices.cols.map(c => '<th>' + H(c) + '</th>').join('') + '</tr></thead><tbody>' + s.prices.rows.map(r => '<tr><td>' + H(r[0]) + '</td>' + r.slice(1).map(v => '<td><b>' + v + ' Kč</b></td>').join('') + '</tr>').join('') + '</tbody></table>' + (s.prices.note ? '<small class="mut">' + H(s.prices.note) + '</small>' : '') + '</div>';
-   else h += '<div class="tx-np"><i class="fa-solid fa-scale-balanced"></i> Ceny se liší podle zón a typu jízdenky – aktuální ceník najdeš na oficiálním webu.</div>';
-   h += '<div class="tx-buy">' + s.buy.map(b => '<div><i class="fa-solid ' + b[0] + '"></i><span><b>' + H(b[1]) + '</b>' + (b[2] ? '<small>' + H(b[2]) + '</small>' : '') + '</span></div>').join('') + '</div>';
-   h += '<div class="tx-links">' + (s.web ? '<a class="btn sm pri" target="_blank" rel="noopener" href="' + s.web + '"><i class="fa-solid fa-globe"></i> ' + H(s.web.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '')) + '</a>' : '') + (s.links || []).map(l => '<a class="btn sm" target="_blank" rel="noopener" href="' + l[1] + '"><i class="fa-solid fa-arrow-up-right-from-square"></i> ' + H(l[0]) + '</a>').join('') + '</div></div>';
-   return h;
-  };
-  let h = '<div class="tx-where"><i class="fa-solid fa-location-dot"></i> ' + (pt ? (oi >= 0 ? 'okres ' + H(okName(oi)) + ' · ' + H(D.kraj(oi).name) : 'mimo ČR') : 'poloha neznámá – vyber kraj níže') + '</div>';
-  if (sys) h += card(sys, true);
-  h += '<div class="tix-ai"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Nevíš, jakou jízdenku koupit? Rádce dohledá aktuální cenu konkrétní cesty na oficiálních webech.</span><button type="button" class="btn sm pri" id="tix-ask">Zeptat se</button></div>';
-  h += '<div class="sec-t">Vlaky</div><div class="tx-tr">' + TK.TRAINS.map(t => '<a target="_blank" rel="noopener" href="' + t[1] + '"><b>' + H(t[0]) + '</b><small>' + H(t[2]) + '</small><i class="fa-solid fa-arrow-up-right-from-square"></i></a>').join('') + '</div><small class="mut">Ve vlacích v krajích obvykle platí i jízdenky integrovaného systému – podrobnosti v tarifu kraje.</small>';
-  h += '<div class="sec-t">Ostatní kraje</div>' + TK.SYS.filter(s => s !== sys).map(s => '<details class="tx-other"><summary><span class="tx-badge">' + H(s.name) + '</span>' + H(s.full) + '</summary>' + card(s, false) + '</details>').join('');
-  h += '<div class="pl-note">Ceny uvádíme jen tam, kde jsou ověřené z platného tarifu (stav k listopadu 2026). Cenu konkrétního spojení ukáže IDOS nebo e-shop dopravce.</div>';
-  el.innerHTML = h;
-  $('tix-ask').onclick = () => { A.go('ai'); MG.ai && MG.ai.prefill('Kolik bude stát jízdenka ' + (C.from && C.to ? 'z ' + C.from.name + ' do ' + C.to.name : 'na cestu po městě') + ' a kde ji nejlépe koupím?'); };
- }
-
- /* =====================================================================
   okna (sheet), nastavení, Moje místa
  ===================================================================== */
  function openSheet(id, html) {
@@ -606,8 +574,6 @@
   if (v === 'dep') renderDep();
   if (v === 'conn') { renderConnFavs(); renderConn(); }
   if (v === 'wx') { renderWx(); loadWx(); }
-  if (v === 'tix') renderTix();
-  if (v !== 'tix') A.tixPoint = null;
   if (v === 'ai' && MG.ai) MG.ai.show();
   MG.store.set('lite-view', v);
   window.scrollTo(0, 0);
@@ -631,7 +597,7 @@
   if (A.perm === 'granted') await Promise.race([A.locate(true), MG.sleep(5000)]);
   if (A.me) await A.ensureAt(A.me.lat, A.me.lon);
   const v0 = MG.store.get('lite-view', 'dep');
-  A.go(['dep', 'conn', 'ai', 'wx', 'tix'].includes(v0) ? v0 : 'dep');
+  A.go(['dep', 'conn', 'ai', 'wx'].includes(v0) ? v0 : 'dep');
   if (A.view !== 'dep') renderDep();
   LV.start(); updPill();
   loadWx(); setInterval(() => loadWx(), 15 * 60000);

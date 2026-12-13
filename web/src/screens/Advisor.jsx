@@ -1,5 +1,5 @@
 /* Pan Linka – AI rádce jako Pávek v OpavaGO: funguje automaticky přes worker (klíč je jen na Cloudflare),
-   odpovídá z jízdních řádů, živých dat, počasí a jízdného a pod odpovědí nabídne tlačítka (spojení, odjezdy, trasa…) */
+   odpovídá z jízdních řádů, živých dat a počasí a pod odpovědí nabídne tlačítka (spojení, odjezdy, trasa…) */
 import React, {useEffect, useRef, useState} from 'react';
 import {gsap} from 'gsap';
 import {MG, AI, C} from '../core.js';
@@ -8,8 +8,8 @@ import {LINKA_IMG} from '../linka-img.js';
 import {useNav} from '../App.jsx';
 import TextType from '../bits/TextType.jsx';
 
-const NAVRHY = ['Jak se dostanu domů?', 'Co mi jede z nejbližší zastávky?', 'Stihnu přestup, když má spoj zpoždění?', 'Budu dnes potřebovat deštník?', 'Kolik stojí jízdenka a kde ji koupím?'];
-const ACT = {conn: ['fa-route', 'Spojení'], deps: ['fa-clock', 'Odjezdy'], walk: ['fa-person-walking', 'Trasa pěšky'], wx: ['fa-cloud-sun', 'Počasí'], tix: ['fa-ticket', 'Jízdné']};
+const NAVRHY = ['Jak se dostanu domů?', 'Co mi jede z nejbližší zastávky?', 'Stihnu přestup, když má spoj zpoždění?', 'Budu dnes potřebovat deštník?', 'Jak daleko je to pěšky na zastávku?'];
+const ACT = {conn: ['fa-route', 'Spojení'], deps: ['fa-clock', 'Odjezdy'], walk: ['fa-person-walking', 'Trasa pěšky'], wx: ['fa-cloud-sun', 'Počasí']};
 
 function Acts({acts}) {
  const nav = useNav(), [busy, setBusy] = useState(-1);
@@ -20,12 +20,11 @@ function Acts({acts}) {
    else if (a.k === 'deps') { if (!a.stop || /nejbli|odsud|tady|poloh/i.test(a.stop)) nav.openDeps(); else { const p = await AI.resolve(a.stop); if (p.st != null) nav.openStop(p.st); else { const n = await C.nearestStops(p.lat, p.lon, 1, 2000); n.length ? nav.openStop(n[0][1].g) : nav.openDeps(); } } }
    else if (a.k === 'walk') { const t = await AI.resolve(a.to), f = a.from ? await AI.resolve(a.from) : null; nav.openMap({walk: {from: f, to: t}}); }
    else if (a.k === 'wx') nav.open('wx');
-   else if (a.k === 'tix') nav.open('tix');
   } catch (e) { MG.toast && MG.toast(e.message || 'Nepodařilo se otevřít'); }
   setBusy(-1);
  };
  const label = a => a.k === 'conn' ? (a.from ? a.from + ' → ' : '') + a.to : a.k === 'deps' ? (a.stop && !/nejbli/i.test(a.stop) ? a.stop : 'Odjezdy z nejbližší zastávky') : a.k === 'walk' ? 'Pěšky: ' + a.to : ACT[a.k][1];
- return <div className="lk-acts">{acts.map((a, i) => <button key={i} className="btn sm" onClick={() => run(a, i)} disabled={busy === i}><Ic n={ACT[a.k][0]} />{label(a).slice(0, 42)}</button>)}</div>;
+ return <div className="lk-acts">{acts.filter(a => ACT[a.k]).map((a, i) => <button key={i} className="btn sm" onClick={() => run(a, i)} disabled={busy === i}><Ic n={ACT[a.k][0]} />{label(a).slice(0, 42)}</button>)}</div>;
 }
 
 export default function Advisor({q}) {
@@ -47,7 +46,7 @@ export default function Advisor({q}) {
    {empty ? <div className="lk-hello">
     <span ref={mascot} className="lk-big lk-face" role="img" aria-label="Pan Linka"><img src={LINKA_IMG} alt="" /></span>
     <TextType as="h2" className="lk-hi" text={['Dobrý den, jsem pan Linka!']} loop={false} typingSpeed={50} showCursor cursorCharacter="▍" />
-    <p>Poradím se spojením, zpožděním, cestou pěšky na zastávku, počasím i jízdným – kdekoli v Česku.</p>
+    <p>Poradím se spojením, zpožděním, cestou pěšky na zastávku i počasím – kdekoli v Česku.</p>
     <p className="mut">Vidím jízdní řády celé ČR, živé polohy vozidel, vaše Moje místa a počasí. Časy vždy ověřte v odjezdech.</p>
     {!ready ? <div className="card lk-off"><p><Ic n="fa-plug-circle-xmark" /> Pan Linka se teď nemůže připojit. Zkuste to prosím za chvíli.</p><button className="btn sm" onClick={() => { setReady(null); setTries(x => x + 1); }}><Ic n="fa-rotate" /> Zkusit znovu</button></div>
      : <div className="lk-sug">{NAVRHY.map(s => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>}

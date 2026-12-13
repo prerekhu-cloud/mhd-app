@@ -1,12 +1,12 @@
 /* Detail spojení – časová osa jako v OpavaGO, « » posun jízdy na předchozí/další spoj, návaznost přestupů, mapa */
 import React, {useEffect, useRef, useState} from 'react';
-import {MG, D, C, TK, fmtDist, fmtDur, hm, KIND_CZ} from '../core.js';
+import {MG, D, C, fmtDist, fmtDur, hm, KIND_CZ} from '../core.js';
 import {Ic, Info, LineBadge, DelayPill, PageHead, Empty, useStagger, VehBadgeIc} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 import {walkTotal} from './Search.jsx';
 import {BellBtn} from './Alerts.jsx';
-import {CarrierBtn, TripSheet, TicketBtn, buyLink, ticketGroups} from './Trip.jsx';
+import {CarrierBtn, TripSheet} from './Trip.jsx';
 import {shareConn} from '../share.js';
 import {loadDisrupt, disruptFor} from '../disrupt.js';
 
@@ -47,7 +47,6 @@ export default function ConnDetail({i}) {
  const first = rides[0], pb0 = D.pl.get(first.p.s[first.bi]);
  const walkIn0 = c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0), walkIn = real.in ? real.in.min : walkIn0;
  const tDep1 = C.legTimes(R, first).dep, lv0 = lv[0] && lv[0].x && lv[0].x.d > 0 ? lv[0].x.d : 0, leaveAt = tDep1 - walkIn - (walkIn > 0 ? 1 : 0), nowC = C.clk(), today = R.ymd === nowC.ymd, leaveIn = Math.floor(leaveAt - nowC.m);
- const sys = TK && TK.forPoint(S.from.lat, S.from.lon);
  let prev = null, walkBetween = 0;
  return <div className="page conn">
   <PageHead eyebrow={S.from.name + ' → ' + S.to.name} title={MG.hm(dep) + ' – ' + MG.hm(arr)} onClose={nav.pop}
@@ -76,14 +75,13 @@ export default function ConnDetail({i}) {
       {mids.length ? <details className="st-mid"><summary>{czMid(mids.length)} · {fmtDur(t.arr - t.dep)}</summary>{mids.map((x, k) => <div key={k}>{x}</div>)}</details> : <div className="st-mid plain">{czMid(0)} · {fmtDur(t.arr - t.dep)}</div>}
       <div className="st-stop"><span className="tm">{dl >= 1 ? <><s>{hm(t.arr)}</s> {hm(t.arr + dl)}</> : hm(t.arr)}</span><b>{D.stName(pa.st)}</b></div>
       {disruptFor(R, l).map((a, k) => <a key={'d' + k} className={'dis' + (a.type === 'výluka' ? ' plan' : '')} href={a.url || undefined} target="_blank" rel="noopener"><Ic n="fa-triangle-exclamation" /><span><b>{a.type === 'výluka' ? 'Výluka' : 'Mimořádnost'}: {a.title}</b>{a.text ? <small>{a.text}</small> : null}</span>{a.url ? <Ic n="fa-arrow-up-right-from-square" /> : null}</a>)}
-      <div className="st-acts"><button className="btn xs" onClick={() => setTripOf({l, dl})}><Ic n="fa-list-ol" /> Celý spoj</button><CarrierBtn rides={[l]} res={R} />{(() => { const b = buyLink(L, l.p); return b ? <TicketBtn res={R} rides={(ticketGroups(R, rides).find(g => g.rides.includes(l)) || {rides: [l]}).rides} label={'Jízdenka – ' + b.label} /> : null; })()}</div>
+      <div className="st-acts"><button className="btn xs" onClick={() => setTripOf({l, dl})}><Ic n="fa-list-ol" /> Celý spoj</button><CarrierBtn rides={[l]} /></div>
      </div></div>
     </React.Fragment>;
    })}
    {c.egress > 0 ? <div className="st walk"><span className="st-rail" /><div className="st-b"><Ic n="fa-flag-checkered" /> Pěšky {real.out ? real.out.min : c.egress} min{real.out ? ' · ' + fmtDist(real.out.len) : ''} do cíle {S.to.name}
     <button className="btn xs" onClick={() => { const lr = rides[rides.length - 1], pa = D.pl.get(lr.p.s[lr.ai]); nav.openMap({walk: {from: {name: D.stName(pa.st), lat: pa.lat, lon: pa.lon}, to: S.to}}); }}><Ic n="fa-diamond-turn-right" /> Navigovat</button></div></div> : null}
   </div>
-  <div className="card tixline"><Ic n="fa-ticket" /><span>Jízdné: {sys ? <b>{sys.name}</b> : 'podle dopravce'}</span><button className="btn xs" onClick={() => nav.open('tix', {at: {lat: S.from.lat, lon: S.from.lon}})}>Ceny a nákup</button></div>
   <TripSheet open={!!tripOf} onClose={() => setTripOf(null)} res={R} l={tripOf && tripOf.l} dl={tripOf && tripOf.dl} />
   <Info label="Odkud jsou data">Podle jízdního řádu CIS JŘ; zpoždění ze živých poloh (~ = odhad z polohy). Chůze podle skutečné trasy po chodnících (asi 4 km/h).</Info>
  </div>;

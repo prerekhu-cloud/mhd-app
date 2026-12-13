@@ -3,7 +3,7 @@
  Přístup: a) přes worker mhdGO – klíč Anthropic je jen na serveru, aplikace zná jen přístupový kód,
           b) vlastní API klíč uložený pouze v tomto zařízení (localStorage).
  Nástroje běží v prohlížeči nad stejnými daty jako aplikace: odjezdy (se živým zpožděním), spojení,
- zastávky v okolí, počasí, jízdné, Moje místa a pěší trasa. Ceny může rádce dohledat i na oficiálních webech. */
+ zastávky v okolí, počasí, Moje místa a pěší trasa. Jízdné a ceny jízdenek rádce neřeší. */
 (function(){
  const A = MG.core, D = MG.D, $ = MG.$, H = MG.h;
  const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.2.0/+esm';
@@ -60,8 +60,6 @@
    input_schema: S({to: {type: 'string', description: 'Cíl: zastávka, Moje místo nebo adresa'}, from: {type: 'string', description: 'Start; bez něj poloha uživatele'}}, ['to'])},
   {name: 'get_weather', description: 'Aktuální počasí, hodinová předpověď na 12 hodin a 3 dny a rada na cestu. Použij při otázkách na počasí, deštník, oblečení nebo jestli jít pěšky.',
    input_schema: S({place: {type: 'string', description: 'Místo; bez něj poloha uživatele nebo vybraná zastávka'}})},
-  {name: 'get_ticket_info', description: 'Integrovaný dopravní systém pro místo, ověřené ceny jízdenek (jen kde jsou k dispozici), jak a kde koupit jízdenku a odkazy na oficiální ceník. Použij vždy před odpovědí na otázku o ceně nebo nákupu jízdenky; jde-li o konkrétní cestu, zavolej i plan_trip – jeho jízdy mají přímý odkaz na nákup (ticket.url).',
-   input_schema: S({place: {type: 'string', description: 'Místo nebo město; bez něj poloha uživatele'}})},
   {name: 'list_favorites', description: 'Uživatelova Moje místa (Domů, Práce…) s adresami. Použij, když uživatel mluví o svém uloženém místě a není jasné, kde je.',
    input_schema: S({})}
  ];
@@ -99,8 +97,6 @@
  }
  const hmToMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
  const kindCz = k => ({metro: 'metro', tram: 'tramvaj', trol: 'trolejbus', mhd: 'autobus MHD', regio: 'regionální autobus', mezi: 'dálkový autobus', vlak: 'vlak', lan: 'lanovka', lod: 'přívoz'})[k] || k;
- /* kde koupit jízdenku na jízdu (přímo stránka nákupu dopravce nebo systému kraje) */
- const ticketOut = (L_, p) => { const b = MG.tickets.buyLink(L_, p), card = MG.tickets.cardOnBoard(L_, p) || undefined; return b ? {buy_at: b.label, url: b.url, how: b.how, card_on_board: card} : {buy_at: 'u řidiče', card_on_board: card}; };
  const lineName = (L_, p, j) => L_.k === 'vlak' ? D.trainLabel(L_, p.n && p.n[j]) : String(L_.n || '?');
  const liveOut = x => !x ? {live: false} : x.d == null ? {live: true, delay_min: null} : {live: true, delay_min: Math.round(x.d), delay_estimated: !!x.est};
  async function ensureStop(g, ok) { if (!D.st.has(g) && ok != null && ok >= 0) await D.loadOkres(ok).catch(() => {}); if (!D.st.has(g)) { const idx = await D.loadIdx(); const x = idx.find(s => s.g === g); if (x) await D.loadOkres(x.ok).catch(() => {}); } if (!D.st.has(g)) throw Error('Jízdní řády zastávky se nepodařilo načíst.'); }
@@ -120,7 +116,7 @@
      for (const l of cn.legs) {
       if (l.walk) { if (l.from >= 0 && l.dur > 0) legs.push({type: 'walk_transfer', minutes: l.dur, from_stop: nm(l.from), to_stop: nm(l.to)}); continue; }
       const L_ = D.ln.get(l.p.l), x = byL.get(l), pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
-      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined, ticket: ticketOut(L_, l.p)}, liveOut(x.x)));
+      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined}, liveOut(x.x)));
      }
      if (cn.egress > 0) legs.push({type: 'walk', minutes: cn.egress, to: to.name});
      return {leave_at: MG.hm2(dep), arrive_at: MG.hm2(arr), duration_min: Math.round(arr - dep), transfers: rides.length - 1, legs};
@@ -161,24 +157,17 @@
     days: dd.time.slice(0, 3).map((t, k) => ({date: t, min_c: Math.round(dd.temperature_2m_min[k]), max_c: Math.round(dd.temperature_2m_max[k]), rain_prob: dd.precipitation_probability_max[k], rain_mm: dd.precipitation_sum[k], text: WXT(dd.weather_code[k])})),
     travel_advice: A.wxAdvice(j).map(x => x[1]), source: 'Open-Meteo'};
   },
-  async get_ticket_info(i) {
-   const me = A.me(); const p = i.place ? await resolvePlace(i.place) : (me ? {lat: me.lat, lon: me.lon, name: 'Moje poloha'} : null);
-   if (!p) return {error: 'Neznám místo – zeptej se, ve kterém městě nebo kraji uživatel jede.', systems: MG.tickets.SYS.map(s => s.name + ' (' + s.kraje.join(', ') + ')')};
-   const s = MG.tickets.forPoint(p.lat, p.lon), oi = D.okresAt(p.lat, p.lon);
-   return {place: p.name, district: oi >= 0 ? D.okresy[oi].name : null, region: oi >= 0 ? D.kraj(oi).name : null, system: MG.tickets.summary(s),
-    trains: MG.tickets.TRAINS.map(t => ({carrier: t[0], url: t[1]})), price_of_exact_trip: 'Cenu konkrétního spojení ukáže e-shop dopravce (u spojení z plan_trip je u každé jízdy ticket.url); ceny mimo verified_prices nevymýšlej.'};
-  },
   async list_favorites() { return {favorites: A.favs().map(f => ({label: f.label, address_or_stop: f.name}))}; }
  };
- /* tlačítka pod odpovědí (jako u Pávka v OpavaGO): otevřít spojení, odjezdy, trasu, počasí, jízdné */
+ /* tlačítka pod odpovědí (jako u Pávka v OpavaGO): otevřít spojení, odjezdy, trasu, počasí */
  function addAct(bot, tu) {
   const i = tu.input || {}, a = tu.name === 'plan_trip' ? {k: 'conn', from: i.from || '', to: i.to} : tu.name === 'get_departures' ? {k: 'deps', stop: i.stop || ''} :
-   tu.name === 'walking_route' ? {k: 'walk', to: i.to, from: i.from || ''} : tu.name === 'get_weather' ? {k: 'wx'} : tu.name === 'get_ticket_info' ? {k: 'tix'} : tu.name === 'nearby_stops' ? {k: 'deps', stop: i.place || ''} : null;
+   tu.name === 'walking_route' ? {k: 'walk', to: i.to, from: i.from || ''} : tu.name === 'get_weather' ? {k: 'wx'} : tu.name === 'nearby_stops' ? {k: 'deps', stop: i.place || ''} : null;
   if (!a) return; bot.act = bot.act || [];
   const key = JSON.stringify(a); if (!bot.act.some(x => JSON.stringify(x) === key) && bot.act.length < 4) bot.act.push(a);
  }
  AI.resolve = resolvePlace;
- const toolLabel = (tu) => { const i = tu.input || {}; return ({plan_trip: 'Hledám spojení' + (i.from || i.to ? ' ' + (i.from || '') + ' → ' + (i.to || '') : ''), get_departures: 'Načítám odjezdy ' + (i.stop || ''), nearby_stops: 'Hledám zastávky v okolí', walking_route: 'Počítám pěší trasu', get_weather: 'Zjišťuji počasí', get_ticket_info: 'Zjišťuji jízdné', list_favorites: 'Dívám se do Mých míst'})[tu.name] || tu.name; };
+ const toolLabel = (tu) => { const i = tu.input || {}; return ({plan_trip: 'Hledám spojení' + (i.from || i.to ? ' ' + (i.from || '') + ' → ' + (i.to || '') : ''), get_departures: 'Načítám odjezdy ' + (i.stop || ''), nearby_stops: 'Hledám zastávky v okolí', walking_route: 'Počítám pěší trasu', get_weather: 'Zjišťuji počasí', list_favorites: 'Dívám se do Mých míst'})[tu.name] || tu.name; };
  async function runTool(tu) {
   const t = TOOLS.find(x => x.name === tu.name);
   if (!t) return {type: 'tool_result', tool_use_id: tu.id, is_error: true, content: 'Neznámý nástroj'};
@@ -192,11 +181,10 @@
  /* ---------- výzva a kontext ---------- */
  const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Jmenuješ se pan Linka (maskot aplikace, zdvořilý pán v čepici průvodčího); když se představuješ, jsi pan Linka a uživateli vykáš. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
   'Zásady:\n' +
-  '- Odjezdy, spojení, zpoždění, pěší trasy, počasí a ceny nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
+  '- Odjezdy, spojení, zpoždění, pěší trasy a počasí nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
   '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk.\n' +
-  '- Ceny jízdného uváděj jen z get_ticket_info (verified_prices) nebo z oficiálních webů dopravců a koordinátorů, které najdeš webovým hledáním, vždy i se zdrojem. Jinak odkaž na oficiální ceník.\n' +
-  '- Když se uživatel ptá, kde koupit jízdenku na cestu, zjisti spojení přes plan_trip a dej přímý odkaz na nákup z ticket.url (jako první, markdown odkaz) a přesně co zadat: odkud, kam, datum, čas odjezdu a vlak/linku. Nejvýš 3 krátké kroky; navazující jízdy stejného dopravce = jedna jízdenka. Neposílej na obecné stránky, když máš přímý odkaz, a nepiš obecné rady typu „podívejte se na web dopravce“. Má-li jízda ticket.card_on_board, řekni, že jde zaplatit kartou přímo ve voze; jinde to netvrď.\n' +
+  '- Jízdné, ceny jízdenek, tarify a nákup jízdenek neřešíš a nemáš o nich údaje. Na takovou otázku jednou větou odpověz, že jízdné mhdGO neuvádí a aktuální ceny a způsob nákupu jsou na webu dopravce nebo integrovaného systému kraje. Ceny nehledej, neodhaduj a neraď, kde nebo jak jízdenku koupit ani jak ji zaplatit.\n' +
   '- „Domů“, „Práce“ a podobné jsou uložená Moje místa – předej je nástrojům rovnou jako místo. „Odsud“ nebo „moje poloha“ je aktuální poloha uživatele.\n' +
   '- Když chybí podstatná informace (odkud, kam), zeptej se jednou krátkou otázkou.\n' +
   '- Na otázky mimo cestování, dopravu a počasí odpověz krátce a nabídni pomoc s cestou.\n' +
@@ -314,12 +302,12 @@
  function scrollEnd() { const box = $('ai-log'); if (box) box.scrollTop = box.scrollHeight; }
  function paintInput() { notify(); const b = $('ai-send'); if (!b) return; b.innerHTML = AI.busy ? '<i class="fa-solid fa-stop"></i>' : '<i class="fa-solid fa-arrow-up"></i>'; b.title = AI.busy ? 'Zastavit' : 'Odeslat'; b.classList.toggle('busy', AI.busy); }
  function autoGrow(i) { i.style.height = 'auto'; i.style.height = Math.min(140, i.scrollHeight) + 'px'; }
- const SUGG = [['fa-house', 'Jak se dostanu domů?'], ['fa-clock', 'Co mi jede z nejbližší zastávky?'], ['fa-umbrella', 'Budu dnes potřebovat deštník?'], ['fa-ticket', 'Kolik stojí jízdenka a kde ji koupím?'], ['fa-person-walking', 'Jak daleko je to pěšky na zastávku?']];
+ const SUGG = [['fa-house', 'Jak se dostanu domů?'], ['fa-clock', 'Co mi jede z nejbližší zastávky?'], ['fa-umbrella', 'Budu dnes potřebovat deštník?'], ['fa-arrow-right-arrow-left', 'Stihnu přestup, když má spoj zpoždění?'], ['fa-person-walking', 'Jak daleko je to pěšky na zastávku?']];
  AI.show = async (forceSet) => {
   const el = $('ai-body'); if (!el) return;
   if (!AI.status) { el.innerHTML = '<div class="ai-empty"><span class="spin"></span></div>'; await workerStatus(); }
   if (forceSet || !ready()) return setup(el);
-  el.innerHTML = '<div class="ai-chat"><div class="ai-log" id="ai-log">' + (AI.log.length ? AI.log.map(x => { const c = Object.assign({}, x); delete c._el; return bubble(c); }).join('') : '<div class="ai-empty" id="ai-empty"><div class="ai-hi"><i class="fa-solid fa-wand-magic-sparkles"></i></div><b>Ahoj, jsem Rádce mhdGO</b><p>Najdu ti spojení, odjezdy se zpožděním, cestu pěšky na zastávku, počasí na cestu i informace o jízdném.</p><div class="ai-sug">' + SUGG.map(s => '<button type="button" class="chip" data-q="' + H(s[1]) + '"><i class="fa-solid ' + s[0] + '"></i> ' + H(s[1]) + '</button>').join('') + '</div></div>') + '</div>' +
+  el.innerHTML = '<div class="ai-chat"><div class="ai-log" id="ai-log">' + (AI.log.length ? AI.log.map(x => { const c = Object.assign({}, x); delete c._el; return bubble(c); }).join('') : '<div class="ai-empty" id="ai-empty"><div class="ai-hi"><i class="fa-solid fa-wand-magic-sparkles"></i></div><b>Ahoj, jsem Rádce mhdGO</b><p>Najdu ti spojení, odjezdy se zpožděním, cestu pěšky na zastávku, i počasí na cestu.</p><div class="ai-sug">' + SUGG.map(s => '<button type="button" class="chip" data-q="' + H(s[1]) + '"><i class="fa-solid ' + s[0] + '"></i> ' + H(s[1]) + '</button>').join('') + '</div></div>') + '</div>' +
    '<div class="ai-bar"><button type="button" class="ib" id="ai-new" title="Nová konverzace"><i class="fa-solid fa-rotate-left"></i></button><textarea id="ai-in" rows="1" placeholder="Zeptej se na cestu, odjezd, počasí…" enterkeyhint="send"></textarea><button type="button" class="sendb" id="ai-send" title="Odeslat"><i class="fa-solid fa-arrow-up"></i></button></div>' +
    '<div class="ai-foot"><span>' + H((MODELS.find(m => m[0] === AI.cfg.model) || MODELS[0])[1]) + ' · ' + (AI.cfg.mode !== 'key' ? 'přes worker mhdGO' : 'vlastní klíč') + '</span><button type="button" class="lnk" id="ai-set">Nastavení rádce</button></div></div>';
   AI.log.forEach(x => x._el = null);
@@ -344,7 +332,7 @@
    '<div id="ai-m-worker"' + (mode === 'worker' ? '' : ' hidden') + '><p class="mut">' + (open ? 'Rádce je na workeru mhdGO zapnutý pro všechny – nic dalšího zadávat nemusíš.' : st.enabled ? 'Worker má rádce zapnutý. Zadej přístupový kód od správce aplikace.' : 'Worker ' + H(workerBase() || '(není nastaven)') + ' rádce zatím nemá. Zapne se tajemstvím ANTHROPIC_API_KEY ve workeru (návod v README, kapitola o workeru). Do té doby můžeš použít vlastní API klíč.') + '</p>' + (open ? '<input type="hidden" id="ai-code" value="">' : '<label class="lab">Přístupový kód</label><input class="inp" id="ai-code" type="password" autocomplete="off" value="' + H(c.code || '') + '">') + '</div>' +
    '<div id="ai-m-key"' + (mode === 'key' ? '' : ' hidden') + '><p class="mut">Klíč z console.anthropic.com se uloží jen v tomto zařízení a posílá se přímo do Anthropic API. Používej klíč s nastaveným limitem útraty; útratu platíš ty.</p><label class="lab">Anthropic API klíč</label><input class="inp" id="ai-key" type="password" autocomplete="off" placeholder="sk-ant-…" value="' + H(c.key || '') + '"></div>' +
    '<label class="lab">Model</label><div class="mlist">' + MODELS.map(m => '<label class="mopt"><input type="radio" name="aim" value="' + m[0] + '"' + (c.model === m[0] ? ' checked' : '') + '><span><b>' + m[1] + '</b><small>' + m[2] + '</small></span></label>').join('') + '</div>' +
-   '<div class="set-row"><span><b>Hledat ceny na oficiálních webech</b><small>webové hledání jen na stránkách dopravců a koordinátorů</small></span><label class="sw"><input type="checkbox" id="ai-web"' + (c.web ? ' checked' : '') + '><i></i></label></div>' +
+   '<div class="set-row"><span><b>Hledat na oficiálních webech</b><small>webové hledání jen na stránkách dopravců a koordinátorů</small></span><label class="sw"><input type="checkbox" id="ai-web"' + (c.web ? ' checked' : '') + '><i></i></label></div>' +
    '<button type="button" class="btn pri wide" id="ai-ok"><i class="fa-solid fa-check"></i> Uložit a začít</button>' + (ready() ? '<button type="button" class="btn wide" id="ai-back">Zpět ke konverzaci</button>' : '') +
    (c.key ? '<button type="button" class="lnk" id="ai-forget">Smazat uložený klíč z tohoto zařízení</button>' : '') + '</div>';
   let m = mode;

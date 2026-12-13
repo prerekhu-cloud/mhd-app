@@ -377,7 +377,6 @@ html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hid
 .st-stop .tm { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 46px; font-size: 16px; font-family: var(--num); }
 .st-stop b { flex: 1; min-width: 0; font-weight: 500; }
 .st-mid { color: var(--mut); font-size: 13px; padding-left: 56px; } .st-mid summary { cursor: pointer; font-weight: 500; } .st-mid div { padding: 2px 0; }
-.tixline { display: flex; align-items: center; gap: 10px; margin-top: 14px; } .tixline > i { color: var(--warm); } .tixline span { flex: 1; }
 .leave { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 18px; background: var(--warm-soft); margin-top: 12px; font-size: 14px; }
 .leave i { color: var(--warm); font-size: 18px; } .leave b { font-family: var(--num); }
 
@@ -507,7 +506,7 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .icb.on { background: var(--acc); color: var(--acc-ink); }
 .sheet .btn.wide { margin-top: 14px; }
 
-/* ---------- Více, počasí, jízdné, nastavení, účet ---------- */
+/* ---------- Více, počasí, nastavení, účet ---------- */
 .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 16px; min-height: 128px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); box-shadow: var(--sh); font-weight: 400; font-size: 14px; letter-spacing: .03em; text-transform: uppercase; text-align: left; transition: transform .15s; }
 .tile:active { transform: scale(.97); }
@@ -545,25 +544,6 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .wr i { color: var(--warm); text-align: center; } .wr small { color: var(--mut); font-size: 12px; }
 @media (max-width: 420px) { .wr { grid-template-columns: 44px 22px 36px 1fr 54px; } .wr small:last-child { display: none; } }
 .pl-note { font-size: 12px; color: var(--faint); margin: 10px 2px; }
-.tix.main { border-color: var(--line2); }
-.tx-h { display: flex; align-items: center; gap: 12px; }
-.tx-badge { display: inline-grid; place-items: center; min-width: 54px; height: 32px; padding: 0 9px; border-radius: 999px; background: var(--acc); color: var(--acc-ink); font-weight: 700; font-size: 13px; flex: 0 0 auto; }
-.tx-n { display: flex; flex-direction: column; } .tx-n small { color: var(--mut); font-size: 12.5px; }
-.tx-pr { margin-top: 12px; padding: 12px; border-radius: 18px; background: var(--card2); }
-.tx-pt { font-weight: 600; margin-bottom: 8px; } .tx-pt small { font-weight: 500; color: var(--mut); }
-.tx-pr table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 6px; }
-.tx-pr th { font-size: 11px; color: var(--mut); font-weight: 600; text-align: right; padding: 4px 6px; text-transform: uppercase; }
-.tx-pr td { padding: 7px 6px; border-top: 1px solid var(--line); text-align: right; } .tx-pr td:first-child { text-align: left; font-weight: 600; }
-.tx-np { margin-top: 12px; font-size: 13.5px; color: var(--mut); display: flex; gap: 9px; }
-.tx-buy { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
-.tx-buy div { display: flex; gap: 11px; } .tx-buy > div > i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--card2); color: var(--warm); flex: 0 0 auto; }
-.tx-buy span { display: flex; flex-direction: column; font-size: 14px; } .tx-buy small { color: var(--mut); font-size: 12.5px; }
-.tx-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
-.tx-tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.tx-tr a { display: flex; flex-direction: column; text-decoration: none; color: var(--tx); margin: 0; } .tx-tr small { color: var(--mut); }
-.tx-other summary { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; list-style: none; }
-.tx-other summary::-webkit-details-marker { display: none; }
-.tx-other .tix { box-shadow: none; border: 0; padding: 12px 0 0; background: none; margin: 0; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .set-row:last-child { border: 0; } .set-row > span { display: flex; flex-direction: column; } .set-row small { color: var(--mut); font-size: 12.5px; }
 .help { display: flex; gap: 14px; } .help > i { font-size: 18px; color: var(--warm); margin-top: 3px; } .help p { margin: 4px 0 0; color: var(--mut); line-height: 1.45; font-size: 14px; }
@@ -735,24 +715,6 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .lk-big.lk-face { filter: none; box-shadow: 0 0 0 1px var(--line), 0 26px 60px -26px rgba(77, 134, 224, .6), 0 18px 50px -30px rgba(240, 150, 70, .5); }
 .advisor .phead-ic .lk-av { width: 100%; height: 100%; }
 
-/* jízdenka: co zadat v e-shopu a tlačítko přímo do nákupu */
-.tk { display: flex; flex-direction: column; gap: 14px; }
-.tk-g { padding: 14px; border-radius: 18px; background: var(--card2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
-.tk-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tk-ht { display: flex; flex-direction: column; min-width: 0; flex: 1 1 160px; }
-.tk-ht small { color: var(--mut); font-size: 12.5px; }
-.tk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.tk-steps li { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
-.tk-steps li > span { width: 64px; flex: 0 0 auto; color: var(--mut); font-size: 12.5px; }
-.tk-steps li > b { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
-.tk-cp { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--mut); background: transparent; border: 0; flex: 0 0 auto; cursor: pointer; }
-.tk-cp:active { background: var(--card3); }
-.tk-pr { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
-.tk-pr small { width: 100%; color: var(--mut); }
-.sheet .tk .btn.tk-go { margin-top: 2px; }
-.tk-note { color: var(--mut); font-size: 12.5px; line-height: 1.45; }
-.tk-card { display: flex; align-items: flex-start; gap: 9px; padding: 8px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 13.5px; line-height: 1.4; }
-.tk-card .fa-solid, .tk-card i { color: var(--acc); margin-top: 2px; flex: 0 0 auto; }
 .map-nob { position: absolute; z-index: 5; left: 50%; top: 40%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); color: var(--mut); font-size: 13px; font-weight: 500; pointer-events: none; white-space: nowrap; }
 
 /* výluky a mimořádnosti u spojů */

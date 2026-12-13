@@ -15,7 +15,7 @@ const HELP = [
  ['fa-triangle-exclamation', 'Výluky a mimořádnosti', 'Ve výsledcích hledání a v detailu spojení: u linek PID (Praha a Středočeský kraj), DÚK (Ústecký kraj) a u vlaků z hlášení ČD o omezení provozu.'],
  ['fa-mobile-screen', 'Zkratky na ploše', 'Po podržení ikony mhdGO na ploše (Android): Odjezdy, Domů, Práce.'],
  ['fa-tower-broadcast', 'Živé zpoždění', 'Zelená = včas, oranžová/červená = zpoždění, „~“ = odhad z polohy vozidla, „v plánu“ = o spoji nemáme živá data, jede podle jízdního řádu. Zdroje: Správa železnic, PID, IDS JMK, ODIS, Oběhy (IDOL, JIKORD, IDZK, DÚK…), IREDO a MHD Hradec Králové.'],
- ['fa-wand-magic-sparkles', 'Pan Linka', 'AI rádce odpovídá z jízdních řádů, živých dat, počasí a jízdného a pod odpovědí nabídne tlačítka (spojení, odjezdy, trasa). Funguje automaticky, bez klíčů. Časy vždy ověřte v odjezdech.']
+ ['fa-wand-magic-sparkles', 'Pan Linka', 'AI rádce odpovídá z jízdních řádů, živých dat a počasí a pod odpovědí nabídne tlačítka (spojení, odjezdy, trasa). Funguje automaticky, bez klíčů. Časy vždy ověřte v odjezdech.']
 ];
 export default function Settings({help}) {
  const nav = useNav(); useMGEvent(['live', 'mapbox']);

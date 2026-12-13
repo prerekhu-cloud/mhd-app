@@ -1,16 +1,15 @@
 /* mhdGO 2 – společné jádro (stejné moduly jako mapová verze a verze bez mapy):
-   jízdní řády celé ČR, hledání spojení (RAPTOR), živé polohy a zpoždění, počasí, jízdné, AI rádce. */
+   jízdní řády celé ČR, hledání spojení (RAPTOR), živé polohy a zpoždění, počasí, AI rádce. */
 import '../../app/js/util.js';
 import '../../app/js/krovak.js';
 import '../../app/js/data.js';
 import '../../app/js/live.js';
 import '../../app/js/raptor.js';
 import '../../app/js/assist.js';
-import '../../app/js/tickets.js';
 import '../../app/js/lite-ai.js';
 
 export const MG = window.MG;
-export const D = MG.D, C = MG.core, LV = MG.live, AI = MG.ai, TK = MG.tickets;
+export const D = MG.D, C = MG.core, LV = MG.live, AI = MG.ai;
 MG.app = MG.app || {}; /* sdílené moduly čtou MG.app.hideTrains apod. */
 MG.off = (n, f) => { if (MG.events[n]) MG.events[n] = MG.events[n].filter(x => x !== f); };
 export const h = MG.h;
