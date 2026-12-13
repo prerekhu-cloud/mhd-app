@@ -371,6 +371,12 @@
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
   results.sort((a, b) => a.dep - b.dep || a.arr - b.arr || a.rounds - b.rounds);
   results = prune(results);
+  /* bez „vyrazit večer a přečkat noc na nádraží“: když jiné spojení odjíždí později, přijede nejvýš o 15 min později
+     a trvá méně než polovinu, nemá smysl ukazovat to dřívější s dlouhým čekáním */
+  const dur = c => c.arr - c.dep;
+  results = results.filter(c => !results.some(b => b !== c && b.dep > c.dep && b.arr <= c.arr + 15 && dur(b) * 2 < dur(c)));
+  /* ani spojení s čekáním na přestup přes 2 hodiny (přes noc na zastávce), když jsou i jiná */
+  if (results.some(c => maxWait(c) <= 120)) results = results.filter(c => maxWait(c) <= 120);
   /* seznam začíná co nejblíž zadanému času: když první spojení odjíždí až za víc než 8 minut,
      přidá se nahoru i varianta „vyrazit hned“ (ze spojení, která odjíždějí nejdřív, to s nejlepším příjezdem) */
   const ev = early0.filter(x => x.dep >= t - 1 && !results.some(y => y.key === x.key));
