@@ -3,7 +3,7 @@
 Nástupce aplikace **OpavaGO** pro celou ČR – MHD všech měst, regionální a meziregionální autobusy a všechny vlaky.
 
 - **[`mhdgo.html`](mhdgo.html)** (totéž `index.html` pro GitHub Pages) – **mhdGO 2**, hlavní aplikace: úvod bez mapy jako OpavaGO
-  na mobilu, hledání spojení a zastávek, odjezdy z nejbližší zastávky, AI rádce **pan Linka**, počasí, jízdné; mapa (2D i 3D
+  na mobilu, hledání spojení a zastávek, odjezdy z nejbližší zastávky, AI rádce **pan Linka**, počasí; mapa (2D i 3D
   přes Mapbox jako v OpavaGO) jen když ji chceš vidět.
 - [`mhdgo-lite.html`](mhdgo-lite.html) – nejlehčí verze bez mapy (viz níže).
 - [`worker/linka-worker.js`](worker/linka-worker.js) – pan Linka pro Cloudflare (jako Pávek v OpavaGO), viz kapitola *Pan Linka*.
@@ -27,15 +27,16 @@ vlna se zrnem, tenké bílé písmo Poppins velkými písmeny. Vzhled: Nastaven�
 - **Hledat** – **Spojení** (odkud/kam, prohození, odjezd teď / čas / příjezd, jen pěšky, filtry *Bez přestupu*, *Jen MHD*,
   *Málo chůze*, sdílení, *Dřívější / Další spoje*, živé zpoždění, ohrožené přestupy) a **Zastávky**. Adresy a místa hledá
   Photon **česky** (`lang=default` = místní názvy; dřív byl nastavený `lang=de`, proto se ukazovalo Troppau, Prag…).
-- **Detail spojení** – časová osa, posun jednotlivého úseku na dřívější/pozdější spoj (« »), pěší úseky, jízdné, IDOS.
+- **Detail spojení** – časová osa, posun jednotlivého úseku na dřívější/pozdější spoj (« »), pěší úseky, dopravce.
 - **Mapa** – podklady **Mapbox** jako v OpavaGO (*Mapa* světlá/tmavá podle vzhledu, *Základní*, *Satelit*); bez Mapbox tokenu
   Esri (funguje bez klíče). Tlačítkem **3D** se přepne na 3D mapu **Mapbox Standard** s 3D budovami, světlem podle skutečné
   denní doby (východ a západ slunce) a s vozidly, trasou a zastávkami. Trasa spojení se kreslí podle **skutečných tras linek
-  v OpenStreetMap** (relace linky z Overpass API, oříznutá mezi nástupní a výstupní zastávkou); kde relace není, použije se
-  trasa po silnicích (Valhalla) a u vlaků po kolejích, pěší úseky po chodnících. U trasy je vždy napsáno, odkud pochází.
+  v OpenStreetMap** (relace linky, předpočítané v datech po úsecích mezi zastávkami, bez děr a zajížděk); kde relace není
+  nebo nesedí, použije se trasa po silnicích (Valhalla) a u vlaků po kolejích, pěší úseky po chodnících. Úseky po zrušených,
+  polních nebo zakázaných cestách se přepočítají po dnešní silniční síti.
 - **Živé polohy a zpoždění jsou stále zapnuté** (vlaky SŽ, PID, IDS JMK, ODIS, Oběhy, IREDO, MHD Hradec Králové).
 - **Pan Linka** – AI rádce jako Pávek v OpavaGO (nová ikona: pán v čepici průvodčího): návrhy otázek, odpovědi z dat aplikace
-  (spojení, odjezdy se zpožděním, zastávky v okolí, pěší trasa, počasí, jízdné, Moje místa) a pod odpovědí tlačítka
+  (spojení, odjezdy se zpožděním, zastávky v okolí, pěší trasa, počasí, Moje místa) a pod odpovědí tlačítka
   (Najít spojení, Odjezdy, Trasa pěšky, Počasí, Jízdné). **Funguje automaticky, bez klíče v aplikaci** – přes Cloudflare worker.
 - **Oblíbené** (Domů, Práce, zastávky) a **Více** (Odjezdy, Najít zastávku, Spojení, Pan Linka, Jízdné, Nastavení, Návod).
   Počasí je v horní liště, Oblíbené v dolní liště.
@@ -76,7 +77,7 @@ Stejné jízdní řády a živá data jako mhdGO 2, ale bez mapy – jen to, co 
 - **Živé zpoždění v odjezdech i ve spojeních** – vozidla na trase (SŽ, PID, IDS JMK, ODIS, celostátní GTFS-RT) se párují se spoji;
   kde zdroj zpoždění nehlásí, odhaduje se z polohy (označeno „~“). Ve spojení se upozorní na **ohrožený přestup**.
 - **Spojení** – odkud/kam (Moje poloha, Moje místa, zastávky, adresy), dřívější/pozdější, detail s časovou osou, nástupišti,
-  pěšími úseky a odkazem na ověření a nákup v IDOS.
+  pěšími úseky a dopravcem.
 - **Navigace na zastávku** – pěší trasa (Valhalla/OpenStreetMap) s pokyny česky, směrová šipka (s kompasem telefonu),
   zbývající vzdálenost a čas příchodu, náčrtek trasy bez mapových podkladů, přepočet při sejití z trasy, odkazy do Mapy.cz a Google Maps.
 - **Počasí** (Open-Meteo) – teď, rada na cestu (deštník, náledí, vítr), 24 hodin a 7 dní; den se rozbalí na hodinový detail.
@@ -85,7 +86,7 @@ Stejné jízdní řády a živá data jako mhdGO 2, ale bez mapy – jen to, co 
 - **Moje místa** – Domů, Práce a další (sdílené s mhdGO 2): karty s nejbližšími odjezdy a tlačítkem „Spojení sem“.
 - **Rádce (AI)** – ptáš se běžnou řečí („Jak se dostanu domů?“, „Stihnu přestup?“, „Budu potřebovat deštník?“). Rádce používá
   model Claude od Anthropicu přes oficiální SDK a odpovídá z nástrojů nad daty aplikace (spojení, odjezdy se zpožděním,
-  zastávky v okolí, pěší trasa, počasí, jízdné, Moje místa); ceny umí dohledat na oficiálních webech dopravců.
+  zastávky v okolí, pěší trasa, počasí, Moje místa); ceny umí dohledat na oficiálních webech dopravců.
   Zapnutí:
   - **přes worker mhdGO** (doporučeno): na workeru nastav tajemství `ANTHROPIC_API_KEY` (návod v kapitole o workeru) – rádce pak
     funguje všem rovnou, bez nastavování v aplikaci; s tajemstvím `AI_CODE` jen pro ty, kdo znají přístupový kód;
@@ -173,13 +174,15 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
 5. `shapes.py` – geometrie tras (PID, koleje, Valhalla: celá trasa vzoru, přichycení zastávek na hlavní silnici, odstranění háčků; ladění na výřezu: `SHAPES_TEST=s,w,n,e`)
 6. `packs.py` – výstupní balíčky (barvy linek, klasifikace MHD/regio/meziregio/vlak), `netmerge.py` – sloučení souběžných tras
    a `national.py` – celostátní `cz.json` a dlaždice tras `shp/`
+   `osm_routes.py` – trasy autobusů, trolejbusů a tramvají po relacích linek z OSM (po úsecích mezi zastávkami) a přepočet
+   úseků, které vedou po zrušených (`was:highway` u přeřazené silnice), polních, pěších nebo zakázaných cestách
 7. `bedekr.py` – památky z Wikidat
 8. `app/build.py` – sestavení `mhdgo-lite.html` z `app/`; `mhdgo.html` a `index.html` staví `web/` (`npm run build`)
 
 ## Vývoj aplikace
 
 mhdGO 2 je v `web/` (React + Vite), `cd web && npm run build` z něj vytvoří `mhdgo.html` a `index.html`.
-Sdílené jádro je v `app/js/` (`util.js`, `krovak.js`, `data.js`, `live.js`, `raptor.js`, `assist.js`, `tickets.js`, `lite-ai.js`);
+Sdílené jádro je v `app/js/` (`util.js`, `krovak.js`, `data.js`, `live.js`, `raptor.js`, `assist.js`, `lite-ai.js`);
 verze bez mapy je `app/lite.html`, `app/css/lite.css`, `app/js/lite.js` a `python3 app/build.py` z ní vytvoří `mhdgo-lite.html`.
 Lokálně: `python3 -m http.server` v kořeni repozitáře a otevřít `http://localhost:8000/mhdgo.html`.
 

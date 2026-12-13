@@ -55,7 +55,7 @@
   if (t == null || t < 0 || D.shpLoaded.has(t)) return Promise.resolve(true);
   if (D.shpLoading.has(t)) return D.shpLoading.get(t);
   const pr = MG.fetchJSON('shp/' + t + '.json').then(j => {
-   for (const k in j) { const p = D.pt.get(+k); if (p && !p.g) { p.g = j[k][0]; p.x = j[k][1]; delete p._geo; } }
+   for (const k in j) { const p = D.pt.get(+k); if (p && !p.g) { p.g = j[k][0]; p.x = j[k][1]; if (j[k][2]) p.rel = j[k][2]; delete p._geo; } }
    D.shpLoaded.add(t); D.shpLoading.delete(t); MG.emit('shapes', t); return true;
   }).catch(e => { D.shpLoading.delete(t); D.shpLoaded.add(t); MG.err('shp', e); return false; });
   D.shpLoading.set(t, pr); return pr;
