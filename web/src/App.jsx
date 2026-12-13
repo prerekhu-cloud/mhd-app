@@ -234,7 +234,7 @@ export default function App() {
  const isMap = !top && tab === 'map';
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} still={!anim} />
-   <div className={'app' + (isMap ? ' is-map' : '')}>
+   <div className={'app' + (isMap ? ' is-map' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
     <BottomNav tab={tab} onTab={goTab} depth={stack.length} />

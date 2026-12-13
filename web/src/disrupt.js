@@ -1,5 +1,6 @@
 /* výluky a mimořádnosti u konkrétních spojů (přes worker mhdgo-live ?alerts=1):
    hlášení PID (pid.cz) se párují podle linky, oblasti (Praha a Středočeský kraj) a času jízdy,
+   hlášení DÚK (sys: 'DÚK') podle linky DÚK, u vlaků podle označení linky (U6) v Ústeckém kraji,
    železniční hlášení ČD (cd.cz) podle stanic v nadpisu a času jízdy */
 import {MG, D, C} from './core.js';
 import {msOf} from './alerts.js';
@@ -27,7 +28,8 @@ function onSegment(a, p, bi, ai) {
  for (let k = 0; k < p.s.length; k++) { const pl = D.pl.get(p.s[k]); if (pl && stopHit(D.stName(pl.st), ps)) { if (k >= bi && k <= ai) return true; onLine = true; } }
  return !onLine;
 }
-const inPid = pl => { if (!pl) return false; const oi = D.okresAt(pl.lat, pl.lon); const k = oi >= 0 ? D.kraj(oi) : null; return !!(k && PID_KRAJ.has(k.code)); };
+const krajOf = pl => { if (!pl) return null; const oi = D.okresAt(pl.lat, pl.lon); const k = oi >= 0 ? D.kraj(oi) : null; return k ? k.code : null; };
+const inPid = pl => PID_KRAJ.has(krajOf(pl));
 const norm = s => String(s || '').replace(/\s+/g, '').toUpperCase();
 
 /* železniční hlášení (ČD): stanice jmenované v nadpisu a textu („Překážka na trati – Trať 021: úsek Častolovice – Kostelec
@@ -66,8 +68,14 @@ export function disruptFor(R, l) {
  const t = C.legTimes(R, l), t0 = msOf(R.ymd, t.dep), t1 = msOf(R.ymd, t.arr);
  const when = a => (!a.from || a.from <= t1) && (!a.to || a.to >= t0);
  const rail = train ? list.filter(a => a.rail && when(a) && railOnSegment(a, l.p, l.bi, l.ai)) : [];
- if (train ? !(inPid(pb) || inPid(pa)) : L.sys !== 'PID') return rail;
  const name = norm(train ? (L.lab || '') : L.n); if (!name) return rail;
- return list.filter(a => !a.rail && a.lines.some(x => norm(x) === name) && when(a) && onSegment(a, l.p, l.bi, l.ai)).concat(rail);
+ /* systém hlášení: PID (Praha a Středočeský kraj), DÚK (Ústecký kraj) */
+ const okSys = a => {
+  const sys = a.sys || 'PID';
+  if (sys === 'PID') return train ? inPid(pb) || inPid(pa) : L.sys === 'PID';
+  if (sys === 'DÚK') return train ? krajOf(pb) === 'ULK' || krajOf(pa) === 'ULK' : L.sys === 'DÚK';
+  return !train && L.sys === sys;
+ };
+ return list.filter(a => !a.rail && a.lines.some(x => norm(x) === name) && okSys(a) && when(a) && onSegment(a, l.p, l.bi, l.ai)).concat(rail);
 }
 export const disruptConn = (R, c) => c.legs.filter(l => !l.walk).flatMap(l => disruptFor(R, l).map(a => ({a, l})));

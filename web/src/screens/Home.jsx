@@ -104,7 +104,8 @@ export default function Home() {
   </nav>
   <div className="home-side">
    <Seg className="home-seg" items={[['fav', 'Oblíbené', 'fa-star'], ['near', 'V okolí', 'fa-location-crosshairs']]} value={tab} onChange={setTab} />
-   {tab === 'near' ? <Nearby /> : <FavList />}
+   {/* posouvá se jen seznam, ne celá úvodní obrazovka */}
+   <div className="home-scroll" data-lenis-prevent>{tab === 'near' ? <Nearby /> : <FavList />}</div>
   </div>
  </div>;
 }

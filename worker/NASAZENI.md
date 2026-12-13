@@ -19,17 +19,19 @@ ani oznámení). Proto je potřeba je nahrát znovu.
    Bez ní hlásí `errors` u `odis` chybu `HTTP 404`: worker na stejném účtu nedosáhne na jiný worker přes adresu `…workers.dev`.
 3. Ostatní zdroje jsou zapnuté. Volitelně v **Settings → Variables and Secrets**:
    - `GOLEMIO_TOKEN` (Secret): Praha přes Golemio API místo veřejné mapy PID. Token je zdarma po registraci na api.golemio.cz.
-   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `DPMHK`, `ODIS`, `ALERTS`, `CD`.
+   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `DPMHK`, `ODIS`, `VDV`, `IDPK`, `DUK`, `ALERTS`, `CD`, `DUK_ALERTS`.
 4. **Ověření**: otevři `https://mhdgo-live.prerekhu.workers.dev/?bbox=17.8,49.85,18.0,50.0` (Opava).
-   Ve `vehicles` mají být autobusy se `src: "CHAPS"`. Ve `stats` má být `jdf` kolem 2000 a `rail` kolem 400.
-   Výluky: `https://mhdgo-live.prerekhu.workers.dev/?alerts=1`. Hlášení PID mají `src: "PID"`, hlášení ČD `src: "ČD"`.
-   Když `errors` ukazuje u `cd` chybu nebo `stats.cd` je 0, stránka cd.cz workeru neodpověděla nebo změnila vzhled.
-   Hlášení PID tím nejsou dotčená.
+   Ve `vehicles` mají být autobusy se `src: "CHAPS"`. Ve `stats` má být `jdf` kolem 2000, `rail` kolem 400
+   a ve dne `vdv`, `idpk` a `duk` po desítkách až stovkách (`merged` = vozy DÚK/VDV/IDPK, které jen doplnily zpoždění).
+   Výluky: `https://mhdgo-live.prerekhu.workers.dev/?alerts=1`. Ve `stats` jsou počty `pid`, `cd` a `duk`,
+   v `errors` případné chyby jednotlivých zdrojů (ostatní tím nejsou dotčené). Výluky se obnovují nejvýš jednou za 5 minut.
 
 **Zdroje:**
 - **Oběhy (celostátní data JDF)**: IDS JMK (Brno a kraj), ODIS (Ostrava, Opava…), IDOL, JIKORD, IDZK (Zlín), IDSOK, DÚK, DČÚK, IREDO, DPMD, Arriva Express.
 - **PID**: Praha a Středočeský kraj.
-- **Výluky a mimořádnosti**: PID (RSS pid.cz) a železnice podle stránky ČD „Omezení provozu“ (cd.cz).
+- **Veřejné mapy krajů**: Kraj Vysočina (mapavdv.kr-vysocina.cz), Plzeňský kraj (pvvd.idpk.cz) – autobusy i vlaky se zpožděním,
+  Ústecký kraj (provoz.kr-ustecky.cz) – zpoždění autobusů DÚK.
+- **Výluky a mimořádnosti**: PID (RSS pid.cz), železnice z ČD „Omezení provozu“ (cd.cz) a výluky DÚK (provoz.kr-ustecky.cz).
 - **Vlaky**: Správa železnic. Když SŽ neodpoví, použijí se vlaky z Oběhů.
 - **Zpoždění**: kde ho zdroj nedává, dopočítá ho aplikace z polohy a jízdního řádu.
 

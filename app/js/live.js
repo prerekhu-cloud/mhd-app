@@ -127,13 +127,14 @@
  LV.matchBus = (insts) => {
   const res = new Map();
   const bus = LV.allBus(); if (!bus.length) return {res, extra: []};
-  const byCis = new Map(), byShort = new Map(), byPid = new Map(), byCity = new Map();
+  const byCis = new Map(), byShort = new Map(), byPid = new Map(), byCity = new Map(), byCisL = new Map();
   for (const it of insts) {
    const L_ = it.L; if (!L_ || L_.k === 'vlak') continue;
    if (it.spoj) for (const c of (L_.cis || [])) byCis.set(c + ':' + it.spoj, it);
    if (it.spoj && L_.city) byCity.set(L_.city + ':' + L_.n + ':' + it.spoj, it);
    if (L_.sys === 'PID' && it.spoj) byPid.set(L_.n + ':' + it.spoj, it);
    (byShort.get(L_.n) || byShort.set(L_.n, []).get(L_.n)).push(it);
+   for (const c of (L_.cis || [])) (byCisL.get(c) || byCisL.set(c, []).get(c)).push(it);
   }
   const used = new Set(), rest = [], extra = [];
   for (const v of bus) {
@@ -145,15 +146,20 @@
   }
   const pairs = [];
   rest.forEach((v, vi) => {
-   let cands = byShort.get(String(v.line)) || [];
+   /* mapy krajů bez čísla spoje (VDV, IDPK) znají číslo linky CIS – to je přesnější než krátké číslo */
+   let cands = (v.cis && byCisL.get(v.cis)) || byShort.get(String(v.line)) || [];
+   if (v.src === 'DÚK') cands = cands.filter(c => c.L.sys === 'DÚK');
    if (v.sys === 'JMK') cands = cands.filter(c => /JMK/.test(c.L.sys || ''));
-   const vf = fold(v.head), hf = vf.split(' ').pop();
+   const vf = fold(v.head), hf = vf.split(' ').pop(), vt = vf.split(' ')[0] || '';
+   /* mapy VDV a IDPK hlásí cíl spoje spolehlivě (jen zkráceně: „Bystřice n.Pern.,žel.st.“) – spoj opačného směru nebrat */
+   const strict = !!vf && (v.src === 'VDV' || v.src === 'IDPK');
    for (const c of cands) {
     if (used.has(c.key)) continue;
     let lat = c.lat, lon = c.lon;
     if (v.delay != null && c.p) { const q = D.tripPos(c.p, c.prof, c.m - c.start - Math.max(-5, v.delay)); lat = q.lat; lon = q.lon; }
     const hs = fold(c.head);
-    const okHead = !hf || hs.includes(hf) || vf.includes(hs.split(' ').pop());
+    const okHead = !hf || (strict ? vt.length >= 3 && (' ' + hs + ' ').includes(' ' + vt) : hs.includes(hf) || vf.includes(hs.split(' ').pop()));
+    if (strict && !okHead) continue;
     const d = MG.dist(v.lat, v.lon, lat, lon) * (okHead ? 1 : 4);
     const lim = c.L.k === 'regio' || c.L.k === 'mezi' ? 8000 : 2500;
     if (d < lim) pairs.push([d, vi, c]);
@@ -184,7 +190,7 @@
   const err = LV.st.sz === 'err' && (LV.st.odis === 'err' || !LV.st.odis);
   b.classList.add(ok ? 'ok' : err ? 'warn' : 'off');
   const ln = MG.$('live-n'); if (ln) ln.textContent = '';
-  b.title = 'Živé polohy: vlaky ' + (LV.st.sz || '–') + (LV.st.worker === 'ok' ? ', worker mhdGO ' + Object.keys(LV.wStats || {}).filter(k => k !== 'alerts').map(k => ({jdf: 'regionální GTFS-RT', pid: 'PID', sz: 'SŽ', odis: 'ODIS', iredo: 'IREDO', dpmhk: 'MHD Hradec Králové'})[k] || k).join(', ') : '') + (LV.st.odis ? ', ODIS ' + LV.st.odis : '') + (LV.st.jmk ? ', IDS JMK ' + LV.st.jmk : '');
+  b.title = 'Živé polohy: vlaky ' + (LV.st.sz || '–') + (LV.st.worker === 'ok' ? ', worker mhdGO ' + Object.keys(LV.wStats || {}).filter(k => !/^(alerts|merged|dupes)$/.test(k)).map(k => ({jdf: 'regionální GTFS-RT', pid: 'PID', sz: 'SŽ', odis: 'ODIS', iredo: 'IREDO', dpmhk: 'MHD Hradec Králové', rail: 'vlaky (Oběhy)', vdv: 'Vysočina', idpk: 'Plzeňský kraj', duk: 'Ústecký kraj'})[k] || k).join(', ') : '') + (LV.st.odis ? ', ODIS ' + LV.st.odis : '') + (LV.st.jmk ? ', IDS JMK ' + LV.st.jmk : '');
  }
  LV.updBtn = updBtn;
  LV.toggle = (on) => { LV.on = on; MG.store.set('live', on); if (on) { tSZ = tB = 0; LV.tick(); } else { LV.trains = new Map(); LV.busOdis = []; LV.busWorker = []; jmkSync(); MG.emit('live'); } updBtn(); };

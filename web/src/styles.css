@@ -155,6 +155,15 @@ s { opacity: .6; }
 .plan-from { display: flex; align-items: center; gap: 8px; margin: 2px 2px 10px; color: var(--mut); font-size: 14px; }
 .plan-from i { color: var(--warm); } .plan-from b { color: var(--tx); font-weight: 500; } .plan-from .link { margin-left: auto; }
 .home-seg { margin: 22px 0 12px; }
+/* úvod: stránka se neposouvá, posouvá se jen seznam V okolí / Oblíbené */
+.app.is-home { height: 100vh; height: 100dvh; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
+.app.is-home > .main { flex: 1; min-height: 0; width: 100%; }
+.app.is-home .home { height: 100%; display: flex; flex-direction: column; }
+.app.is-home .home > * { flex: 0 0 auto; }
+.app.is-home .home > .home-side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.home-side > .seg { flex: 0 0 auto; }
+.app.is-home .home-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px calc(var(--nav-h) + 34px + var(--safe-b)); scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
+.app.is-home .home-scroll::-webkit-scrollbar { display: none; }
 
 /* ---------- rychlé volby ---------- */
 .feats { display: flex; flex-direction: column; gap: 4px; margin: 26px 2px 6px; }
@@ -216,6 +225,17 @@ s { opacity: .6; }
 .fcard-acts { display: flex; gap: 7px; flex-wrap: wrap; }
 .fav-quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 /* oblíbená linka a spojení (jako OpavaGO) */
+/* oblíbená linka (podle předlohy): velký odznak, „Linka 219 / ze zastávky …“, řádky → směr  1 min  13:14 */
+.flc { gap: 12px; }
+.flc-top { display: flex; align-items: center; gap: 14px; }
+.flc-b { flex: 0 0 auto; } .flc-b .ln.big { height: 38px; min-width: 92px; padding: 0 16px; font-size: 18px; border-radius: 12px; justify-content: center; }
+.flc-top .fcard-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; } .flc-top .fcard-tx b { font-size: 18px; } .flc-top .fcard-tx small { font-size: 14px; white-space: normal; overflow: visible; text-overflow: clip; }
+.flc-rows { display: flex; flex-direction: column; gap: 4px; }
+.flc-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 4px 0; }
+.flc-ar { color: var(--warm); font-size: 13px; }
+.flc-h { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .flc-h small { font-weight: 400; color: var(--mut); font-size: 13px; }
+.flc-t { display: inline-flex; align-items: baseline; gap: 14px; font-family: var(--num); font-variant-numeric: tabular-nums; }
+.flc-t b { font-weight: 600; font-size: 16px; } .flc-t b.now { color: var(--warm); } .flc-t b.late { color: var(--bad); } .flc-t span { font-weight: 600; font-size: 16px; }
 .fl-dirs { display: flex; flex-direction: column; gap: 6px; }
 .fl-dir { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
 .fl-dir span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mut); }
@@ -590,10 +610,15 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
  .home > .plan { grid-column: 1; grid-row: 2; }
  .home > .feats { grid-column: 1; grid-row: 3; flex-wrap: wrap; overflow: visible; }
  .home > .home-side { grid-column: 2; grid-row: 2 / span 2; padding-top: 0; }
+ .app.is-home .home { display: grid; grid-template-rows: auto auto 1fr; }
+ .app.is-home .home > .home-side { align-self: stretch; }
  .home-side > .seg { margin-top: 0; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
  .hero .hero-hi { margin-top: 8px; } .hero-q { font-size: 40px; } .hero-foot { margin-top: 16px; }
+ /* nízká obrazovka: na seznam by nezbylo místo – posouvá se celá stránka jako dřív */
+ .app.is-home { height: auto; min-height: 100vh; overflow: visible; display: block; padding-bottom: calc(var(--nav-h) + 30px + var(--safe-b)); }
+ .app.is-home .home { height: auto; } .app.is-home .home-scroll { overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
  :root { --nav-h: 58px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .splash-s * { stroke-dashoffset: 0; } }

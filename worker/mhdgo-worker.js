@@ -17,8 +17,15 @@
  *  - ODIS přes proxy OpavaGO                        ODIS_PROXY=https://opavago.prerekhu.workers.dev/ ("" = vypnout)
  *      na stejném účtu Cloudflare přidej Service binding OPAVAGO → worker opavago (jinak 404)
  *  - PID (Praha a Středočeský kraj)                 PID=1   mapa.pid.cz (veřejná mapa PID); nebo GOLEMIO_TOKEN=... api.golemio.cz
- *  - mimořádnosti a výluky PID                     ALERTS=1 pid.cz RSS (výstup alerts[])
- *  - výluky a mimořádnosti na železnici (ČD)       CD=1     stránka cd.cz „Omezení provozu“ (výstup alerts[] s rail: true)
+ *  - Kraj Vysočina (autobusy VDV a vlaky)          VDV=1    veřejná mapa mapavdv.kr-vysocina.cz
+ *  - Plzeňský kraj (autobusy IDPK a vlaky)         IDPK=1   veřejná mapa pvvd.idpk.cz
+ *  - Ústecký kraj (autobusy DÚK se zpožděním)      DUK=1    veřejná mapa provoz.kr-ustecky.cz/TMD
+ *      tyto mapy neuvádějí číslo spoje: vůz, který už je v datech se spojem (stejná linka do 700 m), jen doplní zpoždění
+ *
+ * Výluky a mimořádnosti (GET /?alerts=1, obnova nejvýš jednou za 5 minut):
+ *  - PID                                           ALERTS=1 pid.cz RSS
+ *  - železnice (ČD)                                CD=1     cd.cz „Omezení provozu“ (stejná data jako seznam na webu, s rail: true)
+ *  - DÚK (Ústecký kraj)                            DUK_ALERTS=1 výluky z mapy provoz.kr-ustecky.cz/TMD (sys: 'DÚK')
  *  - Správa železnic (všechny vlaky v ČR)          SZ=1
  *  - vlaky z celostátních dat (záloha, když SŽ neodpoví)  RAIL=1  motis.obehy.cz/get-feeds/cz-czptt-gtfs-rt.pb (Oběhy)
  *  - IREDO (autobusy a vlaky Královéhradeckého a Pardubického kraje) IREDO=1   veřejná mapa iredo.online
@@ -36,6 +43,7 @@ const CZ = {w: 12.0, s: 48.5, e: 18.95, n: 51.1};
 /* rozsahy veřejných map poloh CHAPS (mpvnet.cz/<portál>/map) */
 /* paměť v rámci instance workeru (Cache API na *.workers.dev nefunguje) */
 let MEM = null, MEM_AT = 0, PENDING = null;
+let AL = null, AL_AT = 0, AL_PEND = null;
 
 export default {
  async fetch(req, env, ctx) {
@@ -43,6 +51,14 @@ export default {
   if (url.pathname.startsWith('/ai')) return aiProxy(req, env, url);
   if (req.method === 'OPTIONS') return new Response(null, {headers: cors()});
   if (req.method !== 'GET') return new Response('Method not allowed', {status: 405, headers: cors()});
+  if (url.searchParams.get('alerts')) {
+   /* výluky: nejvýš jednou za 5 minut; zastaralé se vrátí hned a obnoví na pozadí */
+   const fresh = () => AL_PEND || (AL_PEND = collectAlerts(env).then(r => { AL = r; AL_AT = Date.now(); AL_PEND = null; return r; }).catch(e => { AL_PEND = null; throw e; }));
+   let al = AL;
+   if (!al) al = await fresh();
+   else if (Date.now() - AL_AT > 300000) { const p = fresh(); if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(() => {})); }
+   return new Response(JSON.stringify({updated: al.updated, alerts: al.alerts, stats: al.stats, errors: al.errors}), {headers: {...cors(), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}});
+  }
   const bbox = parseBbox(url.searchParams.get('bbox')) || CZ;
   let all = null;
   if (MEM && Date.now() - MEM_AT < 9000) all = MEM;
@@ -51,7 +67,6 @@ export default {
    all = await PENDING;
   }
   const inB = v => v.lat >= bbox.s && v.lat <= bbox.n && v.lon >= bbox.w && v.lon <= bbox.e;
-  if (url.searchParams.get('alerts')) return new Response(JSON.stringify({updated: all.updated, alerts: all.alerts || []}), {headers: {...cors(), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}});
   const out = {updated: all.updated, vehicles: all.vehicles.filter(inB), trains: url.searchParams.get('trains') === '0' ? [] : all.trains.filter(inB), stats: all.stats, errors: all.errors};
   return new Response(JSON.stringify(out), {headers: {...cors(), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}});
  }
@@ -118,7 +133,7 @@ function parseBbox(s) { if (!s) return null; const a = s.split(',').map(Number);
 const on = (env, k, def) => { const v = env[k]; return v == null ? def : !(v === '0' || v === 'false'); };
 
 async function collect(env) {
- const stats = {}, errors = {}, vehicles = [], trains = [], alerts = [];
+ const stats = {}, errors = {}, vehicles = [], trains = [], loose = [];
  const jobs = [];
  if (on(env, 'JDF', true)) jobs.push(run('jdf', () => jdfRT(), r => { vehicles.push(...r); return r.length; }));
  const px = env.ODIS_PROXY != null ? env.ODIS_PROXY : 'https://opavago.prerekhu.workers.dev/';
@@ -127,16 +142,20 @@ async function collect(env) {
  if (on(env, 'ODIS', true) && (px || svc)) jobs.push(run('odis', () => odisProxy(px, svc), r => { vehicles.push(...r.vehicles); trains.push(...r.trains); return r.vehicles.length; }));
  if (env.GOLEMIO_TOKEN) jobs.push(run('pid', () => golemio(env.GOLEMIO_TOKEN), r => { vehicles.push(...r); return r.length; }));
  else if (on(env, 'PID', true)) jobs.push(run('pid', () => pidmap(), r => { vehicles.push(...r); return r.length; }));
- if (on(env, 'ALERTS', true)) jobs.push(run('alerts', () => pidAlerts(), r => { alerts.push(...r); return r.length; }));
- if (on(env, 'CD', true)) jobs.push(run('cd', () => cdAlerts(), r => { alerts.push(...r); return r.length; }));
  if (env.IDSJMK_URL) jobs.push(run('idsjmk', () => idsjmk(env.IDSJMK_URL), r => { vehicles.push(...r); return r.length; }));
  if (on(env, 'SZ', true)) jobs.push(run('sz', () => sz(), r => { const have = new Set(trains.map(t => t.num)); for (const t of r) if (!have.has(t.num)) trains.push(t); return r.length; }));
  const extraTrains = [];
  if (on(env, 'IREDO', true)) jobs.push(run('iredo', () => iredo(), r => { vehicles.push(...r.vehicles); extraTrains.push(...r.trains); return r.vehicles.length + r.trains.length; }));
  if (on(env, 'DPMHK', true)) jobs.push(run('dpmhk', () => dpmhk(), r => { vehicles.push(...r); return r.length; }));
  if (on(env, 'RAIL', true)) jobs.push(run('rail', () => railRT(), r => { extraTrains.push(...r); return r.length; }));
+ for (const [k, host, src] of [['VDV', 'mapavdv.kr-vysocina.cz', 'VDV'], ['IDPK', 'pvvd.idpk.cz', 'IDPK']])
+  if (on(env, k, true)) jobs.push(run(k.toLowerCase(), () => inflow(host, src), r => { loose.push(...r.vehicles); extraTrains.push(...r.trains); return r.vehicles.length + r.trains.length; }));
+ if (on(env, 'DUK', true)) jobs.push(run('duk', () => dukVehicles(), r => { loose.push(...r); return r.length; }));
  await Promise.all(jobs);
- { const have = new Set(trains.map(t => String(t.num))); for (const t of extraTrains) if (!have.has(String(t.num))) trains.push(t); }
+ /* vlaky: SŽ/ODIS mají přednost; ostatní zdroje doplní chybějící vlaky a zpoždění tam, kde chybí */
+ { const have = new Map(trains.map(t => [String(t.num), t]));
+   for (const t of extraTrains) { const o = have.get(String(t.num)); if (!o) { have.set(String(t.num), t); trains.push(t); } else { if (o.delay == null && t.delay != null) o.delay = t.delay; if (!o.head && t.head) o.head = t.head; } } }
+ stats.merged = mergeLoose(vehicles, loose);
  /* týž spoj z více zdrojů (ODIS a celostátní data) jen jednou – přednost má záznam se zpožděním */
  const seen = new Map(), uniq = [];
  for (const v of vehicles) {
@@ -147,9 +166,42 @@ async function collect(env) {
   else if (uniq[i].delay == null && v.delay != null) uniq[i] = Object.assign({}, v, {plate: v.plate || uniq[i].plate, bearing: v.bearing ?? uniq[i].bearing});
  }
  if (uniq.length < vehicles.length) stats.dupes = vehicles.length - uniq.length;
- return {updated: Date.now(), vehicles: uniq, trains, alerts, stats, errors};
+ return {updated: Date.now(), vehicles: uniq, trains, stats, errors};
  async function run(name, f, put) {
   try { const r = await withTimeout(f(), 9000); stats[name] = put(r); }
+  catch (e) { errors[name] = String(e && e.message || e); }
+ }
+}
+/* vozy ze zdrojů bez čísla spoje: je-li do 700 m vůz téže linky se spojem, jen se mu doplní zpoždění a cíl; ostatní se přidají */
+function mergeLoose(vehicles, loose) {
+ const grid = new Map(), cell = (lat, lon) => Math.floor(lat * 100) + ':' + Math.floor(lon * 70);
+ for (const v of vehicles) { if (!v.spoj) continue; const k = cell(v.lat, v.lon); (grid.get(k) || grid.set(k, []).get(k)).push(v); }
+ const same = (a, b) => a.cis && b.cis ? a.cis === b.cis : String(a.line) === String(b.line);
+ let merged = 0;
+ for (const v of loose) {
+  let best = null, bd = 700;
+  const cy = Math.floor(v.lat * 100), cx = Math.floor(v.lon * 70);
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const o of (grid.get((cy + dy) + ':' + (cx + dx)) || [])) {
+   if (o._m || !same(v, o)) continue;
+   const d = Math.hypot((o.lat - v.lat) * 111320, (o.lon - v.lon) * 71700);
+   if (d < bd) { bd = d; best = o; }
+  }
+  if (best) { best._m = 1; merged++; if (best.delay == null && v.delay != null) best.delay = v.delay; if (!best.head && v.head) best.head = v.head; if (best.bearing == null && v.bearing != null) best.bearing = v.bearing; }
+  else vehicles.push(v);
+ }
+ for (const v of vehicles) delete v._m;
+ return merged;
+}
+async function collectAlerts(env) {
+ const stats = {}, errors = {}, alerts = [];
+ const jobs = [];
+ if (on(env, 'ALERTS', true)) jobs.push(run('pid', () => pidAlerts()));
+ if (on(env, 'CD', true)) jobs.push(run('cd', () => cdAlerts()));
+ if (on(env, 'DUK_ALERTS', true)) jobs.push(run('duk', () => dukAlerts()));
+ await Promise.all(jobs);
+ return {updated: Date.now(), alerts, stats, errors};
+ async function run(name, f) {
+  try { const r = await withTimeout(f(), 20000); alerts.push(...r); stats[name] = r.length; }
   catch (e) { errors[name] = String(e && e.message || e); }
  }
 }
@@ -320,35 +372,97 @@ async function pidAlerts() {
  }
  return out;
 }
-/* ---------- ČD – omezení provozu na železnici (výluky a mimořádnosti z veřejné stránky cd.cz) ----------
-   Ze stránky se berou odkazy na detail hlášení (/jizdni-rad/omezeni-provozu/<druh>/<číslo>), jejich text jako nadpis
-   a data v textu za odkazem (první = začátek, druhé = konec). Hlášení bez data se vynechá. Aplikace je páruje
-   s vlaky podle stanic jmenovaných v nadpisu. */
+/* ---------- ČD – omezení provozu na železnici (výluky a mimořádnosti) ----------
+   Stejná data, jaká si načítá seznam na stránce cd.cz „Omezení provozu“ (dnešek a další dva dny). Aplikace hlášení
+   páruje s vlaky podle stanic jmenovaných v úseku („Trať 021: úsek Častolovice – Kostelec nad Orlicí“). */
 async function cdAlerts() {
- const base = 'https://www.cd.cz';
- const r = await fetch(base + '/jizdni-rad/omezeni-provozu/', {headers: {'Accept': 'text/html', 'Accept-Language': 'cs'}});
- if (!r.ok) throw new Error('HTTP ' + r.status);
- const h = await r.text();
- const hits = [...h.matchAll(/<a\b[^>]*href="((?:https?:\/\/www\.cd\.cz)?\/jizdni-rad\/omezeni-provozu\/([a-z-]+)\/(\d+)\/?)"[^>]*>([\s\S]*?)<\/a>/gi)];
- const by = new Map();
- hits.forEach((m, i) => {
-  const end = Math.min(i + 1 < hits.length ? hits[i + 1].index : h.length, m.index + m[0].length + 1500);
-  const e = by.get(m[3]) || {kind: m[2], url: base + m[1].replace(/^https?:\/\/www\.cd\.cz/, ''), titles: [], tail: ''};
-  e.titles.push(plain(m[4])); e.tail += ' ' + plain(h.slice(m.index + m[0].length, end));
-  by.set(m[3], e);
- });
- const now = Date.now(), out = [];
- for (const e of by.values()) {
-  const title = e.titles.filter(t => t.length >= 8 && !/^(detail|více|zobrazit|podrobnosti)/i.test(t)).sort((a, b) => b.length - a.length)[0];
-  if (!title) continue;
-  const ds = [...(title + ' ' + e.tail).matchAll(/(\d{1,2})\.\s*(\d{1,2})\.\s*(20\d\d)(?:[^\d]{1,12}?(\d{1,2}):(\d{2}))?/g)].slice(0, 2)
-   .map((m, k) => pragueMs(+m[3], +m[2], +m[1], m[4] != null ? +m[4] : (k ? 23 : 0), m[5] != null ? +m[5] : (k ? 59 : 0)));
-  if (!ds.length) continue;
-  const from = ds[0], to = ds[1] != null && ds[1] >= from ? ds[1] : (/do odvolání|neurčit|konec/i.test(e.tail) || e.kind !== 'vyluka' ? null : from + 864e5 - 6e4);
-  if ((to && to < now) || from > now + 60 * 864e5) continue;
-  out.push({src: 'ČD', type: e.kind === 'vyluka' ? 'výluka' : 'mimořádnost', title, text: e.tail.trim().slice(0, 600), url: e.url, lines: [], rail: true, from, to});
+ const base = 'https://www.cd.cz', by = new Map(), now = Date.now();
+ const day = k => { const p = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Prague', day: '2-digit', month: '2-digit', year: 'numeric'}).formatToParts(new Date(now + k * 864e5)); const g = t => p.find(x => x.type === t).value; return g('day') + '.' + g('month') + '.' + g('year'); };
+ const res = await Promise.all([0, 1, 2].map(k => fetch(base + '/jizdni-rad/omezeni-provozu/Ajax_LoadDataRegion', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'Accept': 'application/json'}, body: 'kraj=&trat=&date=' + encodeURIComponent(day(k))})
+  .then(r => r.ok ? r.json() : null).catch(() => null)));
+ if (!res.some(Boolean)) throw new Error('bez odpovědi');
+ for (const j of res) if (j) for (const x of [].concat(j.Mimo || [], j.Vyluky || [])) if (x && x.Id != null && !by.has(x.Type + x.Id)) by.set(x.Type + x.Id, x);
+ const dt = s => { const m = /(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(s || ''); return m ? pragueMs(+m[3], +m[2], +m[1], +(m[4] || 0), +(m[5] || 0)) : null; };
+ const out = [];
+ for (const x of by.values()) {
+  const useky = (x.Useky || []).map(u => String(u).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const kde = useky.map(u => u.replace(/^Trať\s*[\w./-]+\s*:\s*(úsek|stanice|zastávka)?\s*/i, '')).join('; ');
+  if (!kde) continue;
+  const from = dt(x.Od), to = dt(x.Do);
+  if (to && to < now) continue;
+  const vyl = x.Type === 'vyluka';
+  const icons = (x.Icons || []).map(i => i && i.Type).filter(t => t && !/^Výchozí/i.test(t));
+  out.push({src: 'ČD', type: vyl ? 'výluka' : 'mimořádnost', title: (!vyl && x.Pricina ? x.Pricina + ': ' : '') + kde,
+   text: [useky.join('; '), icons.join(', ')].filter(Boolean).join('. ').slice(0, 600), url: x.Href ? base + x.Href : base + '/jizdni-rad/omezeni-provozu/',
+   lines: [], rail: true, from, to});
  }
  return out.slice(0, 400);
+}
+/* ---------- Kraj Vysočina (VDV) a Plzeňský kraj (IDPK): veřejné mapy poloh se stejným programem ----------
+   text = číslo linky CIS JŘ (autobus) nebo číslo vlaku; delay v minutách; čísla spojů mapy neuvádějí.
+   Položky „UNKNOWN“ bez cíle jsou vozy jiných systémů projíždějící krajem – berou se jen s šestimístnou linkou. */
+async function inflow(host, src) {
+ const r = await fetch('https://' + host + '/Ajax/GetPoints', {headers: {'Accept': 'application/json'}});
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const j = await r.json();
+ const vehicles = [], trains = [];
+ for (const p of (Array.isArray(j) ? j : [])) {
+  const lat = +p.lat, lon = +p.lng, t = String(p.text || '').trim(); if (!isFinite(lat) || !isFinite(lon) || !t) continue;
+  const delay = p.delay == null || p.delay === '' || !isFinite(+p.delay) || Math.abs(+p.delay) > 240 ? null : +p.delay;
+  const head = String(p.finalStopName || '').replace(/\s*,,\s*/g, ', ').replace(/,(?=\S)/g, ', ').trim();
+  const bearing = isFinite(+p.azm) && p.azm != null ? Math.round(+p.azm) : null;
+  if (p.traction === 'TRAIN') { if (/^\d{1,6}$/.test(t)) trains.push({src, num: String(+t), cat: '', lat, lon, delay, head, az: bearing}); continue; }
+  if (!/^\d{6}$/.test(t)) continue;
+  if (p.traction !== 'BUS' && p.traction !== 'TROLLEYBUS' && !(p.traction === 'UNKNOWN')) continue;
+  vehicles.push({src, cis: t, line: String(+t.slice(3)), lat, lon, delay, head, bearing});
+ }
+ return {vehicles, trains};
+}
+/* ---------- DÚK (Ústecký kraj): veřejná mapa provozu provoz.kr-ustecky.cz/TMD ----------
+   autobusy (Traction 3) s linkou a zpožděním; vlaky a lodě se neberou (bez čísla vlaku) */
+const DUK = 'https://provoz.kr-ustecky.cz/TMD/';
+async function dukVehicles() {
+ const r = await fetch(DUK + 'API/Map/GetVhcMarkers', {method: 'POST', headers: {'Content-Type': 'application/json; charset=utf-8', 'Accept': 'application/json'},
+  body: JSON.stringify({Reload: false, ShowMissingRides: false, ShowVhcMarkersMinimized: false, ShowVhcMarkersOwnColored: false, MapZoomLevel: 9, SifterCarrierIDs: '', SifterProviderIDs: ''})});
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const j = await r.json(), out = [];
+ for (const x of (j.ItemL || [])) {
+  const lat = +x.Lat, lon = +x.Lng, line = String(x.LineText || '').trim();
+  if (!isFinite(lat) || !isFinite(lon) || !line || x.Traction !== 3 || x.TIMVhcAttrNotGoing) continue;
+  const d = parseInt(String(x.Delay || '').replace(/\s+/g, ''), 10);
+  out.push({src: 'DÚK', line, lat, lon, delay: isFinite(d) && Math.abs(d) <= 240 ? d : null, bearing: isFinite(+x.Azimut) ? Math.round(+x.Azimut) : null, carrier: String(x.Carrier || '')});
+ }
+ return out;
+}
+/* výluky DÚK: značky z mapy a k nim detail (název, platnost, popis, zasažené linky) */
+async function dukAlerts() {
+ const r = await fetch(DUK + 'API/Map/GetLockoutCTOMarkers', {method: 'POST', headers: {'Content-Type': 'application/json; charset=utf-8', 'Accept': 'application/json'}, body: '{}'});
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const ids = [...new Set(((await r.json()).ItemL || []).map(x => x && x.ID).filter(x => x != null))].slice(0, 30);
+ const now = Date.now(), out = [];
+ const dt = s => { const m = /(\d{1,2}):(\d{2})\s+(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s || ''); return m ? pragueMs(+m[5], +m[4], +m[3], +m[1], +m[2]) : null; };
+ let i = 0;
+ const one = async () => {
+  while (i < ids.length) {
+   const id = ids[i++];
+   try {
+    const q = await fetch(DUK + 'ItemDetails/Get', {method: 'POST', headers: {'Content-Type': 'application/json; charset=utf-8', 'Accept': 'text/html'}, body: JSON.stringify({ID: id})});
+    if (!q.ok) continue;
+    const h = await q.text(), f = {};
+    for (const m of h.matchAll(/Key[^"]*">\s*([^<:]+):\s*<\/div>\s*<div[^>]*Value[^>]*>([\s\S]*?)<\/div>/g)) f[unent(m[1]).trim()] = plain(m[2]);
+    const lines = [...h.matchAll(/AffectedLine"[^>]*>\s*([^<]+?)\s*<\/div>/g)].map(m => unent(m[1]).trim()).filter(Boolean);
+    const head = plain((/itemDetailsHeadLineKey"[^>]*>([^<]+)<\/span>/.exec(h) || [])[1] || '');
+    const title = String(f['Název'] || '').replace(/\s*\.\.\.$/, '…');
+    if (!title || !lines.length) continue;
+    const from = dt(f['Platnost od']), to = dt(f['Platnost do']);
+    if (to && to < now) continue;
+    out.push({src: 'DÚK', sys: 'DÚK', type: /mimořád/i.test(head) ? 'mimořádnost' : 'výluka', title, text: [f['Popisek'], f['Typ'], f['Důvod']].map(x => String(x || '').replace(/[.\s]+$/, '')).filter(Boolean).join('. ').slice(0, 600),
+     url: 'https://provoz.kr-ustecky.cz/TMD/', lines, from, to});
+   } catch (e) { /* jedna výluka bez detailu nevadí */ }
+  }
+ };
+ await Promise.all([one(), one(), one(), one(), one()]);
+ return out;
 }
 function plain(x) { return unent(String(x || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(); }
 /* místní čas v Praze → ms */

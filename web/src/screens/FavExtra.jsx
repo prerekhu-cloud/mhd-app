@@ -45,31 +45,43 @@ function nearestOnLine(L, dir, ref) {
  return best == null ? null : {g: best, d: bd};
 }
 
+/* oblíbená linka: „Linka 219 ze zastávky Městský hřbitov“ a nejbližší odjezd z ní do obou směrů
+   (je-li zastávka pro jeden směr konečná, vezme se pro něj jeho nejbližší zastávka) */
 export function FavLineCard({f}) {
  const nav = useNav(); useMGEvent(['live', 'me']); useNow(15000);
  const L = resolveLine(f);
- const rows = useMemo(() => {
-  if (!L) return [];
-  const ref = geo.me || C.refPt(), out = [];
+ const info = useMemo(() => {
+  if (!L) return null;
+  const ref = geo.me || C.refPt();
+  const nd = [nearestOnLine(L, 0, ref), nearestOnLine(L, 1, ref)], best = nd.filter(Boolean).sort((a, b) => a.d - b.d)[0];
+  if (!best) return null;
+  const depsAt = g => C.depItems(g, {limit: 80, horizon: 300}).filter(x => x.d.L === L);
+  const dep0 = depsAt(best.g), rows = [];
   for (const dir of [0, 1]) {
-   const n = nearestOnLine(L, dir, ref); if (!n) continue;
-   const items = C.depItems(n.g, {limit: 40, horizon: 240}).filter(x => x.d.L === L && (x.d.p.d ? 1 : 0) === dir).slice(0, 2);
-   out.push({g: n.g, d: n.d, items});
+   let g = best.g, items = dep0.filter(x => (x.d.p.d ? 1 : 0) === dir);
+   if (!items.length && nd[dir] && nd[dir].g !== best.g) { g = nd[dir].g; items = depsAt(g).filter(x => (x.d.p.d ? 1 : 0) === dir); }
+   if (!nd[dir] && !items.length) continue;
+   const p = L.pats.find(q => (q.d ? 1 : 0) === dir), end = p ? D.pl.get(p.s[p.s.length - 1]) : null;
+   rows.push({g, x: items[0], head: D.shortName(items[0] ? D.headsign(items[0].d.p, items[0].d.j) : end ? D.stName(end.st) : 'směr ' + (dir + 1), L.city || '')});
   }
-  return out;
+  rows.sort((a, b) => (a.x ? a.x.exp : 1e9) - (b.x ? b.x.exp : 1e9));
+  return {g: best.g, d: best.d, rows};
  }, [L, geo.me && Math.round(geo.me.lat * 1000), geo.me && Math.round(geo.me.lon * 1000), Math.floor(Date.now() / 30000)]);
  if (!L) return <div className="fcard"><span className="fcard-tx"><b>Linka {f.n}</b><small>v aktuálních jízdních řádech není</small></span><button className="ib sm" aria-label="Odebrat" onClick={() => saveL(favLines().filter(x => x.id !== f.id))}><Ic n="fa-trash" /></button></div>;
- const c = C.clk();
- return <div className="fcard big">
-  <div className="fcard-top"><LineBadge L={L} big /><span className="fcard-tx"><b>{cap(KIND_CZ[L.k] || 'linka')} {D.lineText(L)}</b><small>{L.city || L.sys || ''}</small></span>
-   <button className="ib sm" aria-label="Odebrat z oblíbených" title="Odebrat" onClick={() => toggleFavLine(L)}><Ic n="fa-star" /></button></div>
-  <div className="fl-dirs">{rows.map((r, i) => {
-   const x = r.items[0];
-   return <button key={i} className="fl-dir" onClick={() => nav.openStop(r.g)} style={{textAlign: 'left'}}>
-    <Ic n="fa-arrow-right" className="mut" /><span>{x ? D.headsign(x.d.p, x.d.j) : 'směr ' + (i + 1)} · {D.stName(r.g)} <small className="mut">({walkMin(r.d)} min pěšky)</small></span>
-    {x ? <b className={x.exp - c.m <= 1 ? 'now' : ''}>{until(x.exp, c.m)}{r.items[1] ? <small className="mut"> · {until(r.items[1].exp, c.m)}</small> : null}</b> : <small className="mut">teď nejede</small>}
+ const c = C.clk(), sn = g => D.shortName(D.stName(g), L.city || '');
+ return <div className="fcard big flc">
+  <div className="flc-top">
+   <button className="flc-b" onClick={() => info && nav.openStop(info.g)} aria-label={'Odjezdy linky ' + D.lineText(L)}><LineBadge L={L} big /></button>
+   <button className="fcard-tx" onClick={() => info && nav.openStop(info.g)} style={{textAlign: 'left'}}><b>{L.k === 'vlak' ? 'Vlak' : 'Linka'} {D.lineText(L)}</b><small>{info ? 'ze zastávky ' + sn(info.g) : 'v okolí nejede'}</small></button>
+   <button className="ib sm" aria-label="Odebrat z oblíbených" title="Odebrat z oblíbených" onClick={() => toggleFavLine(L)}><Ic n="fa-xmark" /></button>
+  </div>
+  {info ? <div className="flc-rows">{info.rows.map((r, i) => {
+   const x = r.x, m = x ? Math.round(x.exp - c.m) : null;
+   return <button key={i} className="flc-row" onClick={() => nav.openStop(r.g)}>
+    <Ic n="fa-arrow-right" className="flc-ar" /><b className="flc-h">{r.head}{r.g !== info.g ? <small> · ze zastávky {sn(r.g)}</small> : null}</b>
+    {x ? <span className="flc-t"><b className={m <= 1 ? 'now' : x.x && x.x.d > .5 ? 'late' : ''}>{m < 60 ? until(x.exp, c.m) : ''}</b><span>{MG.hm2(x.exp)}</span></span> : <small className="mut">teď nejede</small>}
    </button>;
-  })}</div>
+  })}</div> : null}
  </div>;
 }
 
