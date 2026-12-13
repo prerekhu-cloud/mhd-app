@@ -151,7 +151,7 @@
   if (!MI.has(ok)) MI.set(ok, MG.fetchJSON('mista/' + ok + '.json').then(j => {
    const K = j.k.map(k => { const i = k.indexOf(':'); return kindOf({osm_key: k.slice(0, i), osm_value: k.slice(i + 1), name: 1}); }), L = [];
    for (const r of j.p) { const kd = K[r[1]], tw = j.o[r[4]] || '', sub = uniq([r[5], tw]).join(', '), f = MG.fold(r[0]), al = r[6] ? r[6].split(';').map(MG.fold) : [];
-    L.push({kind: 'addr', addr: true, local: 1, name: r[0], ic: kd.ic, what: kd.what, sub, lat: r[2] / 1e5, lon: r[3] / 1e5, f, al, w: (f + ' ' + al.join(' ') + ' ' + MG.fold(sub)).split(' ').filter(Boolean)}); }
+    L.push({kind: 'addr', addr: true, local: 1, name: r[0], ic: kd.ic, what: kd.what, sub, lat: r[2] / 1e5, lon: r[3] / 1e5, f, al, k: j.k[r[1]], w: (f + ' ' + al.join(' ') + ' ' + MG.fold(sub)).split(' ').filter(Boolean)}); }
    for (const r of j.u) { const tw = j.o[r[1]] || '', f = MG.fold(r[0]);
     L.push({kind: 'addr', addr: true, local: 2, name: r[0], ic: 'fa-road', what: 'ulice', sub: tw, lat: r[2] / 1e5, lon: r[3] / 1e5, f, al: [], w: (f + ' ' + MG.fold(tw)).split(' ').filter(Boolean)}); }
    return L;
@@ -168,6 +168,41 @@
   }
   return [...out];
  };
+ /* obce v dotazu → okresy jejich zastávek („… Brno“, „… Ostravy“); jen obce nejvýš ve 3 okresech (ne „Lhota“) */
+ let TOWN = null;
+ const townOks = async words => {
+  if (!TOWN) { const idx = await D.loadIdx().catch(() => null); if (!idx) return [];
+   if (!TOWN) { TOWN = new Map(); for (const s of idx) if (s.ok >= 0 && s.name.includes(',')) { const t = MG.fold(s.name.split(',')[0].replace(/\[[^\]]*\]/g, '')).trim(); let a = TOWN.get(t); if (!a) TOWN.set(t, a = new Set()); a.add(s.ok); } } }
+  const out = new Set();
+  for (let i = 0; i < words.length; i++) for (let l = Math.min(3, words.length - i); l >= 1; l--) {
+   const w = words.slice(i, i + l).join(' '), c = [w];
+   if (l === 1 && w.length >= 5 && /[yeiu]$/.test(w)) c.push(w.slice(0, -1), w.slice(0, -1) + 'a', w.slice(0, -1) + 'o');   /* Ostravy, Olomouci */
+   for (const x of c) { const a = TOWN.get(x); if (a && a.size <= 3) a.forEach(o => out.add(o)); }
+  }
+  return [...out].slice(0, 6);
+ };
+ /* shoda názvu: celý název (i jiný název) 0, začátek názvu .4, slova .8–1, uprostřed slova nebo jiný pád 1.5
+    („slezská nemocnice“ → Moravskoslezská nemocnice, „Masarykova univerzita“ → … Masarykovy univerzity) */
+ const match = (p, fq, ws) => {
+  if (p.f === fq || p.al.includes(fq)) return 0;
+  if (p.f.startsWith(fq) || p.al.some(a => a.startsWith(fq))) return .4;
+  if (ws.every(w => p.w.some(v => v.startsWith(w)))) return .8 + (p.f.startsWith(ws[0]) ? 0 : .2);
+  if (ws.every(w => p.w.some(v => w.length >= 4 ? v.includes(w) : v.startsWith(w)) || w.length >= 6 && /[aeiouy]$/.test(w) && p.w.some(v => v.startsWith(w.slice(0, -1))))) return 1.5;
+  return -1;
+ };
+ /* druhová slova v dotazu a druhy míst (OSM), ke kterým patří */
+ const GEN = {hrad: /castle|ruins|fort|attraction/, zamek: /castle|manor|attraction/, zricenina: /ruins|castle|attraction/, tvrz: /fort|castle|ruins/,
+  nemocnice: /hospital|clinic/, poliklinika: /clinic|hospital/, muzeum: /museum|attraction|gallery/, galerie: /gallery|museum|arts/,
+  divadlo: /theatre|arts_centre|concert/, kino: /cinema/, zoo: /zoo/, zoopark: /zoo/, akvarium: /aquarium/, univerzita: /university|college/,
+  fakulta: /university|college/, skola: /school|college|university|kindergarten/, skolka: /kindergarten/, posta: /post_office/,
+  lekarna: /pharmacy/, letiste: /aerodrome/, aquapark: /water_park|swimming_pool/, koupaliste: /swimming_pool|water_park/,
+  bazen: /swimming_pool|sports_centre|water_park/, plavecky: /swimming_pool|sports_centre/, stadion: /stadium|sports/,
+  zimni: /ice_rink|stadium|sports/, park: /park|garden/, hrbitov: /cemetery|grave_yard/, kostel: /place_of_worship|church/,
+  chram: /place_of_worship|church/, katedrala: /place_of_worship|church|cathedral/, klaster: /monastery|place_of_worship/,
+  urad: /townhall|government|employment|civic/, magistrat: /townhall|government|civic/, radnice: /townhall|civic|attraction/,
+  soud: /courthouse/, policie: /police/, hasici: /fire_station/, knihovna: /library/, hotel: /hotel|guest_house|hostel|motel/,
+  penzion: /guest_house|hotel/, kemp: /camp_site/, autokemp: /camp_site/, supermarket: /supermarket/, nakupni: /mall|department_store/,
+  obchodni: /mall|department_store|supermarket/, centrum: /mall|department_store|arts_centre|community_centre/, nadrazi: /train_station/};
  /* hledání v rejstříku: celý název, začátek názvu, nebo každé slovo dotazu je začátkem slova názvu / adresy / obce.
     Čísla v dotazu se nehledají (číslo domu dohledá Photon). Bližší místa dopředu. */
  C.localPlaces = async (q, n, ref0) => {
@@ -176,22 +211,32 @@
   /* s číslem domu nejdřív adresy z rejstříku adresních míst */
   const adr = /\d/.test(q) ? C.localAddr(q, 5, ref0).catch(() => []) : null;
   const ref = ref0 || C.refPt(), fq = words.join(' ');
-  const lists = (await Promise.all((await C.okresyNear(ref)).map(C.loadMista))).filter(Boolean);
+  /* okolí + okres obce napsané v dotazu („Fakultní nemocnice Brno“) + celostátní rejstřík významných míst (mista/cz.json:
+     nemocnice, univerzity, muzea, hrady… – „Národní muzeum“ i z Opavy); ten se poprvé čeká nejvýš 0,7 s, pak je v paměti */
+  const oks = new Set(await C.okresyNear(ref)); for (const o of await townOks(words)) oks.add(o);
+  const czP = C.loadMista('cz');
+  const cz = await Promise.race([czP, new Promise(r => setTimeout(r, 700, null))]);
+  const lists = (await Promise.all([...oks].map(C.loadMista))).filter(Boolean); if (cz) lists.push(cz);
+  const gw = words.filter(w => GEN[w]), nw = words.filter(w => !GEN[w]), nfq = nw.join(' ');
   const hits = [];
   for (const L of lists) for (const p of L) {
-   let sc;
-   /* shoda: celý název 0, začátek názvu .4, slova .8–1, uprostřed slova 1.5 („slezská nemocnice“ → Moravskoslezská nemocnice);
-      vzdálenost přidá až ~1 (20 km), takže blízké Mendelovo gymnázium předběhne vzdálené „Gymnázium …“ */
-   if (p.f === fq || p.al.includes(fq)) sc = 0; else if (p.f.startsWith(fq) || p.al.some(a => a.startsWith(fq))) sc = .4;
-   else if (words.every(w => p.w.some(v => v.startsWith(w)))) sc = .8 + (p.f.startsWith(words[0]) ? 0 : .2);
-   else if (words.every(w => p.w.some(v => w.length >= 4 ? v.includes(w) : v.startsWith(w)))) sc = 1.5; else continue;
+   /* druhové slovo, které v názvu není („hrad Karlštejn“, „nemocnice Motol“, „letiště Praha“): stačí, když sedí druh místa */
+   let sc = match(p, fq, words);
+   if (sc < 0 && gw.length && nw.length) { const s2 = match(p, nfq, nw); if (s2 >= 0) sc = s2 + gw.reduce((a, g) => a + (p.k && GEN[g].test(p.k) ? .25 : .7), 0); }
+   if (sc < 0) continue;
    const d = MG.dist(ref.lat, ref.lon, p.lat, p.lon);
-   hits.push([sc + (p.local === 2 ? .35 : 0) + Math.log10(1 + d / 1500) * .8, p, d]);
+   hits.push([sc + (p.local === 2 ? .35 : 0) + (L === cz ? .001 : 0), p, d, sc]);
   }
+  /* vzdálenost přidá ~1 do 25 km (blízké Mendelovo gymnázium předběhne vzdálené „Gymnázium …“); dál u přesného názvu
+     jedinečného místa už jen málo – „Národní muzeum“ z Opavy je to pražské, ne Národní zemědělské muzeum v Ostravě.
+     Běžné názvy („Kaufland“, „Krajský úřad“) mají přesnou shodu mnohokrát – tam rozhoduje vzdálenost dál */
+  const uniqName = new Set(hits.filter(h => h[3] <= .4).map(h => h[1].f)).size <= 2 && hits.filter(h => h[3] <= .4).length <= 4;
+  for (const h of hits) { let t = Math.log10(1 + h[2] / 1500) * .8; if (uniqName && h[3] <= .4 && t > 1) t = 1 + (t - 1) * .2; h[0] += t; }
   hits.sort((a, b) => a[0] - b[0]);
   const seen = new Set(), out = [];
   for (const [sc, p, d] of hits) {
-   const key = p.f + '|' + MG.fold(p.sub) + '|' + p.what; if (seen.has(key)) continue; seen.add(key);    /* ulice a školka „Krnovská“ zvlášť */
+   const key = p.f + '|' + MG.fold(p.sub) + '|' + p.what, at = p.f + '@' + Math.round(p.lat * 500) + ',' + Math.round(p.lon * 330);
+   if (seen.has(key) || seen.has(at)) continue; seen.add(key); seen.add(at);    /* ulice a školka „Krnovská“ zvlášť; totéž místo z okresu i z cz.json jednou */
    out.push({kind: 'addr', addr: true, local: p.local, name: p.name, ic: p.ic, what: p.what, sub: p.sub, lat: p.lat, lon: p.lon, d, sc});
    if (out.length >= n) break;
   }

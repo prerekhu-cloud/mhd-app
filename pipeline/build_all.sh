@@ -45,6 +45,7 @@ python3 "$P/national.py" "$W/out" "$W/out"   # celá ČR najednou: cz.json + dla
 python3 "$P/osm_routes.py" "$W/src/osm/cz.osm.pbf" "$W/out"   # trasy po relacích OSM, bez zrušených a polních cest
 python3 "$P/navaznosti.py" "$W/src/cisjr" "$W/out"   # návaznosti spojů (spoj počká / vůz pokračuje) -> nv.json
 python3 "$P/mista.py" "$W/src/osm/cz.osm.pbf" "$W/out" "$W/out/mista"   # instituce a ulice po okresech pro našeptávač
+python3 "$P/mista_cz.py" "$W/out/mista"   # významná místa celé ČR v jednom souboru (Národní muzeum i z Opavy)
 python3 "$P/adresy.py" "$W/src/osm/cz.osm.pbf" "$W/out" "$W/out/adresy"   # adresy s čísly domů po okresech a písmenech
 if [ -s "$W/src/kordis_gtfs.zip" ]; then python3 "$P/kordis_stops.py" "$W/src/kordis_gtfs.zip" "$W/out"; fi
 if [ -z "${SKIP_BEDEKR:-}" ]; then python3 "$P/bedekr.py" "$W" "$W/out" || echo "bedekr přeskočen"; fi

@@ -75,7 +75,7 @@ function mergeAddr(items, ad, addrFirst) {
  }
  /* s číslem domu: adresy s číslem (z internetu) před ulicemi a institucemi */
  if (addrFirst) { adr.sort((a, b) => (b.what === 'adresa') - (a.what === 'adresa')); return head.concat(adr, stops).slice(0, 14); }
- const mix = stops.map((x, i) => [i * .25 + lg(x.d) - .15, x]).concat(adr.map((x, i) => [i * .3 + lg(x.d), x]));
+ const mix = stops.map((x, i) => [i * .25 + lg(x.d) - .15, x]).concat(adr.map((x, i) => [x.local && x.sc != null ? x.sc / .8 - .9 : i * .3 + lg(x.d), x]));   /* místní rejstřík má vlastní pořadí (shoda + vzdálenost) */
  return head.concat(mix.sort((a, b) => a[0] - b[0]).map(x => x[1])).slice(0, 14);
 }
 
