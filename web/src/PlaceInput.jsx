@@ -5,7 +5,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {D, C, MG, stIcon, geo} from './core.js';
 import {Ic, LineBadge} from './ui.jsx';
 import {useDebounced} from './hooks.js';
-import {findTowns} from './towns.js';
+import {findTowns, townIdx} from './towns.js';
 
 const refOf = (opt) => opt.near && isFinite(opt.near.lat) ? opt.near : geo.me;
 export async function suggestPlaces(q, opt) {
@@ -39,22 +39,47 @@ export async function suggestTowns(q, opt) {
  for (const t of await findTowns(q, 8, ref)) out.push({kind: t.kind, name: t.name, town: t.kind === 'part' ? t.town : t.name, sub: t.kind === 'part' ? 'část obce ' + t.town : D.okresy[t.ok] ? 'okres ' + D.okresy[t.ok].name : 'obec', lat: t.lat, lon: t.lon});
  return out;
 }
-/* adresy z Photonu: pořadí podle shody, ale bližší k druhému konci cesty dopředu */
+/* obec, ve které hledáme (podle druhého konce cesty / polohy): „gymnázium“ → „gymnázium Opava“ najde i místní školy */
+async function localTown(ref) {
+ const idx = await townIdx(); let best = null, bs = 1e9;
+ for (const t of idx) { if (t.kind !== 'town' || Math.abs(t.lat - ref.lat) > .15) continue; const sc = MG.dist(ref.lat, ref.lon, t.lat, t.lon) / (1 + Math.log10(t.n)); if (sc < bs) { bs = sc; best = t; } }
+ return best && bs < 4000 ? best.name : '';
+}
+const lg = d => d == null ? 0 : Math.log10(1 + d / 1500);
+/* adresy, ulice a místa (školy, úřady, fakulty, koleje, parky…) z Photonu; bližší k druhému konci cesty dopředu */
 export async function suggestAddr(q, opt) {
- const ref = refOf(opt || {}), r = await C.geocode(q, 6, ref || undefined);
- if (r.failed) return r;
- if (!ref) return r.slice(0, 4);
- return r.map((x, i) => ({...x, d: MG.dist(ref.lat, ref.lon, x.lat, x.lon)})).map((x, i) => [i * .35 + Math.log10(1 + x.d / 2000), x]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(x => x[1]);
+ const ref = refOf(opt || {});
+ const town = ref && !/,/.test(q) && q.trim().length >= 3 ? await localTown(ref) : '';
+ const qs = [C.geocode(q, 6, ref || undefined)];
+ if (town && !MG.fold(q).includes(MG.fold(town))) qs.push(C.geocode(q + ' ' + town, 6, ref || undefined));
+ const rs = await Promise.all(qs);
+ if (rs.every(r => r.failed)) return rs[0];
+ const all = [], seen = new Set();
+ rs.forEach(r => r.forEach((x, i) => {
+  const k = MG.fold(x.name) + '|' + Math.round(x.lat * 400) + '|' + Math.round(x.lon * 250);
+  if (seen.has(k)) return; seen.add(k);
+  all.push({...x, rk: i, d: ref ? MG.dist(ref.lat, ref.lon, x.lat, x.lon) : null});
+ }));
+ /* s číslem domu chce uživatel adresu, ne firmu v tom domě */
+ const num = /\d/.test(q);
+ return all.map(x => [x.rk * .3 + lg(x.d) - (num && x.what === 'adresa' ? .5 : 0), x]).sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]);
+}
+/* zastávky a adresy dohromady podle shody a vzdálenosti; obce, Moje poloha a Moje místa zůstávají nahoře */
+function mergeAddr(items, ad, addrFirst) {
+ const head = items.filter(x => x.kind !== 'stop'), stops = items.filter(x => x.kind === 'stop');
+ if (addrFirst) return head.concat(ad, stops).slice(0, 14);
+ const mix = stops.map((x, i) => [i * .25 + lg(x.d) - .15, x]).concat(ad.map((x, i) => [i * .3 + lg(x.d), x]));
+ return head.concat(mix.sort((a, b) => a[0] - b[0]).map(x => x[1])).slice(0, 14);
 }
 
 export function SugList({items, onPick, hi, foot}) {
  return <div className="sug" data-lenis-prevent>
   {items.map((r, i) => {
-   const ic = r.kind === 'me' ? 'fa-location-crosshairs' : r.kind === 'fav' ? (r.icon || 'fa-star') : r.kind === 'addr' ? 'fa-building' : r.kind === 'town' ? 'fa-city' : r.kind === 'part' ? 'fa-house-chimney' : stIcon(r.m);
+   const ic = r.kind === 'me' ? 'fa-location-crosshairs' : r.kind === 'fav' ? (r.icon || 'fa-star') : r.kind === 'addr' ? (r.ic || 'fa-building') : r.kind === 'town' ? 'fa-city' : r.kind === 'part' ? 'fa-house-chimney' : stIcon(r.m);
    const lines = r.kind === 'stop' ? D.stLines(r.st).slice(0, 9) : [];
    return <button key={i} className={'sg' + (i === hi ? ' hi' : '')} onPointerDown={e => e.preventDefault()} onClick={() => onPick(r)}>
     <span className={'sg-ic ' + r.kind}><Ic n={ic} /></span>
-    <span className="sg-tx"><b>{r.name}</b>{r.sub === 'poblíž' ? <small>zastávka poblíž</small> : null}{lines.length ? <span className="sg-ln">{lines.map(L => <LineBadge key={L.i} L={L} />)}{D.stLines(r.st).length > 9 ? <span className="ln more">+{D.stLines(r.st).length - 9}</span> : null}</span> : <small>{r.sub || (r.kind === 'addr' ? 'adresa' : '')}</small>}</span>
+    <span className="sg-tx"><b>{r.name}</b>{r.sub === 'poblíž' ? <small>zastávka poblíž</small> : null}{lines.length ? <span className="sg-ln">{lines.map(L => <LineBadge key={L.i} L={L} />)}{D.stLines(r.st).length > 9 ? <span className="ln more">+{D.stLines(r.st).length - 9}</span> : null}</span> : <small>{r.kind === 'addr' && r.what ? r.what + (r.sub ? ' · ' + r.sub : '') : r.sub || (r.kind === 'addr' ? 'adresa' : '')}</small>}</span>
     {r.d != null && r.kind !== 'fav' ? <span className="sg-d">{r.d < 950 ? Math.round(r.d / 10) * 10 + ' m' : r.d < 9500 ? (r.d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(r.d / 1000) + ' km'}</span> : null}
    </button>;
   })}
@@ -82,11 +107,12 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
    if (my !== seq.current) return; setItems(r); setHi(-1);
    if (v.length >= 3) {
     setAst('load');
+    /* Photon až po chvilce klidu při psaní – šetří dotazy */
+    await new Promise(res => setTimeout(res, 220)); if (my !== seq.current) return;
     const ad = await suggestAddr(v, {near}); if (my !== seq.current) return;
     setAst(ad.failed ? 'fail' : '');
-    /* s číslem domu nebo čárkou je to skoro jistě adresa → adresy nahoru */
-    const first = /\d|,/.test(v) || !r.some(x => x.kind === 'stop' && MG.fold(x.name).includes(MG.fold(v)));
-    setItems(x => (first ? ad.concat(x) : x.concat(ad)).slice(0, 12));
+    /* s číslem domu nebo čárkou je to skoro jistě adresa → adresy nahoru, jinak podle vzdálenosti mezi zastávky */
+    setItems(x => mergeAddr(x, ad.failed ? [] : ad, /\d|,/.test(v)));
    }
   });
  }, [q, focus, near && Math.round(near.lat * 200), near && Math.round(near.lon * 200)]);

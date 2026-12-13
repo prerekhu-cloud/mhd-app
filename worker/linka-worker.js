@@ -433,20 +433,26 @@ const hm = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: TZ, hour: 'numeric'
 const minOf = ms => Math.floor(ms / 60000);
 const stavTxt = d => d == null ? '' : d <= 0 ? 'včas' : 'zpoždění ' + d + ' min';
 const za = m => m <= 0 ? 'teď' : 'za ' + m + ' min';
+/* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
+   „Bus 243 / 10:57 Opava, Nemocnice → 11:02 Opava, Východní nádraží / pak 201 / 11:04 … → 11:06 …“ */
+const tmx = (ms, dd) => hm(ms) + (dd > 0 ? ' (+' + dd + ')' : '');
+const legLine = (g, dd) => tmx(g.dep, dd) + ' ' + g.from + ' → ' + tmx(g.arr, dd) + ' ' + g.to;
+const nextLab = (g, nx) => (nx.kind && nx.kind !== g.kind ? nx.kind.toLowerCase() + ' ' : '') + nx.line;
 export function alertState(cfg, now, delays) {
  const L = cfg.legs, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0);
- const nowM = minOf(now);
+ const nowM = minOf(now), multi = L.length > 1;
+ const trip = i => { const g = L[i], nx = L[i + 1]; return (g.kind ? g.kind + ' ' : '') + g.line + '\n' + legLine(g, pos(d(i))) + (nx ? '\npak ' + nextLab(g, nx) + '\n' + legLine(nx, pos(d(i + 1))) : ''); };
  for (let i = 0; i < L.length; i++) {
   const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
   if (nowM <= depM) {
    const m = depM - nowM, st = stavTxt(di);
    return {phase: i ? 'prestup-odjezd' : 'odjezd', i, m, title: za(m) + ' odjezd' + (st ? ' ' + st : ''),
-    body: (g.kind ? g.kind + ' ' : '') + g.line + '\n' + hm(g.dep) + (pos(di) ? ' (+' + pos(di) + ')' : '') + ' ' + g.from + '\n' + hm(g.arr) + (pos(di) ? ' (+' + pos(di) + ')' : '') + ' ' + g.to};
+    body: multi ? trip(i) : (g.kind ? g.kind + ' ' : '') + g.line + '\n' + tmx(g.dep, pos(di)) + ' ' + g.from + '\n' + tmx(g.arr, pos(di)) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, st = stavTxt(di), nx = L[i + 1];
    return {phase: nx ? 'jizda-prestup' : 'jizda', i, m, title: za(m) + (nx ? ' přestup' : ' příjezd') + (st ? ' ' + st : ''),
-    body: '→ ' + hm(g.arr) + (pos(di) ? ' (+' + pos(di) + ')' : '') + ' ' + g.to + (nx ? '\npak ' + (nx.kind ? nx.kind + ' ' : '') + nx.line + ' v ' + hm(nx.dep) : '')};
+    body: multi ? trip(i) : '→ ' + tmx(g.arr, pos(di)) + ' ' + g.to};
   }
  }
  const g = L[L.length - 1];

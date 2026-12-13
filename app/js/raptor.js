@@ -131,17 +131,72 @@
   await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {})]));
   const n = R.net();
   const qday = D.dayIdx(ymd);
-  const acc = (pt) => {
+  /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */
+  const dFrom = new Map(), dTo = new Map();
+  const acc = (pt, dm) => {
    const out = new Map();
    /* obec nebo její část: nastoupit (vystoupit) lze na kterékoli její zastávce, bez docházky */
-   if (pt.stops && pt.stops.length) { for (const g of pt.stops) if (n.stIdx.has(g)) out.set(n.stIdx.get(g), 0); if (out.size) return [...out]; }
-   if (pt.st != null && n.stIdx.has(pt.st)) out.set(n.stIdx.get(pt.st), 0);
-   for (const [s, d] of R.nearStations(pt.lat, pt.lon, pt.st != null ? 600 : 1300)) { const w = Math.ceil(d / WALK); if (!out.has(s) || out.get(s) > w) out.set(s, w); }
+   if (pt.stops && pt.stops.length) { for (const g of pt.stops) if (n.stIdx.has(g)) { out.set(n.stIdx.get(g), 0); dm.set(n.stIdx.get(g), 0); } if (out.size) return [...out]; }
+   if (pt.st != null && n.stIdx.has(pt.st)) { out.set(n.stIdx.get(pt.st), 0); dm.set(n.stIdx.get(pt.st), 0); }
+   for (const [s, d] of R.nearStations(pt.lat, pt.lon, pt.st != null ? 600 : 1300)) { const w = Math.ceil(d / WALK); if (!out.has(s) || out.get(s) > w) out.set(s, w); if (!dm.has(s)) dm.set(s, d); }
    return [...out];
   };
-  const src = acc(from), dst = acc(to);
+  const src = acc(from, dFrom), dst = acc(to, dTo);
+  const dstW = new Map(dst);
+  const dF = s => { const d = dFrom.get(s); return d == null ? 1e6 : d; }, dT = s => { const d = dTo.get(s); return d == null ? 1e6 : d; };
+  const t0Of = l => l.p.T[3 * l.j] + (l.day - qday) * 1440;
+  /* zpřesnění spojení na stejném spoji: nastoupit na té jeho zastávce, která je výchozímu místu nejblíž
+     (autobus jede kolem Městského hřbitova i Zem. tech. školy → nastupuje se u bližší), a vystoupit
+     na zastávce nejbližší cíli, pokud se tím příjezd zhorší nejvýš o 4 minuty */
+  const tidy = (c, S) => {
+   const sw = new Map(S), fi = c.legs.findIndex(l => !l.walk);
+   if (fi < 0) return;
+   const f = c.legs[fi], fp = f.p;
+   if (fi === 1 && c.legs[0].walk && c.legs[0].from < 0) {
+    let bk = f.bi, bw = sw.has(f.from) ? sw.get(f.from) : 1e6, bd = dF(f.from);
+    for (let k = f.bi + 1; k < f.ai; k++) {
+     const pl = D.pl.get(fp.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined;
+     if (si == null || !sw.has(si) || !D.canBoard(fp, k)) continue;
+     const w = sw.get(si), d = dF(si);
+     if (w < bw || (w === bw && d < bd - 1)) { bk = k; bw = w; bd = d; }
+    }
+    if (bk !== f.bi) {
+     const pl = D.pl.get(fp.s[bk]), si = n.stIdx.get(pl.st);
+     f.bi = bk; f.from = si; c.legs[0].to = si; c.legs[0].dist = bw * WALK; c.legs[0].dur = Math.max(1, bw);
+    }
+   }
+   let li = -1; for (let i = c.legs.length - 1; i >= 0; i--) if (!c.legs[i].walk) { li = i; break; }
+   const L = c.legs[li], lp = L.p, base = t0Of(L);
+   let curW = c.egress || 0; for (let i = li + 1; i < c.legs.length; i++) curW += c.legs[i].dur || 0;
+   let ak = -1, aw = curW, ad = li === c.legs.length - 1 ? dT(L.to) : 1e6, atot = 0;
+   for (let k = L.bi + 1; k < lp.s.length; k++) {
+    if (k === L.ai && li === c.legs.length - 1) continue;
+    const pl = D.pl.get(lp.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined;
+    if (si == null || !dstW.has(si) || !D.canAlight(lp, k)) continue;
+    const w = dstW.get(si), d = dT(si), tot = base + lp.arr[L.prof][k] + w;
+    if (tot > c.arr + 4) continue;
+    if (w < aw || (w === aw && d < ad - 1)) { ak = k; aw = w; ad = d; atot = tot; }
+   }
+   if (ak >= 0) {
+    const pl = D.pl.get(lp.s[ak]), si = n.stIdx.get(pl.st);
+    L.ai = ak; L.to = si; c.legs.length = li + 1; c.egress = aw; c.end = si; c.arr = atot;
+   }
+  };
   if (!src.length || !dst.length) return {err: 'V okolí nejsou žádné zastávky.'};
   const direct = MG.dist(from.lat, from.lon, to.lat, to.lon), want = opt.count || 5;
+  /* vyřadit spojení, ke kterým existuje jiné, které odjíždí stejně nebo později a je lepší:
+     – se stejným počtem jízd přijede stejně nebo dřív,
+     – s menším počtem přestupů přijede nejvýš o 3 minuty později,
+     – s více přestupy ušetří (pozdější odjezd + dřívější příjezd) víc než 5 minut za každý přestup navíc */
+  const rides = c => c.legs.filter(l => !l.walk).length;
+  const dom = (b, a) => {
+   if (b === a || b.dep < a.dep) return false;
+   const rb = rides(b), ra = rides(a);
+   if (rb < ra) return b.arr <= a.arr + 3;
+   if (rb === ra) return b.arr <= a.arr && (b.dep > a.dep || b.arr < a.arr);
+   return b.arr <= a.arr && (b.dep - a.dep) + (a.arr - b.arr) > 5 * (rb - ra);
+  };
+  const prune = (list) => list.filter(a => !list.some(b => dom(b, a)));
   const collect = (S) => {
    const results = []; let tt = t;
    /* kdy spoj opustí poslední výchozí zastávku: autobus projíždějící obcí by se jinak nacházel znovu a znovu */
@@ -149,12 +204,13 @@
    const leave = (c, l) => { const base = l.p.T[3 * l.j] + (l.day - qday) * 1440; let best = c.dep;
     for (let k = l.bi; k < l.p.s.length; k++) { const pl = D.pl.get(l.p.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined; if (si == null || !srcW.has(si)) { if (k > l.bi) break; continue; } best = Math.max(best, base + l.p.dep[l.prof][k] - srcW.get(si)); }
     return best; };
-   for (let it = 0; it < want * 2 && results.length < want; it++) {
+   for (let it = 0; it < want * 4 && prune(results).length < want; it++) {
     const r = run(n, S, dst, tt, qday, 6);
     if (!r.length) break;
     for (const c of r) {
+     if (!c.legs.some(l => !l.walk)) continue;
+     tidy(c, S);
      const firstRide = c.legs.find(l => !l.walk);
-     if (!firstRide) continue;
      const dep = firstRide.p.T[3 * firstRide.j] + (firstRide.day - qday) * 1440 + firstRide.p.dep[firstRide.prof][firstRide.bi];
      const firstWalk = c.legs[0].walk ? c.legs[0].dur : (S.find(x => x[0] === firstRide.from) || [0, 0])[1];
      c.dep = dep - (firstWalk || 0); c.rideDep = dep;
@@ -170,12 +226,14 @@
    }
    return results;
   };
-  /* nastupuje se primárně na nejbližší zastávce k zadanému místu (u vybrané zastávky na ní samé);
-     jiná zastávka v docházkové vzdálenosti jen tehdy, když s ní cestující dorazí aspoň o 8 minut dřív */
-  const near0 = src.slice().sort((x, y) => x[1] - y[1]);
-  const prim = new Set([near0[0][0]]);
+  /* nastupuje se na nejbližší zastávce k zadanému místu (a na zastávkách jen o kousek dál – do 60 m,
+     nástupiště stejného jména do 150 m). Vzdálenější zastávka jen tehdy, když s ní cestující dorazí
+     výrazně dřív: aspoň o 8 minut, a o 3 minuty víc za každou minutu chůze navíc nad 3 minuty */
+  const near0 = src.slice().sort((x, y) => dF(x[0]) - dF(y[0]) || x[1] - y[1]);
   const nm = i => { const g = n.stArr[i], s0 = D.st.get(g); return s0 ? s0.name : ''; };
-  for (const [s, w] of near0) if (w <= near0[0][1] + 1 && (nm(s) === nm(near0[0][0]) || w === near0[0][1])) prim.add(s);
+  const d0 = dF(near0[0][0]), w0 = near0[0][1], nm0 = nm(near0[0][0]);
+  const prim = new Set();
+  for (const [s] of near0) if (dF(s) <= d0 + 60 || (nm(s) === nm0 && dF(s) <= d0 + 150)) prim.add(s);
   const srcP = src.filter(x => prim.has(x[0]));
   let results = srcP.length < src.length ? collect(srcP) : [];
   if (srcP.length < src.length) {
@@ -183,16 +241,13 @@
     if (prim.has(c.board) || results.some(x => x.key === c.key)) continue;
     const rival = results.filter(x => x.dep >= c.dep - 5);
     const bestArr = rival.length ? Math.min(...rival.map(x => x.arr)) : Infinity;
-    if (c.arr <= bestArr - 8) results.push(c);
+    const extra = Math.max(0, (c.acc[1] || 0) - w0);
+    if (c.arr <= bestArr - (8 + 3 * Math.max(0, extra - 3))) results.push(c);
    }
   } else results = collect(src);
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
   results.sort((a, b) => a.dep - b.dep || a.arr - b.arr || a.rounds - b.rounds);
-  /* vyřadit spojení, která jsou horší ve všem: existuje jiné, co odjíždí stejně nebo později a přijede stejně nebo dřív */
-  for (let i = results.length - 1; i >= 0; i--) {
-   const a = results[i];
-   if (results.some(b => b !== a && b.dep >= a.dep && b.arr <= a.arr && (b.dep > a.dep || b.arr < a.arr || (b.rounds || 0) < (a.rounds || 0)))) results.splice(i, 1);
-  }
+  results = prune(results);
   const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
   return {results: results.slice(0, want), n, src, dst, walkOnly, qday};
  };

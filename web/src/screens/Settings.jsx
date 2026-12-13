@@ -11,7 +11,7 @@ const HELP = [
  ['fa-magnifying-glass', 'Hledat', 'Spojení (odkud, kam, čas odjezdu, jen pěšky, filtry Bez přestupu / Jen MHD / Málo chůze, dřívější a další spoje) a Zastávky. V detailu spojení šipkami « » posuneš jízdu na předchozí nebo další spoj.'],
  ['fa-map', 'Mapa a 3D', 'Mapa ukazuje všechna vozidla naživo. Klepnutím na zastávku se ukáže její název a tlačítko Odjezdy. Tlačítkem 3D se přepne na 3D mapu s budovami (joystick a +/−). Trasa spojení se kreslí ze skutečných tras linek; panel s trasou zasunete zobáčkem.'],
  ['fa-bell', 'Upozornění', 'U spojení klepněte na zvoneček, zvolte, kolik minut předem upozornit, a případně i výstup. Oznámení se každou minutu přepisuje („za 8 min odjezd včas“, po nástupu „za 20 min příjezd včas“) včetně zpoždění a chodí i při zavřené aplikaci. Všechna upozornění najdete pod zvonečkem nahoře.'],
- ['fa-share-nodes', 'Sdílení cesty', 'V detailu spojení tlačítkem sdílení pošlete odkaz. Otevře se v mhdGO s polohou a zpožděním naživo.'],
+ ['fa-share-nodes', 'Sdílení', 'Ve výsledcích hledání tlačítko Sdílet pošle celé hledání (Moje poloha se nahradí adresou). V detailu spojení se sdílí jedna cesta – otevře se v mhdGO s polohou a zpožděním naživo.'],
  ['fa-triangle-exclamation', 'Výluky a mimořádnosti', 'Ve výsledcích hledání a v detailu spojení u linek PID (Praha a Středočeský kraj).'],
  ['fa-mobile-screen', 'Zkratky na ploše', 'Po podržení ikony mhdGO na ploše (Android): Odjezdy, Domů, Práce.'],
  ['fa-tower-broadcast', 'Živé zpoždění', 'Zelená = včas, oranžová/červená = zpoždění, „~“ = odhad z polohy vozidla, „v plánu“ = o spoji nemáme živá data, jede podle jízdního řádu. Zdroje: Správa železnic, PID, IDS JMK, ODIS, Oběhy (IDOL, JIKORD, IDZK, DÚK…), IREDO a MHD Hradec Králové.'],

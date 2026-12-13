@@ -12,7 +12,7 @@ import {TimeSheet} from '../TimeWheel.jsx';
 import {BellBtn} from './Alerts.jsx';
 import {isFavConn, toggleFavConn} from './FavExtra.jsx';
 import {CarrierBtn} from './Trip.jsx';
-import {shareConn, sameRides, rebuildConn} from '../share.js';
+import {shareSearch, sameRides, rebuildConn} from '../share.js';
 import {loadDisrupt, disruptFor} from '../disrupt.js';
 import {townStops} from '../towns.js';
 
@@ -116,7 +116,7 @@ function ConnSearch() {
    set(s => {
     let results = r.results;
     if (opt.append && s.res && s.res.ymd === r.ymd) { const have = new Set(s.res.results.map(keyOf)); results = opt.append === 'before' ? r.results.filter(c => !have.has(keyOf(c))).concat(s.res.results) : s.res.results.concat(r.results.filter(c => !have.has(keyOf(c)))); results.sort((a, b) => C.connTimes(r, a).dep - C.connTimes(r, b).dep); }
-    return {...s, from, res: Object.assign(r, {results}), sel: 0, pick: null, shared: S.pick ? s.shared : false};
+    return {...s, from, res: Object.assign(r, {results, qt: opt.append && s.res && s.res.qt != null ? s.res.qt : t}), sel: 0, pick: null, shared: S.pick ? s.shared : false};
    });
    /* sdílená cesta: otevřít přímo ten spoj */
    if (S.pick && !opt.append) { if (pickI >= 0) setTimeout(() => nav.openConnDetail(pickI), 0); else MG.toast && MG.toast('Sdílený spoj se nenašel – ukazuji spojení ve stejný čas', 4500); }
@@ -143,10 +143,8 @@ function ConnSearch() {
   });
  }, [R, S.filt.direct, S.filt.city, S.filt.walk]);
  useStagger(listRef, [R && R.results.length, shown.length]);
- const share = async () => {
-  const c = R && (shown[0] || [])[0]; if (!c) return;
-  await shareConn(R, c);
- };
+ /* sdílí se celé hledání (odkud, kam, kdy) – příjemci se otevře stejný seznam spojení */
+ const share = () => shareSearch(S, R);
  const wh = S.when;
  return <>
   <div className="card od">

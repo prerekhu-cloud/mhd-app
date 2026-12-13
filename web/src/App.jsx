@@ -20,7 +20,7 @@ import MapScreen from './screens/MapScreen.jsx';
 import Alerts from './screens/Alerts.jsx';
 import Account from './screens/Account.jsx';
 import {ALERTS} from './alerts.js';
-import {parseShare, openShared} from './share.js';
+import {parseShare, openShared, parseSearchShare, openSearchShared} from './share.js';
 import {ACCT} from './account.js';
 import {useMGEvent, useStored} from './hooks.js';
 
@@ -208,18 +208,19 @@ export default function App() {
   openAI: (q) => push({type: 'ai', q}),
   open: (type, extra) => push({type, ...(extra || {})})
  };
- /* odkazy: zkratky z ikony na ploše (?go=odjezdy|domu|prace) a sdílená cesta (?cesta=…) */
+ /* odkazy: zkratky z ikony na ploše (?go=odjezdy|domu|prace), sdílená cesta (?cesta=…) a sdílené hledání (?hledat=…) */
  useEffect(() => {
   if (!ready) return;
-  const q = new URLSearchParams(location.search), go = q.get('go'), cesta = q.get('cesta');
-  if (!go && !cesta) return;
-  q.delete('go'); q.delete('cesta'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  const q = new URLSearchParams(location.search), go = q.get('go'), cesta = q.get('cesta'), hledat = q.get('hledat');
+  if (!go && !cesta && !hledat) return;
+  q.delete('go'); q.delete('cesta'); q.delete('hledat'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
   if (go === 'odjezdy') nav.openDeps();
   else if (go === 'domu' || go === 'prace') {
    const lab = go === 'domu' ? 'Domů' : 'Práce', f = C.favs().find(x => x.label === lab);
    if (f) C.mePoint().then(me => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, me || undefined));
    else { goTab('favs'); MG.toast && MG.toast('Uložte si v Oblíbených místo ' + lab, 4000); }
   } else if (cesta) { const o = parseShare(cesta); if (o) openShared(o, nav); else MG.toast && MG.toast('Odkaz na cestu je poškozený', 4000); }
+  else if (hledat) { const o = parseSearchShare(hledat); if (o) openSearchShared(o, nav); else MG.toast && MG.toast('Odkaz na hledání je poškozený', 4000); }
  }, [ready]);
  let page = null;
  if (top) {

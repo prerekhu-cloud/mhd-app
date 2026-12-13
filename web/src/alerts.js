@@ -51,18 +51,24 @@ const minOf = ms => Math.floor(ms / 60000);
 const stavTxt = d => d == null ? '' : d <= 0 ? 'včas' : 'zpoždění ' + d + ' min';
 const za = m => m <= 0 ? 'teď' : 'za ' + m + ' min';
 const tm = (ms, d) => hmOf(ms) + (d > 0 ? ' (+' + d + ')' : '');
+/* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
+   „Bus 243 / 10:57 Opava, Nemocnice → 11:02 Opava, Východní nádraží / pak 201 / 11:04 … → 11:06 …“ */
+const legLine = (g, dd) => tm(g.dep, dd) + ' ' + g.from + ' → ' + tm(g.arr, dd) + ' ' + g.to;
+const nextLab = (g, nx) => (nx.kind !== g.kind ? nx.kind.toLowerCase() + ' ' : '') + nx.line;
 export function alertText(a, now, delays) {
  const L = a.legs, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0), nowM = minOf(now);
+ const multi = L.length > 1;
+ const trip = i => { const g = L[i], nx = L[i + 1]; return g.kind + ' ' + g.line + '\n' + legLine(g, pos(d(i))) + (nx ? '\npak ' + nextLab(g, nx) + '\n' + legLine(nx, pos(d(i + 1))) : ''); };
  for (let i = 0; i < L.length; i++) {
   const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
   const head = g.kind + ' ' + g.line;
   if (nowM <= depM) {
    const m = depM - nowM;
-   return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: za(m) + ' odjezd' + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: head + '\n' + tm(g.dep, pos(di)) + ' ' + g.from + '\n' + tm(g.arr, pos(di)) + ' ' + g.to};
+   return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: za(m) + ' odjezd' + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : head + '\n' + tm(g.dep, pos(di)) + ' ' + g.from + '\n' + tm(g.arr, pos(di)) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, nx = L[i + 1];
-   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: za(m) + (nx ? ' přestup' : ' příjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: '→ ' + tm(g.arr, pos(di)) + ' ' + g.to + (nx ? '\npak ' + nx.kind + ' ' + nx.line + ' v ' + hmOf(nx.dep) : '')};
+   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: za(m) + (nx ? ' přestup' : ' příjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : '→ ' + tm(g.arr, pos(di)) + ' ' + g.to};
   }
  }
  const g = L[L.length - 1];

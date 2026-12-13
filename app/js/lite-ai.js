@@ -100,7 +100,7 @@
  const hmToMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
  const kindCz = k => ({metro: 'metro', tram: 'tramvaj', trol: 'trolejbus', mhd: 'autobus MHD', regio: 'regionální autobus', mezi: 'dálkový autobus', vlak: 'vlak', lan: 'lanovka', lod: 'přívoz'})[k] || k;
  /* kde koupit jízdenku na jízdu (přímo stránka nákupu dopravce nebo systému kraje) */
- const ticketOut = (L_, p) => { const b = MG.tickets.buyLink(L_, p); return b ? {buy_at: b.label, url: b.url, how: b.how} : {buy_at: 'u řidiče'}; };
+ const ticketOut = (L_, p) => { const b = MG.tickets.buyLink(L_, p), card = MG.tickets.cardOnBoard(L_, p) || undefined; return b ? {buy_at: b.label, url: b.url, how: b.how, card_on_board: card} : {buy_at: 'u řidiče', card_on_board: card}; };
  const lineName = (L_, p, j) => L_.k === 'vlak' ? D.trainLabel(L_, p.n && p.n[j]) : String(L_.n || '?');
  const liveOut = x => !x ? {live: false} : x.d == null ? {live: true, delay_min: null} : {live: true, delay_min: Math.round(x.d), delay_estimated: !!x.est};
  async function ensureStop(g, ok) { if (!D.st.has(g) && ok != null && ok >= 0) await D.loadOkres(ok).catch(() => {}); if (!D.st.has(g)) { const idx = await D.loadIdx(); const x = idx.find(s => s.g === g); if (x) await D.loadOkres(x.ok).catch(() => {}); } if (!D.st.has(g)) throw Error('Jízdní řády zastávky se nepodařilo načíst.'); }
@@ -196,7 +196,7 @@
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
   '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk.\n' +
   '- Ceny jízdného uváděj jen z get_ticket_info (verified_prices) nebo z oficiálních webů dopravců a koordinátorů, které najdeš webovým hledáním, vždy i se zdrojem. Jinak odkaž na oficiální ceník.\n' +
-  '- Když se uživatel ptá, kde koupit jízdenku na cestu, zjisti spojení přes plan_trip a dej přímý odkaz na nákup z ticket.url (jako první, markdown odkaz) a přesně co zadat: odkud, kam, datum, čas odjezdu a vlak/linku. Nejvýš 3 krátké kroky; navazující jízdy stejného dopravce = jedna jízdenka. Neposílej na obecné stránky, když máš přímý odkaz, a nepiš obecné rady typu „podívejte se na web dopravce“.\n' +
+  '- Když se uživatel ptá, kde koupit jízdenku na cestu, zjisti spojení přes plan_trip a dej přímý odkaz na nákup z ticket.url (jako první, markdown odkaz) a přesně co zadat: odkud, kam, datum, čas odjezdu a vlak/linku. Nejvýš 3 krátké kroky; navazující jízdy stejného dopravce = jedna jízdenka. Neposílej na obecné stránky, když máš přímý odkaz, a nepiš obecné rady typu „podívejte se na web dopravce“. Má-li jízda ticket.card_on_board, řekni, že jde zaplatit kartou přímo ve voze; jinde to netvrď.\n' +
   '- „Domů“, „Práce“ a podobné jsou uložená Moje místa – předej je nástrojům rovnou jako místo. „Odsud“ nebo „moje poloha“ je aktuální poloha uživatele.\n' +
   '- Když chybí podstatná informace (odkud, kam), zeptej se jednou krátkou otázkou.\n' +
   '- Na otázky mimo cestování, dopravu a počasí odpověz krátce a nabídni pomoc s cestou.\n' +

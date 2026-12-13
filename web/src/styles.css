@@ -709,6 +709,8 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .tk-pr small { width: 100%; color: var(--mut); }
 .sheet .tk .btn.tk-go { margin-top: 2px; }
 .tk-note { color: var(--mut); font-size: 12.5px; line-height: 1.45; }
+.tk-card { display: flex; align-items: flex-start; gap: 9px; padding: 8px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 13.5px; line-height: 1.4; }
+.tk-card .fa-solid, .tk-card i { color: var(--acc); margin-top: 2px; flex: 0 0 auto; }
 .map-nob { position: absolute; z-index: 5; left: 50%; top: 40%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); color: var(--mut); font-size: 13px; font-weight: 500; pointer-events: none; white-space: nowrap; }
 
 /* výluky a mimořádnosti u spojů */

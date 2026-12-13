@@ -41,6 +41,13 @@ function CopyBtn({txt, what}) {
 }
 
 /* nákup jízdenky: přesně co zadat v e-shopu (stanice, datum, čas, vlak) a tlačítko přímo do e-shopu */
+/* platba kartou ve voze (jen kde je ověřená); u více linek s různým údajem i s číslem linky */
+function cardInfo(rides) {
+ const r = rides.map(l => { const L = D.ln.get(l.p.l); return [L, TK.cardOnBoard(L, l.p)]; });
+ const uniq = [...new Set(r.map(x => x[1]))];
+ if (uniq.length === 1) return uniq[0] ? [uniq[0]] : [];
+ return r.filter(x => x[1]).map(x => D.lineText(x[0]) + ': ' + x[1]).filter((t, i, A) => A.indexOf(t) === i);
+}
 export function TicketSheet({open, onClose, res, rides}) {
  if (!open || !res || !rides || !rides.length) return null;
  const groups = ticketGroups(res, rides);
@@ -53,6 +60,7 @@ export function TicketSheet({open, onClose, res, rides}) {
    return <div key={gi} className="tk-g">
     <div className="tk-h">{g.rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} icon />)}
      <span className="tk-ht"><b>{b ? b.label : 'Jízdenka u řidiče'}</b>{b && !b.carrier ? <small>{b.how}</small> : null}</span></div>
+    {cardInfo(g.rides).map((t, i) => <div key={'c' + i} className="tk-card"><Ic n="fa-credit-card" /><span>{t}</span></div>)}
     {b ? <>
      <ol className="tk-steps">
       <li><span>Odkud</span><b>{from}</b><CopyBtn txt={from} what="odkud" /></li>

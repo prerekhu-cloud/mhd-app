@@ -93,6 +93,29 @@
   };
   return L.k === 'vlak' || L.k === 'mezi' ? shop() || sysLink() : sysLink() || shop();
  };
+ /* kde jde jízdenku zaplatit platební kartou přímo ve voze – jen ověřené (oficiální weby a tiskové zprávy, prosinec 2026);
+    jinde to neuvádíme. Platba kartou ve voze je doplňková služba, při poruše terminálu platí hotovost nebo aplikace. */
+ const CITY = ['mhd', 'tram', 'trol'];
+ T.CARD = [
+  [/České dráhy/i, ['vlak'], 'Ve vlaku zaplatíte kartou u průvodčího.'],
+  [/Dopravní podnik hl\. ?m\. ?Prahy/i, CITY, 'Kartou i ve voze – bezkontaktní terminál v tramvaji, autobusu i trolejbusu.'],
+  [/Dopravní podnik města Brna/i, CITY, 'Kartou i ve voze – přiložte kartu k validátoru.'],
+  [/^DPO$|Dopravní podnik Ostrava/i, CITY, 'Kartou i ve voze – přiložte kartu k validátoru.'],
+  [/Městský dopravní podnik Opava/i, CITY, 'Kartou i ve voze (bezkontaktně).'],
+  [/Plzeňské městské dopravní podniky/i, CITY, 'Kartou i ve voze – terminál vytiskne jízdenku.'],
+  [/Dopravní podnik města Olomouce/i, CITY, 'Kartou i ve voze – terminál ve voze.'],
+  [/Dopravní podnik města Pardubic/i, CITY, 'Kartou i ve voze (bezkontaktně).'],
+  [/Dopravní podnik města Hradce Králové/i, CITY, 'Kartou i ve voze – terminál ve voze (i mobilem nebo hodinkami).'],
+  [/Dopravní podnik měst Liberce a Jablonce/i, CITY, 'Kartou i ve voze – validátor vytiskne jízdenku.']
+ ];
+ T.cardOnBoard = (L, p) => {
+  if (!L) return null;
+  const c = T.carrierOf(L, p), names = c.names;
+  for (const [re, kinds, txt] of T.CARD) if (kinds.includes(L.k) && names.length && (c.sure ? re.test(names[0]) : names.every(n => re.test(n)))) return txt;
+  /* PID: příměstské a regionální autobusy prodávají jízdenky u řidiče i na kartu */
+  if (/^PID$/i.test(L.sys || '') && (L.k === 'regio' || L.k === 'mezi')) return 'Kartou i u řidiče (bezkontaktně).';
+  return null;
+ };
  T.forKraj = code => T.SYS.find(s => s.kraje.includes(code)) || null;
  T.forPoint = (lat, lon) => { const D = MG.D; if (!D.geo) return null; const oi = D.okresAt(lat, lon); if (oi < 0) return null; const k = D.kraj(oi); return k ? T.forKraj(k.code) : null; };
  T.idos = (from, to, ymd, t) => IDOS + '?f=' + encodeURIComponent(from) + '&t=' + encodeURIComponent(to) + (ymd ? '&date=' + ymd.split('-').reverse().map(Number).join('.') : '') + (t != null ? '&time=' + MG.hm(t) : '');

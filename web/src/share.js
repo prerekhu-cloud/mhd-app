@@ -1,5 +1,5 @@
 /* sdílení cesty: odkaz přímo do mhdGO, který u příjemce otevře stejné spojení s živým zpožděním.
-   V odkazu jsou jen zastávky a spoje (ne poloha ani adresa toho, kdo sdílí). */
+   V odkazu cesty jsou jen zastávky a spoje; odkaz hledání nese odkud a kam (Moje poloha jako adresa). */
 import {MG, D, C} from './core.js';
 import {msOf} from './alerts.js';
 
@@ -19,30 +19,66 @@ export function shareLink(R, c) {
  const r0 = rides[0], rN = rides[rides.length - 1], a = D.pl.get(r0.p.s[r0.bi]), b = D.pl.get(rN.p.s[rN.ai]);
  const st = pl => ({n: D.stName(pl.st), a: +pl.lat.toFixed(5), o: +pl.lon.toFixed(5), s: pl.st});
  const o = {v: 1, f: st(a), t: st(b), d: R.ymd, r: rides.map(l => rideSig(R, l)), x: rides.map(l => [l.p.i, l.j, l.day - R.qday, l.prof, l.bi, l.ai])};
- const base = /^https?:$/.test(location.protocol) && !/claude|localhost|127\.0\.0\.1/.test(location.host) ? location.origin + location.pathname.replace(/[^/]*$/, '') : APP;
- return base + '?cesta=' + b64(JSON.stringify(o));
+ return baseUrl() + '?cesta=' + b64(JSON.stringify(o));
 }
 export function parseShare(s) {
  try { const o = JSON.parse(unb64(s)); return o && o.v === 1 && o.f && o.t && Array.isArray(o.r) && o.r.length ? o : null; } catch (_) { return null; }
 }
 
-/* „Jedu S9 z Opava východ v 15:42, budu v Ostrava-Třebovice v 16:10 (zpoždění 3 min).“ */
+/* „Jedu S9 z Opava východ v 15:42. V Ostrava-Třebovice budu v 16:10 (zpoždění 3 min).“ */
 export function shareText(R, c) {
  const rides = c.legs.filter(l => !l.walk), lv = C.connLive(R, c);
  const r0 = rides[0], rN = rides[rides.length - 1], dN = lv[lv.length - 1] && lv[lv.length - 1].x && lv[lv.length - 1].x.d >= 1 ? Math.round(lv[lv.length - 1].x.d) : 0;
  const L0 = D.ln.get(r0.p.l), tDep = C.legTimes(R, r0).dep, tArr = C.legTimes(R, rN).arr;
- const today = R.ymd === C.clk().ymd && tDep < 1440;
- const day = today ? '' : ' ' + new Date(msOf(R.ymd, tDep)).toLocaleDateString('cs-CZ', {timeZone: 'Europe/Prague', weekday: 'short', day: 'numeric', month: 'numeric'});
- return 'Jedu ' + D.lineText(L0) + ' z ' + D.stName(D.pl.get(r0.p.s[r0.bi]).st) + day + ' v ' + MG.hm(tDep) + ', budu v ' + D.stName(D.pl.get(rN.p.s[rN.ai]).st) + ' v ' + MG.hm(tArr + dN) + (dN ? ' (zpoždění ' + dN + ' min)' : '') + '. Sleduj živě v mhdGO:';
+ return 'Jedu ' + D.lineText(L0) + ' z ' + D.stName(D.pl.get(r0.p.s[r0.bi]).st) + dayTxt(R.ymd, tDep) + ' v ' + MG.hm(tDep) + '. V ' + D.stName(D.pl.get(rN.p.s[rN.ai]).st) + ' budu v ' + MG.hm(tArr + dN) + (dN ? ' (zpoždění ' + dN + ' min)' : '') + '. Sleduj živě v mhdGO:';
+}
+const dayTxt = (ymd, t) => ymd === C.clk().ymd && t < 1440 ? '' : ' ' + new Date(msOf(ymd, t)).toLocaleDateString('cs-CZ', {timeZone: 'Europe/Prague', weekday: 'short', day: 'numeric', month: 'numeric'});
+const baseUrl = () => /^https?:$/.test(location.protocol) && !/claude|localhost|127\.0\.0\.1/.test(location.host) ? location.origin + location.pathname.replace(/[^/]*$/, '') : APP;
+async function send(text, url, done) {
+ try {
+  if (navigator.share) await navigator.share({title: 'mhdGO', text, url});
+  else { await navigator.clipboard.writeText(text + ' ' + url); MG.toast && MG.toast(done, 3000); }
+ } catch (e) { if (e && e.name !== 'AbortError') { try { await navigator.clipboard.writeText(text + ' ' + url); MG.toast && MG.toast(done, 3000); } catch (_) {} } }
+}
+
+/* sdílení celého hledání: odkud, kam a kdy. „Moje poloha“ se nahradí adresou (příjemce by jinak hledal ze své polohy),
+   Moje místa skutečným názvem místa místo „Domů“ */
+async function sharePlace(p) {
+ if (!p) return null;
+ const o = {a: +(+p.lat).toFixed(5), o: +(+p.lon).toFixed(5)};
+ if (p.kind === 'town' || p.kind === 'part') return {...o, n: p.name, k: p.kind, tw: p.town || undefined, pt: p.part || undefined};
+ if (p.st != null && D.st.has(p.st)) return {...o, n: D.stName(p.st), s: p.st};
+ let n = p.kind === 'me' ? null : p.kind === 'fav' ? (p.sub || null) : p.name;
+ if (!n) n = await C.revAddr(+p.lat, +p.lon);
+ if (!n) { const ns = await C.nearestStops(+p.lat, +p.lon, 1, 1500); n = ns.length ? 'poblíž zastávky ' + ns[0][1].name : 'místo na mapě'; }
+ return {...o, n};
+}
+export async function shareSearch(S, R) {
+ if (!S || !S.to) return;
+ const from = S.from && isFinite(S.from.lat) ? S.from : await C.mePoint();
+ const [f, t] = await Promise.all([sharePlace(from), sharePlace(S.to)]);
+ if (!f || !t) { MG.toast && MG.toast('Hledání nejde sdílet – chybí odkud nebo kam', 3000); return; }
+ const ymd = R ? R.ymd : S.when ? S.when.ymd : C.clk().ymd, tm = R && R.qt != null ? R.qt : S.when ? S.when.t : Math.ceil(C.clk().m);
+ const o = {v: 1, f, t, d: ymd, m: Math.round(tm)};
+ const url = baseUrl() + '?hledat=' + b64(JSON.stringify(o));
+ const text = 'Spojení ' + f.n + ' → ' + t.n + ',' + dayTxt(ymd, tm) + ' odjezd od ' + MG.hm(tm) + '. Podívej se v mhdGO:';
+ await send(text, url, 'Odkaz na hledání zkopírován');
+}
+export function parseSearchShare(s) {
+ try { const o = JSON.parse(unb64(s)); return o && o.v === 1 && o.f && o.t && isFinite(o.f.a) && isFinite(o.t.a) ? o : null; } catch (_) { return null; }
+}
+/* příjemce: stejné hledání; když už sdílený čas uplynul (víc než 15 minut), hledá se od teď */
+export function openSearchShared(o, nav) {
+ const pt = s => s.k ? {kind: s.k, name: s.n, lat: s.a, lon: s.o, town: s.tw, part: s.pt} : s.s != null ? {kind: 'stop', name: s.n, lat: s.a, lon: s.o, st: s.s} : {kind: 'addr', name: s.n, lat: s.a, lon: s.o};
+ const c = C.clk(), past = o.d < c.ymd || (o.d === c.ymd && (o.m || 0) < c.m - 15);
+ nav.setSearch(s => ({...s, mode: 'conn', from: pt(o.f), to: pt(o.t), when: past || !o.d ? null : {ymd: o.d, t: o.m || 0}, res: null, sel: 0, filt: {}, walkOnly: false, pick: null, shared: false, go: Date.now()}));
+ nav.setTab('search');
+ if (past) MG.toast && MG.toast('Sdílené hledání bylo na ' + MG.hm(o.m || 0) + ' – ukazuji spojení od teď', 4500);
 }
 
 export async function shareConn(R, c) {
  const url = shareLink(R, c); if (!url) return;
- const text = shareText(R, c);
- try {
-  if (navigator.share) await navigator.share({title: 'mhdGO', text, url});
-  else { await navigator.clipboard.writeText(text + ' ' + url); MG.toast && MG.toast('Odkaz na cestu zkopírován', 3000); }
- } catch (e) { if (e && e.name !== 'AbortError') { try { await navigator.clipboard.writeText(text + ' ' + url); MG.toast && MG.toast('Odkaz na cestu zkopírován', 3000); } catch (_) {} } }
+ await send(shareText(R, c), url, 'Odkaz na cestu zkopírován');
 }
 
 /* příjemce: spojení se složí přímo ze sdílených jízd (vzor, spoj, nástup, výstup) – ověří se podle linky, zastávky a času,

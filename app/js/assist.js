@@ -44,9 +44,52 @@
  const geoCache = new Map(); let nomAt = 0;
  const tfetch = async (u, ms) => { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms); try { const r = await fetch(u, {signal: ctl.signal}); if (!r.ok) throw Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); } };
  const uniq = a => a.filter(Boolean).filter((x, i, A) => A.indexOf(x) === i);
+ /* druh místa z OSM značek: ikona a krátký popis (škola, úřad, park…) */
+ const KIND = [
+  [/^amenity:(university)$/, 'fa-graduation-cap', 'vysoká škola'], [/^amenity:(college)$/, 'fa-graduation-cap', 'škola'],
+  [/^amenity:(school)$|^building:school$/, 'fa-school', 'škola'], [/^amenity:(kindergarten|childcare)$|^building:kindergarten$/, 'fa-school', 'mateřská škola'],
+  [/^(amenity|building):dormitory$/, 'fa-bed', 'kolej'],
+  [/^amenity:(townhall|courthouse)$|^office:(government|employment_agency|tax_advisor)$|^building:(government|public|civic)$/, 'fa-landmark', 'úřad'],
+  [/^amenity:(hospital|clinic|doctors|dentist|pharmacy)$|^healthcare:/, 'fa-hospital', 'zdravotnictví'],
+  [/^leisure:(park|garden|nature_reserve|dog_park)$|^boundary:protected_area$/, 'fa-tree', 'park'],
+  [/^leisure:(sports_centre|stadium|swimming_pool|pitch|ice_rink|fitness_centre|water_park)$/, 'fa-futbol', 'sport'],
+  [/^amenity:(library)$/, 'fa-book', 'knihovna'], [/^amenity:(theatre|arts_centre)$/, 'fa-masks-theater', 'divadlo'], [/^amenity:(cinema)$/, 'fa-film', 'kino'],
+  [/^tourism:(museum|gallery|attraction|viewpoint|zoo)$|^historic:/, 'fa-landmark-dome', 'památka a výlet'], [/^tourism:(hotel|hostel|guest_house|motel)$/, 'fa-bed', 'ubytování'],
+  [/^amenity:(police)$/, 'fa-shield-halved', 'policie'], [/^amenity:(post_office)$/, 'fa-envelope', 'pošta'],
+  [/^amenity:(place_of_worship)$|^building:(church|chapel)$/, 'fa-church', 'kostel'],
+  [/^shop:|^amenity:(marketplace)$/, 'fa-bag-shopping', 'obchod'], [/^amenity:(restaurant|cafe|pub|bar|fast_food)$/, 'fa-mug-saucer', 'restaurace'],
+  [/^(office|craft|industrial|man_made|landuse):/, 'fa-building', 'firma']
+ ];
+ /* zastávky máme vlastní a drobnosti (stojany kol, nabíječky, parkoviště…) nikdo nehledá */
+ const SKIP = /^(highway:(bus_stop|platform|street_lamp|crossing|traffic_signals)|public_transport:.*|railway:(station|halt|tram_stop|platform|stop|subway_entrance|level_crossing|crossing|switch|signal|buffer_stop)|amenity:(bus_station|bicycle_rental|bicycle_parking|charging_station|parking|parking_entrance|parking_space|motorcycle_parking|vending_machine|bench|waste_basket|waste_disposal|recycling|atm|telephone|post_box|toilets|shelter|drinking_water|taxi|car_sharing|bicycle_repair_station|hunting_stand|clock|fountain|parcel_locker)|power:.*|barrier:.*|aerialway:.*)$/;
+ const kindOf = p => {
+  const tag = p.osm_key + ':' + p.osm_value;
+  for (const [re, ic, what] of KIND) if (re.test(tag)) return {ic, what};
+  if (p.housenumber && (p.osm_key === 'place' || p.osm_key === 'building' || !p.name)) return {ic: 'fa-house', what: 'adresa'};
+  if (p.osm_key === 'highway' || p.type === 'street') return {ic: 'fa-road', what: 'ulice'};
+  if (p.osm_key === 'place' || /^(city|district|locality)$/.test(p.type || '')) return {ic: 'fa-city', what: /^(city|town|village)$/.test(p.osm_value) ? 'obec' : /^(suburb|quarter|neighbourhood|hamlet|isolated_dwelling)$/.test(p.osm_value) ? 'část obce' : ''};
+  return {ic: 'fa-location-dot', what: ''};
+ };
  const photonQ = async (q, n, ref) => {
-  const j = await tfetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + n + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06', 6000);
-  return (j.features || []).map(f => { const p = f.properties || {}; const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : (p.housenumber && !p.name ? (p.city || p.town || p.village || '') + ' ' + p.housenumber : ''); const name = p.name || street || p.city || ''; return {kind: 'addr', addr: true, name, sub: uniq([p.name && street ? street : '', p.district || p.locality || '', p.city || p.town || p.village || '']).filter(x => x !== name).join(', '), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]}; }).filter(x => x.name);
+  const j = await tfetch(MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lang=default&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4) + '&bbox=12.09,48.55,18.86,51.06', 6000);
+  const seen = new Set(), out = [];
+  for (const f of (j.features || [])) {
+   const p = f.properties || {};
+   if (p.countrycode && p.countrycode !== 'CZ') continue;
+   if (SKIP.test(p.osm_key + ':' + p.osm_value)) continue;
+   const city = p.city || p.town || p.village || '';
+   const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : (p.housenumber && !p.name ? city + ' ' + p.housenumber : '');
+   const name = p.name || street || city || '';
+   if (!name) continue;
+   const k = MG.fold(name) + '|' + MG.fold(city) + '|' + (p.name ? MG.fold(p.street || '') : MG.fold(street));
+   if (seen.has(k)) continue; seen.add(k);
+   const kd = kindOf(p);
+   out.push({kind: 'addr', addr: true, name, ic: kd.ic, what: kd.what,
+    sub: uniq([p.name && street ? street : '', p.district || p.locality || '', city]).filter(x => x !== name).join(', '),
+    lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]});
+   if (out.length >= n) break;
+  }
+  return out;
  };
  const nominatimQ = async (q, n) => {
   const wait = nomAt + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); nomAt = Date.now();
@@ -76,6 +119,16 @@
    const city = p.city || p.town || p.village || p.county || '';
    const out = {name: p.district || p.locality || p.suburb || p.name || p.street || city, city};
    revCache.set(k, out); return out;
+  } catch (_) { return null; }
+ };
+ /* adresa místa (Photon reverse): „Strossmayerova 12, Opava“ – pro sdílení hledání z Moje poloha */
+ C.revAddr = async (lat, lon) => {
+  try {
+   const j = await tfetch(MG.cfg.PHOTON.replace(/api\/?$/, 'reverse') + '?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&lang=default&limit=1', 6000);
+   const p = ((j.features || [])[0] || {}).properties || {}, city = p.city || p.town || p.village || '';
+   const head = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : p.name || '';
+   const name = uniq([head, city]).join(', ');
+   return name || null;
   } catch (_) { return null; }
  };
  C.nearestStops = async (lat, lon, n, maxD) => {
