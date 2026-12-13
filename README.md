@@ -31,7 +31,10 @@ vlna se zrnem, tenké bílé písmo Poppins velkými písmeny. Vzhled: Nastaven�
   **Instituce a ulice** (školy, úřady, nemocnice, obchody, parky, hřbitovy, ulice…) jsou navíc v místním rejstříku
   `data/mista/<okres>.json` z OSM (jako `MHD41_SEARCH` v OpavaGO) – návrhy z okresů kolem se ukážou hned, i bez internetu;
   hledá se i uprostřed slova a podle jiných názvů z OSM (`alt_name`, `old_name`, `short_name`…), takže „slezská nemocnice“
-  najde Moravskoslezskou nemocnici. Internet je potřeba jen pro čísla domů.
+  najde Moravskoslezskou nemocnici. **Adresy s čísly domů** (2,87 mil. adresních míst z OSM, v ČR import RÚIAN) jsou
+  v `data/adresy/<okres>/<písmeno ulice>.json` – „Krnovská 10“, „Horní náměstí 69, Opava“ (číslo orientační i popisné,
+  „382/69“ obě) i „Otice 123“ (číslo popisné v obci s ulicemi) se najdou hned a Enter je hned vybere; Photon a Esri
+  jsou už jen záloha pro to, co v OSM chybí.
 - **Pan Linka** začíná při každém otevření s prázdnou konverzací (návrat zpět z odjezdů / počasí ji nechá).
 - **Návaznosti spojů** z CIS JŘ (`transfers.txt`, ~98 tisíc v celé ČR): *vůz pokračuje jako další linka* (např. 201 → 203
   v Opavě – zůstává se sedět, počítá se jako „přímo“) a *spoj počká* (garantovaný přestup, nejvýš N min). Takový přestup
@@ -195,6 +198,7 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
    `navaznosti.py` – návaznosti spojů z `transfers.txt` CIS JŘ (typ 1 spoj počká, typ 4 vůz pokračuje) a ruční pulzní
    uzly z `navaznosti_rucni.json` (např. Opava, Divadlo: 201 a 203 na sebe čekají) → `nv.json`
    `mista.py` – instituce a ulice z OSM po okresech pro našeptávač → `mista/<okres>.json`
+   `adresy.py` – adresní místa s čísly domů z OSM po okresech a prvních písmenech ulic → `adresy/<okres>/<písmeno>.json`
 7. `bedekr.py` – památky z Wikidat
 8. `app/build.py` – sestavení `mhdgo-lite.html` z `app/`; `mhdgo.html` a `index.html` staví `web/` (`npm run build`)
 

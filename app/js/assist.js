@@ -173,6 +173,8 @@
  C.localPlaces = async (q, n, ref0) => {
   const f = MG.fold(q).trim(); if (f.length < 2) return [];
   const words = f.split(' ').filter(w => w && !/^\d+[a-z]?$/.test(w)); if (!words.length) return [];
+  /* s číslem domu nejdřív adresy z rejstříku adresních míst */
+  const adr = /\d/.test(q) ? C.localAddr(q, 5, ref0).catch(() => []) : null;
   const ref = ref0 || C.refPt(), fq = words.join(' ');
   const lists = (await Promise.all((await C.okresyNear(ref)).map(C.loadMista))).filter(Boolean);
   const hits = [];
@@ -191,6 +193,76 @@
   for (const [sc, p, d] of hits) {
    const key = p.f + '|' + MG.fold(p.sub) + '|' + p.what; if (seen.has(key)) continue; seen.add(key);    /* ulice a školka „Krnovská“ zvlášť */
    out.push({kind: 'addr', addr: true, local: p.local, name: p.name, ic: p.ic, what: p.what, sub: p.sub, lat: p.lat, lon: p.lon, d, sc});
+   if (out.length >= n) break;
+  }
+  return adr ? (await adr).concat(out).slice(0, n) : out;
+ };
+ /* adresy s čísly domů (pipeline/adresy.py, data/adresy/<okres>/<písmeno>.json): „Krnovská 10“, „Horní náměstí 69, Opava“,
+    „Otice 123“ – hned a i bez internetu. Číslo = popisné nebo orientační („69“ najde 382/69), „382/69“ obě. */
+ const AD = new Map();
+ const loadAdr = (ok, ch) => {
+  const k = ok + '/' + ch;
+  if (!AD.has(k)) AD.set(k, MG.fetchJSON('adresy/' + k + '.json').then(j => j.s.map(s => {
+   const f = MG.fold(s[0]);
+   return {name: s[0], f, w: f.split(' '), town: j.o[s[1]] || '', lat: s[2], lon: s[3], n: s[4]};
+  })).catch(e => { if (!/404/.test(String(e && e.message))) AD.delete(k); return []; }));
+  return AD.get(k);
+ };
+ const parseAddr = q => {
+  const parts = String(q).split(','), m = /^(.*?[^\d\s/])\s*(?:č\.?\s*p\.?\s*)?(\d+\s*[a-z]?)(?:\s*\/\s*(\d+\s*[a-z]?))?(?:\s+(.*))?$/i.exec(parts[0].trim());
+  if (!m) return null;
+  const street = MG.fold(m[1]).trim(); if (street.length < 2) return null;
+  const nn = x => (x || '').replace(/\s+/g, '').toLowerCase();
+  const town = MG.fold([m[4] || ''].concat(parts.slice(1)).join(' ')).split(' ').filter(w => w && !/^\d/.test(w));
+  return {street, sw: street.split(' '), a: nn(m[2]), b: nn(m[3]), town};
+ };
+ C.localAddr = async (q, n, ref0) => {
+  const P = parseAddr(q); if (!P) return [];
+  const ref = ref0 || C.refPt(), ch = /[a-z]/.test(P.street[0]) ? P.street[0] : '_';
+  const oks = new Set(await C.okresyNear(ref));
+  /* s obcí za čárkou („…, Opava“) i daleko od místa: okres podle zastávek té obce */
+  if (P.town.length) {
+   const tf = P.town.join(' '), idx = await D.loadIdx().catch(() => []);
+   for (const s of idx) if (s.ok >= 0 && (s.f === tf || s.f.startsWith(tf + ' '))) { oks.add(s.ok); if (oks.size > 12) break; }
+  }
+  const lists = await Promise.all([...oks].map(ok => loadAdr(ok, ch)));
+  const hits = []; let exact = false;
+  for (const L of lists) for (const s of L) {
+   let sc;
+   if (s.f === P.street) sc = 0; else if (s.f.startsWith(P.street)) sc = .3;
+   else if (P.sw.every(w => s.w.some(v => v.startsWith(w)))) sc = .6; else continue;
+   const tw = MG.fold(s.town);
+   if (P.town.length && !P.town.every(w => tw.split(' ').some(v => v.startsWith(w)))) continue;
+   for (const [num, dla, dlo] of s.n) {
+    const sl = num.indexOf('/'), cp = (sl < 0 ? num : num.slice(0, sl)).toLowerCase(), co = sl < 0 ? '' : num.slice(sl + 1).toLowerCase();
+    let ns;
+    if (P.b) { if (cp === P.a && co === P.b) ns = 0; else continue; }
+    else if (co ? co === P.a : cp === P.a) ns = 0;           /* „Krnovská 77“ = orientační (modrá cedulka), u obcí bez ulic popisné */
+    else if (cp === P.a || cp === 'ev.' + P.a) ns = .25; else continue;
+    const lat = (s.lat + dla) / 1e5, lon = (s.lon + dlo) / 1e5, d = MG.dist(ref.lat, ref.lon, lat, lon);
+    hits.push([sc + ns + Math.log10(1 + d / 1500) * .8, s, num, lat, lon, d]); if (sc + ns < .3) exact = true;
+   }
+  }
+  /* „Otice 123“ v obci s ulicemi: číslo popisné v celé obci (načte se celý okres obce, jen pro tento tvar dotazu) */
+  if (!P.b && !P.town.length && !exact) {
+   const idx = await D.loadIdx().catch(() => []), tok = new Set();
+   for (const s of idx) if (s.ok >= 0 && s.f.startsWith(P.street) && MG.fold(s.name.split(',')[0]) === P.street) { tok.add(s.ok); if (tok.size > 1) break; }
+   const all = await Promise.all([...tok].flatMap(ok => [...'_abcdefghijklmnopqrstuvwxyz'].map(c => loadAdr(ok, c))));
+   for (const L of all) for (const s of L) {
+    if (MG.fold(s.town) !== P.street) continue;
+    for (const [num, dla, dlo] of s.n) {
+     const sl = num.indexOf('/'), cp = (sl < 0 ? num : num.slice(0, sl)).toLowerCase();
+     if (cp !== P.a) continue;
+     const lat = (s.lat + dla) / 1e5, lon = (s.lon + dlo) / 1e5, d = MG.dist(ref.lat, ref.lon, lat, lon);
+     hits.push([.1 + Math.log10(1 + d / 1500) * .8, s, num, lat, lon, d]);
+    }
+   }
+  }
+  hits.sort((a, b) => a[0] - b[0]);
+  const out = [], seen = new Set();
+  for (const [sc, s, num, lat, lon, d] of hits) {
+   const k = s.f + '|' + num + '|' + s.town; if (seen.has(k)) continue; seen.add(k);
+   out.push({kind: 'addr', addr: true, local: 3, name: s.name + ' ' + num, ic: 'fa-house', what: 'adresa', sub: s.town !== s.name ? s.town : '', lat, lon, d, sc, exact: sc < .3});
    if (out.length >= n) break;
   }
   return out;

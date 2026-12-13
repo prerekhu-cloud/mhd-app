@@ -50,9 +50,11 @@
   }
   if (opt.me && 'moje poloha'.startsWith(f)) out.push({kind: 'me', name: 'Moje poloha', sub: 'aktuální poloha'});
   for (const x of F) if (MG.fold(x.label + ' ' + x.name).includes(f)) out.push({kind: 'fav', icon: x.icon, name: x.label, sub: x.name, lat: x.lat, lon: x.lon, st: x.st});
+  /* instituce, ulice a adresy s čísly domů z místního rejstříku (hned, bez internetu); s číslem domu adresa před zastávkami */
+  const loc = f.length >= 2 && K.localPlaces ? await K.localPlaces(q, 6).catch(() => []) : [];
+  for (const p of loc) if (p.local === 3) out.push(p);
   for (const s of await A.findStops(q, 7)) out.push({kind: 'stop', name: s.name, sub: okName(s.ok) ? 'okres ' + okName(s.ok) : '', lat: s.lat, lon: s.lon, st: s.g, ok: s.ok, m: s.m});
-  /* instituce a ulice z místního rejstříku (hned, bez internetu) */
-  if (f.length >= 2 && K.localPlaces) for (const p of await K.localPlaces(q, 5).catch(() => [])) out.push(p);
+  for (const p of loc) if (p.local !== 3) out.push(p);
   return out;
  }
  A.suggest = suggest;
