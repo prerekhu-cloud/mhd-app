@@ -25,12 +25,15 @@ export function parseShare(s) {
  try { const o = JSON.parse(unb64(s)); return o && o.v === 1 && o.f && o.t && Array.isArray(o.r) && o.r.length ? o : null; } catch (_) { return null; }
 }
 
-/* „Jedu S9 z Opava východ v 15:42. V Ostrava-Třebovice budu v 16:10 (zpoždění 3 min).“ */
+/* „linkou 201“, „vlakem R 506“, „metrem B“ */
+const byLine = L => (L.k === 'vlak' ? 'vlakem ' : L.k === 'metro' ? 'metrem ' : L.k === 'lan' ? 'lanovkou ' : L.k === 'lod' ? 'lodí ' : 'linkou ') + D.lineText(L);
+
+/* „Jedu vlakem S9 z Opava východ v 15:42. V Ostrava-Třebovice budu v 16:10 (zpoždění 3 min).“ */
 export function shareText(R, c) {
  const rides = c.legs.filter(l => !l.walk), lv = C.connLive(R, c);
  const r0 = rides[0], rN = rides[rides.length - 1], dN = lv[lv.length - 1] && lv[lv.length - 1].x && lv[lv.length - 1].x.d >= 1 ? Math.round(lv[lv.length - 1].x.d) : 0;
  const L0 = D.ln.get(r0.p.l), tDep = C.legTimes(R, r0).dep, tArr = C.legTimes(R, rN).arr;
- return 'Jedu ' + D.lineText(L0) + ' z ' + D.stName(D.pl.get(r0.p.s[r0.bi]).st) + dayTxt(R.ymd, tDep) + ' v ' + MG.hm(tDep) + '. V ' + D.stName(D.pl.get(rN.p.s[rN.ai]).st) + ' budu v ' + MG.hm(tArr + dN) + (dN ? ' (zpoždění ' + dN + ' min)' : '') + '. Sleduj živě v mhdGO:';
+ return 'Jedu ' + byLine(L0) + ' z ' + D.stName(D.pl.get(r0.p.s[r0.bi]).st) + dayTxt(R.ymd, tDep) + ' v ' + MG.hm(tDep) + '. V ' + D.stName(D.pl.get(rN.p.s[rN.ai]).st) + ' budu v ' + MG.hm(tArr + dN) + (dN ? ' (zpoždění ' + dN + ' min)' : '') + '. Sleduj živě v mhdGO:';
 }
 const dayTxt = (ymd, t) => ymd === C.clk().ymd && t < 1440 ? '' : ' ' + new Date(msOf(ymd, t)).toLocaleDateString('cs-CZ', {timeZone: 'Europe/Prague', weekday: 'short', day: 'numeric', month: 'numeric'});
 const baseUrl = () => /^https?:$/.test(location.protocol) && !/claude|localhost|127\.0\.0\.1/.test(location.host) ? location.origin + location.pathname.replace(/[^/]*$/, '') : APP;

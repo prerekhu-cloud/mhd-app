@@ -15,8 +15,10 @@
  *      obsahuje veřejné mapy poloh IDOL, JIKORD, ODIS, IDZK (CHAPS mpvnet), DÚK (Ústecký kraj, MHD Teplice
  *      a Ústí), DPMD Děčín a Arriva Express; spoje jsou označené číslem linky CIS JŘ a číslem spoje
  *  - ODIS přes proxy OpavaGO                        ODIS_PROXY=https://opavago.prerekhu.workers.dev/ ("" = vypnout)
+ *      na stejném účtu Cloudflare přidej Service binding OPAVAGO → worker opavago (jinak 404)
  *  - PID (Praha a Středočeský kraj)                 PID=1   mapa.pid.cz (veřejná mapa PID); nebo GOLEMIO_TOKEN=... api.golemio.cz
  *  - mimořádnosti a výluky PID                     ALERTS=1 pid.cz RSS (výstup alerts[])
+ *  - výluky a mimořádnosti na železnici (ČD)       CD=1     stránka cd.cz „Omezení provozu“ (výstup alerts[] s rail: true)
  *  - Správa železnic (všechny vlaky v ČR)          SZ=1
  *  - vlaky z celostátních dat (záloha, když SŽ neodpoví)  RAIL=1  motis.obehy.cz/get-feeds/cz-czptt-gtfs-rt.pb (Oběhy)
  *  - IREDO (autobusy a vlaky Královéhradeckého a Pardubického kraje) IREDO=1   veřejná mapa iredo.online
@@ -120,10 +122,13 @@ async function collect(env) {
  const jobs = [];
  if (on(env, 'JDF', true)) jobs.push(run('jdf', () => jdfRT(), r => { vehicles.push(...r); return r.length; }));
  const px = env.ODIS_PROXY != null ? env.ODIS_PROXY : 'https://opavago.prerekhu.workers.dev/';
- if (on(env, 'ODIS', true) && px) jobs.push(run('odis', () => odisProxy(px), r => { vehicles.push(...r.vehicles); trains.push(...r.trains); return r.vehicles.length; }));
+ /* worker na stejném účtu nedosáhne na jiný worker přes …workers.dev (vrací 404) – proto vazba OPAVAGO (Service binding) */
+ const svc = env.OPAVAGO && typeof env.OPAVAGO.fetch === 'function' ? env.OPAVAGO : null;
+ if (on(env, 'ODIS', true) && (px || svc)) jobs.push(run('odis', () => odisProxy(px, svc), r => { vehicles.push(...r.vehicles); trains.push(...r.trains); return r.vehicles.length; }));
  if (env.GOLEMIO_TOKEN) jobs.push(run('pid', () => golemio(env.GOLEMIO_TOKEN), r => { vehicles.push(...r); return r.length; }));
  else if (on(env, 'PID', true)) jobs.push(run('pid', () => pidmap(), r => { vehicles.push(...r); return r.length; }));
  if (on(env, 'ALERTS', true)) jobs.push(run('alerts', () => pidAlerts(), r => { alerts.push(...r); return r.length; }));
+ if (on(env, 'CD', true)) jobs.push(run('cd', () => cdAlerts(), r => { alerts.push(...r); return r.length; }));
  if (env.IDSJMK_URL) jobs.push(run('idsjmk', () => idsjmk(env.IDSJMK_URL), r => { vehicles.push(...r); return r.length; }));
  if (on(env, 'SZ', true)) jobs.push(run('sz', () => sz(), r => { const have = new Set(trains.map(t => t.num)); for (const t of r) if (!have.has(t.num)) trains.push(t); return r.length; }));
  const extraTrains = [];
@@ -244,8 +249,9 @@ function gtfsrtVehicles(u) {
 }
 
 /* ---------- ODIS přes proxy OpavaGO ---------- */
-async function odisProxy(px) {
- const r = await fetch(px, {headers: {'Accept': 'application/json'}}); if (!r.ok) throw new Error('HTTP ' + r.status);
+async function odisProxy(px, svc) {
+ const u = px || 'https://opavago.prerekhu.workers.dev/', h = {headers: {'Accept': 'application/json'}};
+ const r = svc ? await svc.fetch(new Request(u, h)) : await fetch(u, h); if (!r.ok) throw new Error('HTTP ' + r.status);
  const j = await r.json();
  const portal = 'odis';
  const list = Array.isArray(j) ? j : (j.transmitters || j.odis || []);
@@ -313,6 +319,44 @@ async function pidAlerts() {
   }
  }
  return out;
+}
+/* ---------- ČD – omezení provozu na železnici (výluky a mimořádnosti z veřejné stránky cd.cz) ----------
+   Ze stránky se berou odkazy na detail hlášení (/jizdni-rad/omezeni-provozu/<druh>/<číslo>), jejich text jako nadpis
+   a data v textu za odkazem (první = začátek, druhé = konec). Hlášení bez data se vynechá. Aplikace je páruje
+   s vlaky podle stanic jmenovaných v nadpisu. */
+async function cdAlerts() {
+ const base = 'https://www.cd.cz';
+ const r = await fetch(base + '/jizdni-rad/omezeni-provozu/', {headers: {'Accept': 'text/html', 'Accept-Language': 'cs'}});
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const h = await r.text();
+ const hits = [...h.matchAll(/<a\b[^>]*href="((?:https?:\/\/www\.cd\.cz)?\/jizdni-rad\/omezeni-provozu\/([a-z-]+)\/(\d+)\/?)"[^>]*>([\s\S]*?)<\/a>/gi)];
+ const by = new Map();
+ hits.forEach((m, i) => {
+  const end = Math.min(i + 1 < hits.length ? hits[i + 1].index : h.length, m.index + m[0].length + 1500);
+  const e = by.get(m[3]) || {kind: m[2], url: base + m[1].replace(/^https?:\/\/www\.cd\.cz/, ''), titles: [], tail: ''};
+  e.titles.push(plain(m[4])); e.tail += ' ' + plain(h.slice(m.index + m[0].length, end));
+  by.set(m[3], e);
+ });
+ const now = Date.now(), out = [];
+ for (const e of by.values()) {
+  const title = e.titles.filter(t => t.length >= 8 && !/^(detail|více|zobrazit|podrobnosti)/i.test(t)).sort((a, b) => b.length - a.length)[0];
+  if (!title) continue;
+  const ds = [...(title + ' ' + e.tail).matchAll(/(\d{1,2})\.\s*(\d{1,2})\.\s*(20\d\d)(?:[^\d]{1,12}?(\d{1,2}):(\d{2}))?/g)].slice(0, 2)
+   .map((m, k) => pragueMs(+m[3], +m[2], +m[1], m[4] != null ? +m[4] : (k ? 23 : 0), m[5] != null ? +m[5] : (k ? 59 : 0)));
+  if (!ds.length) continue;
+  const from = ds[0], to = ds[1] != null && ds[1] >= from ? ds[1] : (/do odvolání|neurčit|konec/i.test(e.tail) || e.kind !== 'vyluka' ? null : from + 864e5 - 6e4);
+  if ((to && to < now) || from > now + 60 * 864e5) continue;
+  out.push({src: 'ČD', type: e.kind === 'vyluka' ? 'výluka' : 'mimořádnost', title, text: e.tail.trim().slice(0, 600), url: e.url, lines: [], rail: true, from, to});
+ }
+ return out.slice(0, 400);
+}
+function plain(x) { return unent(String(x || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(); }
+/* místní čas v Praze → ms */
+function pragueMs(y, mo, d, hh, mi) {
+ const u = Date.UTC(y, mo - 1, d, hh, mi);
+ const p = new Intl.DateTimeFormat('en-US', {timeZone: 'Europe/Prague', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}).formatToParts(new Date(u));
+ const g = t => +p.find(x => x.type === t).value;
+ return u - (Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - u);
 }
 function unent(s) { return String(s || '').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' '); }
 

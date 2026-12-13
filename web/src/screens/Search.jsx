@@ -71,13 +71,12 @@ export function ConnCard({res, c, onClick, sel}) {
  return <div role="button" tabIndex={0} className={'ccard' + (sel ? ' sel' : '') + (risk ? ' risk' : '')} onClick={onClick} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}>
   <div className="cc-top">
    <div className="cc-t">{tag ? <small className="cc-tag">{tag}</small> : null}<b>{MG.hm(dep + d0)}</b><i>–</i><b>{MG.hm(arr + dN)}</b></div>
-   <div className="cc-lines">{rides.map((l, i) => <LineBadge key={i} L={D.ln.get(l.p.l)} p={l.p} j={l.j} icon />)}<DelayPill x={lv[0] && lv[0].x} plan /></div>
    <div className="cc-d"><b>{fmtDur(arr + dN - dep - d0)}</b><small>{rides.length - 1 ? (rides.length - 1) + '× přestup' : 'přímo'}</small></div>
   </div>
   <div className="cc-legs">
    {lv.map((x, i) => <div key={i} className="cc-leg">
     {i > 0 ? <div className="cc-xfer"><Ic n="fa-arrow-right-arrow-left" /> přestup {x.risk ? <b className="bad">– ohrožen zpožděním</b> : null}</div> : null}
-    <div className="cc-ride"><VehBadgeIc k={(D.ln.get(x.l.p.l) || {}).k} size="sm" /><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} bare /><span>{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span></div>
+    <div className="cc-ride"><VehBadgeIc k={(D.ln.get(x.l.p.l) || {}).k} size="sm" /><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} bare /><span className="cc-rt">{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span><DelayPill x={x.x} plan /></div>
     {disruptFor(res, x.l).slice(0, 2).map((a, k) => <div key={'d' + k} className={'cc-al' + (a.type === 'výluka' ? ' plan' : '')}><Ic n="fa-triangle-exclamation" /><span><b>{a.type === 'výluka' ? 'Výluka' : 'Mimořádnost'}</b> {a.title}</span></div>)}
    </div>)}
    <div className="cc-foot">{sm ? <span className="cc-walk"><Ic n="fa-person-walking" /> {sm}</span> : <span />}<span className="cc-btns"><CarrierBtn rides={rides} res={res} /><BellBtn R={res} c={c} /></span></div>
@@ -104,7 +103,7 @@ function ConnSearch() {
    }
    /* obec / část obce: všechny její zastávky */
    const withStops = async p => { const gs = await townStops(p); return gs ? {...p, stops: gs} : p; };
-   const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 6);
+   const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 8);
    if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
    if (r.err) { setMsg(r.err); setBusy(false); return; }
    /* sdílená cesta: přesně ten spoj (složený ze sdílených jízd, jinak nalezený mezi výsledky) */
@@ -154,7 +153,7 @@ function ConnSearch() {
   </div>
   <div className="od-opts">
    <Chip icon="fa-clock" on={!!wh} onClick={() => setTsOpen(true)}>{wh ? 'Odjezd ' + MG.hm2(wh.t) + (wh.ymd !== C.clk().ymd ? ' · ' + +wh.ymd.slice(8) + '. ' + +wh.ymd.slice(5, 7) + '.' : '') : 'Odjezd teď'} <Ic n="fa-chevron-down" /></Chip>
-   <Chip icon="fa-eraser" onClick={() => { set(s => ({...s, from: null, to: null, when: null, res: null, walkOnly: false, filt: {}})); setMsg(''); setWalk(null); }}>Vymazat</Chip>
+   <Chip icon="fa-eraser" onClick={() => { set(s => ({...s, from: null, to: null, when: null, res: null, walkOnly: false, filt: {}})); setMsg(''); setWalk(null); if (nav.mapOverlay && nav.mapOverlay.conn) nav.clearMap(); }}>Vymazat</Chip>
    <span className="sp" />
    <Chip icon="fa-clock-rotate-left" className="ico" onClick={() => setHOpen(true)}><span className="vh">Historie</span></Chip>
    <Chip icon="fa-person-walking" on={!!S.walkOnly} onClick={() => set(s => ({...s, walkOnly: !s.walkOnly}))}>Jen pěšky</Chip>

@@ -1169,6 +1169,43 @@ MG.jtsk = function(ex, ny, H){
    }
   };
   if (!src.length || !dst.length) return {err: 'V okolí nejsou žádné zastávky.'};
+  /* nejpozdější spoj mezi stanicemi fromS → toS, který přijede nejpozději v limB (autobus) / limT (vlak) a odjede po minDep */
+  const isTrain = p => (D.ln.get(p.l) || {}).k === 'vlak';
+  const latest = (fromS, toS, limB, limT, minDep) => {
+   let best = null;
+   for (const code of n.stPats[fromS]) {
+    const q = n.pats[(code / 1024) | 0], i = code % 1024, p = q.p, T = p.T;
+    if (!D.canBoard(p, i)) continue;
+    let k = -1; for (let x = i + 1; x < q.seq.length; x++) if (q.seq[x] === toS && D.canAlight(p, x)) { k = x; break; }
+    if (k < 0) continue;
+    const lim = q.train ? limT : limB;
+    for (let dd = 1; dd >= -1; dd--) {
+     const d = qday + dd, off = dd * 1440;
+     let lo = 0, hi = p.nt; while (lo < hi) { const m = (lo + hi) >> 1; if (T[3 * m] + off <= lim) lo = m + 1; else hi = m; }
+     for (let j = lo - 1; j >= 0; j--) {
+      const st = T[3 * j] + off, prof = T[3 * j + 1];
+      if (st + q.mx[i] <= (best ? best.dep : minDep)) break;
+      const dep = st + p.dep[prof][i], arr = st + p.arr[prof][k];
+      if (arr > lim || dep <= minDep || (best && dep <= best.dep)) continue;
+      if (!D.svcOn(T[3 * j + 2], d)) continue;
+      best = {p, j, day: d, prof, bi: i, ai: k, dep};
+     }
+    }
+   }
+   return best;
+  };
+  /* jako IDOS: poslední jízda zůstane, předchozí jízdy se posunou na nejpozdější spoje, které přestup ještě stihnou
+     (ne „autobus teď a hodinu čekat na nádraží“, ale „autobus, který na vlak právě navazuje“) */
+  const later = (c) => {
+   const idx = []; c.legs.forEach((l, i) => { if (!l.walk) idx.push(i); });
+   for (let r = idx.length - 2; r >= 0; r--) {
+    const L = c.legs[idx[r]], N = c.legs[idx[r + 1]];
+    let walk = 0; for (let i = idx[r] + 1; i < idx[r + 1]; i++) walk += (c.legs[i].dur || 0) + 1;
+    const nDep = t0Of(N) + N.p.dep[N.prof][N.bi], nTrain = isTrain(N.p);
+    const b = latest(L.from, L.to, nDep - walk - (nTrain ? 4 : 2), nDep - walk - 4, t0Of(L) + L.p.dep[L.prof][L.bi] + .01);
+    if (b) Object.assign(L, {p: b.p, j: b.j, day: b.day, prof: b.prof, bi: b.bi, ai: b.ai});
+   }
+  };
   const direct = MG.dist(from.lat, from.lon, to.lat, to.lon), want = opt.count || 5;
   /* vyřadit spojení, ke kterým existuje jiné, které odjíždí stejně nebo později a je lepší:
      – se stejným počtem jízd přijede stejně nebo dřív,
@@ -1183,27 +1220,34 @@ MG.jtsk = function(ex, ny, H){
    return b.arr <= a.arr && (b.dep - a.dep) + (a.arr - b.arr) > 5 * (rb - ra);
   };
   const prune = (list) => list.filter(a => !list.some(b => dom(b, a)));
+  let early = [];
   const collect = (S) => {
-   const results = []; let tt = t;
+   const results = []; let tt = t; early = [];
    /* kdy spoj opustí poslední výchozí zastávku: autobus projíždějící obcí by se jinak nacházel znovu a znovu */
    const srcW = new Map(S);
    const leave = (c, l) => { const base = l.p.T[3 * l.j] + (l.day - qday) * 1440; let best = c.dep;
     for (let k = l.bi; k < l.p.s.length; k++) { const pl = D.pl.get(l.p.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined; if (si == null || !srcW.has(si)) { if (k > l.bi) break; continue; } best = Math.max(best, base + l.p.dep[l.prof][k] - srcW.get(si)); }
     return best; };
+   const fin = c => {
+    const firstRide = c.legs.find(l => !l.walk);
+    const dep = firstRide.p.T[3 * firstRide.j] + (firstRide.day - qday) * 1440 + firstRide.p.dep[firstRide.prof][firstRide.bi];
+    const firstWalk = c.legs[0].walk ? c.legs[0].dur : (S.find(x => x[0] === firstRide.from) || [0, 0])[1];
+    c.dep = dep - (firstWalk || 0); c.rideDep = dep;
+    c.acc = S.find(x => x[0] === (c.legs[0].walk ? c.legs[0].to : firstRide.from)) || [0, 0];
+    c.board = firstRide.from;
+    c.key = c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j).join('|');
+    return c;
+   };
    for (let it = 0; it < want * 4 && prune(results).length < want; it++) {
     const r = run(n, S, dst, tt, qday, 6);
     if (!r.length) break;
     for (const c of r) {
      if (!c.legs.some(l => !l.walk)) continue;
      tidy(c, S);
-     const firstRide = c.legs.find(l => !l.walk);
-     const dep = firstRide.p.T[3 * firstRide.j] + (firstRide.day - qday) * 1440 + firstRide.p.dep[firstRide.prof][firstRide.bi];
-     const firstWalk = c.legs[0].walk ? c.legs[0].dur : (S.find(x => x[0] === firstRide.from) || [0, 0])[1];
-     c.dep = dep - (firstWalk || 0); c.rideDep = dep;
-     c.acc = S.find(x => x[0] === (c.legs[0].walk ? c.legs[0].to : firstRide.from)) || [0, 0];
-     c.board = firstRide.from;
-     const key = c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j).join('|');
-     if (!results.some(x => x.key === key)) { c.key = key; results.push(c); }
+     /* první hledání: i varianta „vyrazit hned“ (bez posunu jízd) */
+     if (it === 0) early.push(fin(Object.assign({}, c, {legs: c.legs.map(l => Object.assign({}, l))})));
+     later(c); fin(c);
+     if (!results.some(x => x.key === c.key)) results.push(c);
     }
     /* další hledání od minuty po nejdřívějším nalezeném odjezdu (jinak se najde stále totéž spojení) */
     const firsts = r.map(c => { const l = c.legs.find(x => !x.walk); return l ? leave(c, l) : c.dep; }).filter(isFinite);
@@ -1221,7 +1265,7 @@ MG.jtsk = function(ex, ny, H){
   const prim = new Set();
   for (const [s] of near0) if (dF(s) <= d0 + 60 || (nm(s) === nm0 && dF(s) <= d0 + 150)) prim.add(s);
   const srcP = src.filter(x => prim.has(x[0]));
-  let results = srcP.length < src.length ? collect(srcP) : [];
+  let results = srcP.length < src.length ? collect(srcP) : [], early0 = early;
   if (srcP.length < src.length) {
    for (const c of collect(src)) {
     if (prim.has(c.board) || results.some(x => x.key === c.key)) continue;
@@ -1230,10 +1274,18 @@ MG.jtsk = function(ex, ny, H){
     const extra = Math.max(0, (c.acc[1] || 0) - w0);
     if (c.arr <= bestArr - (8 + 3 * Math.max(0, extra - 3))) results.push(c);
    }
-  } else results = collect(src);
+  } else { results = collect(src); early0 = early; }
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
   results.sort((a, b) => a.dep - b.dep || a.arr - b.arr || a.rounds - b.rounds);
   results = prune(results);
+  /* seznam začíná co nejblíž zadanému času: když první spojení odjíždí až za víc než 8 minut,
+     přidá se nahoru i varianta „vyrazit hned“ (ze spojení, která odjíždějí nejdřív, to s nejlepším příjezdem) */
+  const ev = early0.filter(x => x.dep >= t - 1 && !results.some(y => y.key === x.key));
+  if (ev.length && results.length) {
+   const m = Math.min(...ev.map(x => x.dep));
+   const e0 = ev.filter(x => x.dep <= m + 5).sort((a, b) => (a.arr + 5 * rides(a)) - (b.arr + 5 * rides(b)) || a.dep - b.dep)[0];
+   if (results[0].dep - e0.dep > 8 && e0.arr <= results[0].arr + 30) { e0.early = true; results.unshift(e0); }
+  }
   const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
   return {results: results.slice(0, want), n, src, dst, walkOnly, qday};
  };
@@ -2035,7 +2087,7 @@ MG.jtsk = function(ex, ny, H){
   $('c-st').innerHTML = '<span class="spin"></span> Hledám spojení…'; $('c-res').innerHTML = '';
   C.busy = true; await MG.sleep(20);
   try {
-   const r = await A.planTrip(C.from, C.to, ymd, t, 6);
+   const r = await A.planTrip(C.from, C.to, ymd, t, 8);
    C.busy = false;
    if (r.err) { $('c-st').textContent = r.err; return; }
    C.res = r; C.sel = 0;

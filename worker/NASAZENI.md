@@ -14,15 +14,22 @@ ani oznámení). Proto je potřeba je nahrát znovu.
 ## 1. Živá data – `mhdgo-live`
 
 1. **Workers & Pages → mhdgo-live → Edit code**. Smaž obsah editoru, vlož celý `mhdgo-worker.js` a dej **Deploy**.
-2. Nic dalšího není potřeba, všechny zdroje jsou zapnuté. Volitelně v **Settings → Variables and Secrets**:
-   - `GOLEMIO_TOKEN` (Secret): Praha přes Golemio API místo veřejné mapy PID.
-   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `DPMHK`, `ODIS`, `ALERTS`.
-3. **Ověření**: otevři `https://mhdgo-live.prerekhu.workers.dev/?bbox=17.8,49.85,18.0,50.0` (Opava).
+2. **Vazba na ODIS** (živá zpoždění autobusů ODIS a vlaků v Moravskoslezském kraji): mhdgo-live → **Settings → Bindings →
+   Add binding → Service binding**, název proměnné `OPAVAGO`, služba `opavago` → **Add binding**.
+   Bez ní hlásí `errors` u `odis` chybu `HTTP 404`: worker na stejném účtu nedosáhne na jiný worker přes adresu `…workers.dev`.
+3. Ostatní zdroje jsou zapnuté. Volitelně v **Settings → Variables and Secrets**:
+   - `GOLEMIO_TOKEN` (Secret): Praha přes Golemio API místo veřejné mapy PID. Token je zdarma po registraci na api.golemio.cz.
+   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `DPMHK`, `ODIS`, `ALERTS`, `CD`.
+4. **Ověření**: otevři `https://mhdgo-live.prerekhu.workers.dev/?bbox=17.8,49.85,18.0,50.0` (Opava).
    Ve `vehicles` mají být autobusy se `src: "CHAPS"`. Ve `stats` má být `jdf` kolem 2000 a `rail` kolem 400.
+   Výluky: `https://mhdgo-live.prerekhu.workers.dev/?alerts=1`. Hlášení PID mají `src: "PID"`, hlášení ČD `src: "ČD"`.
+   Když `errors` ukazuje u `cd` chybu nebo `stats.cd` je 0, stránka cd.cz workeru neodpověděla nebo změnila vzhled.
+   Hlášení PID tím nejsou dotčená.
 
 **Zdroje:**
 - **Oběhy (celostátní data JDF)**: IDS JMK (Brno a kraj), ODIS (Ostrava, Opava…), IDOL, JIKORD, IDZK (Zlín), IDSOK, DÚK, DČÚK, IREDO, DPMD, Arriva Express.
 - **PID**: Praha a Středočeský kraj.
+- **Výluky a mimořádnosti**: PID (RSS pid.cz) a železnice podle stránky ČD „Omezení provozu“ (cd.cz).
 - **Vlaky**: Správa železnic. Když SŽ neodpoví, použijí se vlaky z Oběhů.
 - **Zpoždění**: kde ho zdroj nedává, dopočítá ho aplikace z polohy a jízdního řádu.
 

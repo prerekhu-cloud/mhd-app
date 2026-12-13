@@ -312,7 +312,7 @@ export default function MapScreen({overlay}) {
   </div> : info ? <div className={'map-card glass has-h' + (min ? ' min' : '')}>
    <button className="mc-handle" onClick={() => setMin(v => !v)} aria-label={min ? 'Vysunout panel' : 'Zasunout panel'} aria-expanded={!min}><Ic n="fa-chevron-down" /></button>
    <div className="mc-scroll" data-lenis-prevent>
-   <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
+   <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
    {note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech. Trasy byly vytvořeny s pomocí AI.</div> : null}
    {info.steps ? info.steps.map((s, i) => <div key={i} className="mc-step"><LineBadge L={s.L} p={s.p} j={s.j} /><span>{s.dep != null ? hm(s.dep) + ' ' : ''}{s.from} → {s.arr != null ? hm(s.arr) + ' ' : ''}{s.to}</span></div>) : null}
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
@@ -322,8 +322,8 @@ export default function MapScreen({overlay}) {
   <div className="map" ref={el} data-lenis-prevent />
   {!mbToken() ? <div className="map-nob"><Ic n="fa-map" /> Mapový podklad Mapbox není k dispozici</div> : null}
   <div className="map-top">
-   {ov && ov.conn ? <button className="map-back glass" onClick={() => nav.setTab('search')}><Ic n="fa-arrow-left" /> Zpět do hledání</button> : null}
-   {ov && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
+   {ov && ov.conn && nav.search.res ? <button className="map-back glass" onClick={() => nav.setTab('search')}><Ic n="fa-arrow-left" /> Zpět do hledání</button> : null}
+   {ov && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
    <span className="sp" />
    <button className={'ib glass' + (showVeh ? ' on' : '')} onClick={() => setShowVeh(v => !v)} title="Vozidla" aria-label="Vozidla"><Ic n="fa-bus" /></button>
    <button className="ib glass" onClick={async () => { const me = geo.me || await geo.locate(); if (!me) { MG.toast && MG.toast('Poloha není dostupná'); return; } if (is3d && m3.current) m3.current.flyTo({center: [me.lon, me.lat], zoom: Math.max(16, m3.current.getZoom()), duration: 900}); else if (map.current) map.current.flyTo([me.lat, me.lon], 16, {duration: .8}); }} title="Vycentrovat na moji polohu" aria-label="Moje poloha"><Ic n="fa-location-crosshairs" /></button>

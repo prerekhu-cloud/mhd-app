@@ -205,6 +205,8 @@ export default function App() {
   openConnDetail: (i) => { setSearch(s => ({...s, sel: i})); push({type: 'conn', i}); },
   connTo: (to, from) => { setSearch(s => ({...s, mode: 'conn', to: to || s.to, from: from || s.from || (geo.me ? {kind: 'me', name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : null), res: null, go: Date.now()})); goTab('search'); },
   openMap: (ov) => { setMapOverlay(ov ? {...ov, at: Date.now()} : null); goTab('map'); },
+  /* zavřená trasa / ukončené hledání: mapa už se k ní nevrací */
+  clearMap: () => setMapOverlay(null),
   openAI: (q) => push({type: 'ai', q}),
   open: (type, extra) => push({type, ...(extra || {})})
  };

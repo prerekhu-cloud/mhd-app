@@ -316,7 +316,7 @@
   $('c-st').innerHTML = '<span class="spin"></span> Hledám spojení…'; $('c-res').innerHTML = '';
   C.busy = true; await MG.sleep(20);
   try {
-   const r = await A.planTrip(C.from, C.to, ymd, t, 6);
+   const r = await A.planTrip(C.from, C.to, ymd, t, 8);
    C.busy = false;
    if (r.err) { $('c-st').textContent = r.err; return; }
    C.res = r; C.sel = 0;
