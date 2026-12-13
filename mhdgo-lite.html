@@ -1393,8 +1393,10 @@ MG.jtsk = function(ex, ny, H){
   if (ev.length && results.length) {
    const m = Math.min(...ev.map(x => x.dep));
    const e0 = ev.filter(x => x.dep <= m + 5).sort((a, b) => (a.arr + 5 * rides(a)) - (b.arr + 5 * rides(b)) || a.dep - b.dep)[0];
-   /* jen bez dlouhého čekání na přestup (jinak je to totéž spojení s hodinou čekání na nádraží) */
-   if (results[0].dep - e0.dep > 8 && (e0.arr < results[0].arr || (e0.arr <= results[0].arr + 30 && maxWait(e0) <= 15))) { e0.early = true; results.unshift(e0); }
+   /* jen bez dlouhého čekání na přestup (jinak je to totéž spojení s hodinou čekání na nádraží) a nikdy s přečkáním noci
+      (večer vyrazit, 5 hodin čekat v Plotištích a přijet ve 4:46 místo prvního ranního spojení) */
+   const w0 = maxWait(e0);
+   if (results[0].dep - e0.dep > 8 && w0 <= 120 && (e0.arr < results[0].arr || (e0.arr <= results[0].arr + 30 && w0 <= 15))) { e0.early = true; results.unshift(e0); }
   }
   const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
   return {results: results.slice(0, want), n, src, dst, walkOnly, qday};

@@ -30,6 +30,8 @@ vlna se zrnem, tenké bílé písmo Poppins velkými písmeny. Vzhled: Nastaven�
   když Photon do ~1 s neodpoví nebo nic nenajde, běží souběžně geokódování Esri (po potvrzení i Nominatim).
   **Instituce a ulice** (školy, úřady, nemocnice, obchody, parky, hřbitovy, ulice…) jsou navíc v místním rejstříku
   `data/mista/<okres>.json` z OSM (jako `MHD41_SEARCH` v OpavaGO) – návrhy z okresů kolem se ukážou hned, i bez internetu;
+  obec v dotazu („Fakultní nemocnice Brno“) načte i okres té obce a významná místa celé ČR jsou v `data/mista/cz.json`
+  („Národní muzeum“ i z Opavy); druhové slovo nemusí být v názvu („hrad Karlštejn“, „letiště Praha“);
   hledá se i uprostřed slova a podle jiných názvů z OSM (`alt_name`, `old_name`, `short_name`…), takže „slezská nemocnice“
   najde Moravskoslezskou nemocnici. **Adresy s čísly domů** (2,87 mil. adresních míst z OSM, v ČR import RÚIAN) jsou
   v `data/adresy/<okres>/<písmeno ulice>.json` – „Krnovská 10“, „Horní náměstí 69, Opava“ (číslo orientační i popisné,
@@ -200,6 +202,7 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
    `navaznosti.py` – návaznosti spojů z `transfers.txt` CIS JŘ (typ 1 spoj počká, typ 4 vůz pokračuje) a ruční pulzní
    uzly z `navaznosti_rucni.json` (např. Opava, Divadlo: 201 a 203 na sebe čekají) → `nv.json`
    `mista.py` – instituce a ulice z OSM po okresech pro našeptávač → `mista/<okres>.json`
+   `mista_cz.py` – významná místa celé ČR (nemocnice, univerzity, muzea, hrady, zoo, letiště…) do jednoho souboru → `mista/cz.json`
    `adresy.py` – adresní místa s čísly domů z OSM po okresech a prvních písmenech ulic → `adresy/<okres>/<písmeno>.json`
 7. `bedekr.py` – památky z Wikidat
 8. `app/build.py` – sestavení `mhdgo-lite.html` z `app/`; `mhdgo.html` a `index.html` staví `web/` (`npm run build`)
