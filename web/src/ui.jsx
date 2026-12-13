@@ -1,5 +1,5 @@
 /* mhdGO 2 – drobné společné komponenty */
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState, useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {gsap} from 'gsap';
 import {D, MG, C, LV, lineLabel, KIND_IC} from './core.js';
@@ -104,6 +104,21 @@ export function LiveDot() {
  const txt = !LV.on ? 'Jen jízdní řád – živé polohy jsou vypnuté' : ok ? 'Živě – polohy vozidel a zpoždění v reálném čase' : 'Připojuji živá data…';
  return <span className="ld-wrap"><button type="button" className={'livedot' + (!LV.on ? ' off' : ok ? ' ok' : '')} aria-label={txt} aria-expanded={open} onPointerDown={e => e.stopPropagation()} onClick={() => setOpen(v => !v)}><i /></button>
   {open ? <span className="ld-tip" role="status"><b>{!LV.on ? 'JŘ' : 'Živě'}</b> {txt.replace(/^Živě – /, '')}</span> : null}</span>;
+}
+
+/* text, který se nevejde, plynule projíždí ve smyčce (běžící text); když se vejde, stojí.
+   Obsah je dvakrát za sebou, takže smyčka nemá skok; na začátku každého kola chvilku postojí */
+export function Marquee({children, className}) {
+ const box = useRef(null), one = useRef(null), [w, setW] = useState(0);
+ useLayoutEffect(() => {
+  const b = box.current, o = one.current; if (!b || !o) return;
+  const check = () => { const over = o.scrollWidth > b.clientWidth + 1; const nw = over ? o.scrollWidth + 36 : 0; setW(x => x === nw ? x : nw); };
+  check(); if (typeof ResizeObserver === 'undefined') return;
+  const ro = new ResizeObserver(check); ro.observe(b); return () => ro.disconnect();
+ });
+ return <span ref={box} className={'mq' + (w ? ' on' : '') + (className ? ' ' + className : '')} style={w ? {'--mqw': w + 'px', '--mqd': (w / 28 + 2.4).toFixed(1) + 's'} : null}>
+  <span className="mq-t"><span ref={one} className="mq-1">{children}</span>{w ? <span className="mq-1 mq-2" aria-hidden="true">{children}</span> : null}</span>
+ </span>;
 }
 
 /* „za 3 min“ / „teď“ / čas */

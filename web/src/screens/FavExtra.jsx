@@ -1,7 +1,7 @@
 /* Oblíbené linky a spojení (jako v OpavaGO): vždy ukazují nejbližší odjezd z nejbližší zastávky */
 import React, {useEffect, useMemo, useState} from 'react';
 import {MG, D, C, geo, walkMin, KIND_CZ} from '../core.js';
-import {Ic, LineBadge, Sheet, until} from '../ui.jsx';
+import {Ic, LineBadge, Sheet, until, Marquee} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 
@@ -62,7 +62,7 @@ export function FavLineCard({f}) {
    if (!items.length && nd[dir] && nd[dir].g !== best.g) { g = nd[dir].g; items = depsAt(g).filter(x => (x.d.p.d ? 1 : 0) === dir); }
    if (!nd[dir] && !items.length) continue;
    const p = L.pats.find(q => (q.d ? 1 : 0) === dir), end = p ? D.pl.get(p.s[p.s.length - 1]) : null;
-   rows.push({g, x: items[0], head: D.shortName(items[0] ? D.headsign(items[0].d.p, items[0].d.j) : end ? D.stName(end.st) : 'směr ' + (dir + 1), L.city || '')});
+   rows.push({g, x: items[0], nx: items[1], head: D.shortName(items[0] ? D.headsign(items[0].d.p, items[0].d.j) : end ? D.stName(end.st) : 'směr ' + (dir + 1), L.city || '')});
   }
   rows.sort((a, b) => (a.x ? a.x.exp : 1e9) - (b.x ? b.x.exp : 1e9));
   return {g: best.g, d: best.d, rows};
@@ -75,14 +75,40 @@ export function FavLineCard({f}) {
    <button className="fcard-tx" onClick={() => info && nav.openStop(info.g)} style={{textAlign: 'left'}}><b>{L.k === 'vlak' ? 'Vlak' : 'Linka'} {D.lineText(L)}</b><small>{info ? 'ze zastávky ' + sn(info.g) : 'v okolí nejede'}</small></button>
    <button className="ib sm" aria-label="Odebrat z oblíbených" title="Odebrat z oblíbených" onClick={() => toggleFavLine(L)}><Ic n="fa-xmark" /></button>
   </div>
-  {info ? <div className="flc-rows">{info.rows.map((r, i) => {
-   const x = r.x, m = x ? Math.round(x.exp - c.m) : null;
-   return <button key={i} className="flc-row" onClick={() => nav.openStop(r.g)}>
-    <Ic n="fa-arrow-right" className="flc-ar" /><b className="flc-h">{r.head}{r.g !== info.g ? <small> · ze zastávky {sn(r.g)}</small> : null}</b>
-    {x ? <span className="flc-t"><b className={m <= 1 ? 'now' : x.x && x.x.d > .5 ? 'late' : ''}>{m < 60 ? until(x.exp, c.m) : ''}</b><span>{MG.hm2(x.exp)}</span></span> : <small className="mut">teď nejede</small>}
-   </button>;
-  })}</div> : null}
+  {info ? <div className="flc-rows">{info.rows.map((r, i) => <button key={i} className="flc-row" onClick={() => nav.openStop(r.g)}>
+    <Ic n="fa-arrow-right" className="flc-ar" /><span className="flc-h"><Marquee><b>{r.head}</b>{r.g !== info.g ? <small> · ze zastávky {sn(r.g)}</small> : null}</Marquee></span>
+    {r.x ? <DepTimes x={r.x} nx={r.nx} c={c} /> : <small className="mut">teď nejede</small>}
+   </button>)}</div> : null}
  </div>;
+}
+
+/* nejbližší odjezd (za kolik minut, od hodiny čas) a vedle čas dalšího odjezdu */
+function DepTimes({x, nx, c}) {
+ const m = Math.round(x.exp - c.m);
+ return <span className="flc-t"><b className={m <= 1 ? 'now' : x.x && x.x.d > .5 ? 'late' : ''}>{until(x.exp, c.m)}</b>{nx ? <span title="další odjezd">{MG.hm2(nx.exp)}</span> : null}</span>;
+}
+
+/* odjezdy z oblíbené zastávky: po lince a směru nejbližší odjezd a další; chybějící data okresu se dočtou */
+export function StopDepRows({g, lat, lon, n}) {
+ const nav = useNav(); useMGEvent(['live', 'pack']); useNow(15000);
+ const has = D.st.has(g), [, bump] = useState(0);
+ useEffect(() => {
+  if (has) return; let ok = true;
+  const oi = isFinite(lat) ? D.okresAt(lat, lon) : -1;
+  if (oi >= 0) D.loadOkres(oi).then(() => ok && bump(x => x + 1)).catch(() => {});
+  return () => { ok = false; };
+ }, [g, has]);
+ if (!has) return <small className="mut">Načítám odjezdy…</small>;
+ const c = C.clk(), groups = new Map();
+ for (const it of C.depItems(g, {limit: 60, horizon: 240})) {
+  const L = it.d.L, head = D.shortName(D.headsign(it.d.p, it.d.j), L.city || ''), k = L.i + '|' + head;
+  const e = groups.get(k); if (e) { if (!e.nx) e.nx = it; } else groups.set(k, {L, head, x: it, nx: null});
+ }
+ const rows = [...groups.values()].slice(0, n || 4);
+ if (!rows.length) return <small className="mut">Teď odsud nic nejede.</small>;
+ return <div className="flc-rows">{rows.map((r, i) => <button key={i} className="flc-row" onClick={() => nav.openStop(g)}>
+  <LineBadge L={r.L} p={r.x.d.p} j={r.x.d.j} /><span className="flc-h"><Marquee><b>{r.head}</b></Marquee></span><DepTimes x={r.x} nx={r.nx} c={c} />
+ </button>)}</div>;
 }
 
 export function FavConnCard({f}) {

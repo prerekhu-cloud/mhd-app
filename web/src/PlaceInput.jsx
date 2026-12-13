@@ -121,7 +121,9 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
  const [ast, setAst] = useState('');                                 /* adresy: '' | 'load' | 'fail' */
  const q = useDebounced(text, 140), inp = useRef(null), seq = useRef(0), addrFor = useRef(''), sub = useRef(0), textNow = useRef(text);
  textNow.current = text;
- useEffect(() => { setText(value ? value.name : ''); }, [value && value.name, value && value.lat]);
+ const focusNow = useRef(false); focusNow.current = focus;
+ /* „Moje poloha“ se při psaní nepřepisuje novou polohou */
+ useEffect(() => { if (focusNow.current && value && value.kind === 'me') return; setText(value ? value.name : ''); }, [value && value.name, value && value.lat]);
  useEffect(() => { if (autoFocus && inp.current) setTimeout(() => inp.current && inp.current.focus(), 250); }, [autoFocus]);
  useEffect(() => {
   if (!focus) return; const my = ++seq.current;
@@ -173,7 +175,10 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
   <div className="pin-row">
    {icon || <Ic n="fa-magnifying-glass" />}
    <input ref={inp} value={text} placeholder={placeholder} autoComplete="off" enterKeyHint="search"
-    onFocus={() => { setFocus(true); if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('kb'); }} onBlur={() => { setTimeout(() => setFocus(false), 160); document.body.classList.remove('kb'); }}
+    onFocus={() => { setFocus(true); if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('kb');
+     /* klepnutí na pole s „Moje poloha“: text pryč, rovnou se píše (Moje poloha zůstane první v nabídce) */
+     if (value && value.kind === 'me' && text === value.name) setText(''); }}
+    onBlur={() => { setTimeout(() => { setFocus(false); if (!textNow.current.trim() && value) setText(value.name); }, 160); document.body.classList.remove('kb'); }}
     onChange={e => { setText(e.target.value); }}
     onKeyDown={e => {
      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, Math.min(items.length - 1, h + (e.key === 'ArrowDown' ? 1 : -1)))); }

@@ -241,7 +241,19 @@ html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hid
 .flc-ar { color: var(--warm); font-size: 13px; }
 .flc-h { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .flc-h small { font-weight: 400; color: var(--mut); font-size: 13px; }
 .flc-t { display: inline-flex; align-items: baseline; gap: 14px; font-family: var(--num); font-variant-numeric: tabular-nums; }
-.flc-t b { font-weight: 600; font-size: 16px; } .flc-t b.now { color: var(--warm); } .flc-t b.late { color: var(--bad); } .flc-t span { font-weight: 600; font-size: 16px; }
+.flc-t b { font-weight: 600; font-size: 16px; } .flc-t b.now { color: var(--warm); } .flc-t b.late { color: var(--bad); }
+.flc-t span { font-weight: 600; font-size: 16px; color: var(--mut); min-width: 3.1em; text-align: right; }   /* další odjezd */
+.flc-h { display: flex; align-items: baseline; }
+.flc-h .mq { flex: 1 1 0; } .flc-h b { font-weight: 600; } .flc-h small { font-weight: 400; color: var(--mut); font-size: 13px; }
+.fst .flc-row .ln { flex: 0 0 auto; }
+.fst .flc-h { font-size: 15px; }
+/* běžící text */
+.mq { display: block; min-width: 0; overflow: hidden; white-space: nowrap; }
+.mq-t { display: inline-flex; }
+.mq-1 { flex: 0 0 auto; } .mq-2 { padding-left: 36px; }
+.mq.on { -webkit-mask-image: linear-gradient(90deg, transparent, #000 6px, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, transparent, #000 6px, #000 calc(100% - 16px), transparent); }
+.mq.on .mq-t { animation: mq var(--mqd, 8s) linear infinite; will-change: transform; }
+@keyframes mq { 0%, 14% { transform: translateX(0); } 100% { transform: translateX(calc(-1 * var(--mqw))); } }
 .fl-dirs { display: flex; flex-direction: column; gap: 6px; }
 .fl-dir { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
 .fl-dir span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mut); }

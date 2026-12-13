@@ -5,8 +5,7 @@ import {Ic, Empty, Sheet, useStagger} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent} from '../hooks.js';
-import {DepChips} from './Home.jsx';
-import {favLines, favConns, FavLineCard, FavConnCard, AddLineSheet} from './FavExtra.jsx';
+import {favLines, favConns, FavLineCard, FavConnCard, AddLineSheet, StopDepRows} from './FavExtra.jsx';
 
 const ICONS = ['fa-house', 'fa-briefcase', 'fa-graduation-cap', 'fa-heart', 'fa-dumbbell', 'fa-cart-shopping', 'fa-hospital', 'fa-star', 'fa-bus-simple'];
 export function AddFav({open, onClose, preset}) {
@@ -39,7 +38,7 @@ export default function Favorites() {
     <div className="fcard-top"><span className="fcard-ic"><Ic n={f.icon || 'fa-star'} /></span><span className="fcard-tx"><b>{f.label}</b><small>{f.name}</small></span>
      <button className="ib sm" title="Posunout nahoru" aria-label="Nahoru" disabled={!i} onClick={() => { const G = C.favs(); [G[i - 1], G[i]] = [G[i], G[i - 1]]; C.saveFavs(G); }}><Ic n="fa-arrow-up" /></button>
      <button className="ib sm" title="Smazat" aria-label="Smazat" onClick={() => { const G = C.favs(); G.splice(i, 1); C.saveFavs(G); }}><Ic n="fa-trash" /></button></div>
-    {f.st != null ? <DepChips g={f.st} n={4} /> : null}
+    {f.st != null ? <StopDepRows g={f.st} lat={f.lat} lon={f.lon} /> : null}
     <div className="fcard-acts"><button className="btn sm pink" onClick={async () => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, await C.mePoint())}><Ic n="fa-route" /> Spojení sem</button>
      {f.st != null ? <button className="btn sm ghost" onClick={() => nav.openStop(f.st)}><Ic n="fa-clock" s="regular" /> Odjezdy</button> : <button className="btn sm ghost" onClick={() => C.nearestStops(f.lat, f.lon, 1, 1500).then(n => n.length && nav.openStop(n[0][1].g))}><Ic n="fa-signs-post" /> Nejbližší zastávka</button>}
      <button className="btn sm ghost" onClick={() => nav.openMap({walk: {from: geo.me, to: {name: f.label, lat: f.lat, lon: f.lon}}})}><Ic n="fa-person-walking" /> Pěšky</button></div>

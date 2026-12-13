@@ -8,7 +8,7 @@ import {useMGEvent, useNow, useStored} from '../hooks.js';
 import Counter from '../bits/Counter.jsx';
 import SplitText from '../bits/SplitText.jsx';
 import SpotlightCard from '../bits/SpotlightCard.jsx';
-import {favLines, favConns, FavLineCard, FavConnCard} from './FavExtra.jsx';
+import {favLines, favConns, FavLineCard, FavConnCard, StopDepRows} from './FavExtra.jsx';
 
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 const DOW = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
@@ -73,12 +73,19 @@ function FavList() {
  const F = C.favs(), FL = favLines(), FC = favConns(), ref = useRef(null);
  useStagger(ref, [F.length + FL.length + FC.length]);
  if (!F.length && !FL.length && !FC.length) return <Empty icon="fa-star" title="Zatím žádná oblíbená místa" action={<button className="btn pink" onClick={() => nav.setTab('favs')}><Ic n="fa-plus" /> Přidat Domů nebo Práci</button>}>Ulož si Domů, Práci, zastávku, linku nebo spojení – nejbližší odjezd pak uvidíš hned tady.</Empty>;
- return <div className="list" ref={ref}>{FC.slice(0, 3).map(f => <FavConnCard key={f.id} f={f} />)}{FL.slice(0, 4).map(f => <FavLineCard key={f.id} f={f} />)}{F.slice(0, 6).map((f, i) => <div key={i} className="fcard">
-  <span className="fcard-ic"><Ic n={f.icon || 'fa-star'} /></span>
-  <span className="fcard-tx"><b>{f.label}</b><small>{f.name}</small></span>
-  <button className="btn sm pink" onClick={async () => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, await C.mePoint())}><Ic n="fa-route" /> Sem</button>
-  {f.st != null ? <button className="btn sm ghost" onClick={() => nav.openStop(f.st)} aria-label="Odjezdy"><Ic n="fa-clock" s="regular" /></button> : null}
- </div>)}</div>;
+ return <div className="list" ref={ref}>{FC.slice(0, 3).map(f => <FavConnCard key={f.id} f={f} />)}{FL.slice(0, 4).map(f => <FavLineCard key={f.id} f={f} />)}{F.slice(0, 6).map((f, i) => {
+  const sem = <button className="btn sm pink" onClick={async () => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, await C.mePoint())}><Ic n="fa-route" /> Sem</button>;
+  /* oblíbená zastávka: rovnou nejbližší odjezdy z ní */
+  if (f.st != null) return <div key={i} className="fcard big flc fst">
+   <div className="flc-top"><span className="fcard-ic"><Ic n={f.icon || 'fa-star'} /></span>
+    <button className="fcard-tx" style={{textAlign: 'left'}} onClick={() => nav.openStop(f.st)}><b>{f.label}</b>{f.label !== f.name ? <small>{f.name}</small> : <small>odjezdy ze zastávky</small>}</button>{sem}</div>
+   <StopDepRows g={f.st} lat={f.lat} lon={f.lon} />
+  </div>;
+  return <div key={i} className="fcard">
+   <span className="fcard-ic"><Ic n={f.icon || 'fa-star'} /></span>
+   <span className="fcard-tx"><b>{f.label}</b><small>{f.name}</small></span>{sem}
+  </div>;
+ })}</div>;
 }
 
 export default function Home() {
