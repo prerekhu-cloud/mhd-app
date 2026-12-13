@@ -1607,8 +1607,9 @@ MG.jtsk = function(ex, ny, H){
     if (P.b) { if (cp === P.a && co === P.b) ns = 0; else continue; }
     else if (co ? co === P.a : cp === P.a) ns = 0;           /* „Krnovská 77“ = orientační (modrá cedulka), u obcí bez ulic popisné */
     else if (cp === P.a || cp === 'ev.' + P.a) ns = .25; else continue;
+    if (sl < 0 && !P.b) ns += .02;                        /* „846/1“ před samotným „1“ (týž dům zapsaný bez čísla popisného) */
     const lat = (s.lat + dla) / 1e5, lon = (s.lon + dlo) / 1e5, d = MG.dist(ref.lat, ref.lon, lat, lon);
-    hits.push([sc + ns + Math.log10(1 + d / 1500) * .8, s, num, lat, lon, d]); if (sc + ns < .3) exact = true;
+    hits.push([sc + ns + Math.log10(1 + d / 1500) * .8, s, num, lat, lon, d, sc + ns < .05 && (P.town.length > 0 || d < 6000)]); if (sc + ns < .3) exact = true;
    }
   }
   /* „Otice 123“ v obci s ulicemi: číslo popisné v celé obci (načte se celý okres obce, jen pro tento tvar dotazu) */
@@ -1622,15 +1623,16 @@ MG.jtsk = function(ex, ny, H){
      const sl = num.indexOf('/'), cp = (sl < 0 ? num : num.slice(0, sl)).toLowerCase();
      if (cp !== P.a) continue;
      const lat = (s.lat + dla) / 1e5, lon = (s.lon + dlo) / 1e5, d = MG.dist(ref.lat, ref.lon, lat, lon);
-     hits.push([.1 + Math.log10(1 + d / 1500) * .8, s, num, lat, lon, d]);
+     hits.push([.1 + Math.log10(1 + d / 1500) * .8, s, num, lat, lon, d, true]);
     }
    }
   }
   hits.sort((a, b) => a[0] - b[0]);
   const out = [], seen = new Set();
-  for (const [sc, s, num, lat, lon, d] of hits) {
+  for (const [sc, s, num, lat, lon, d, ex] of hits) {
    const k = s.f + '|' + num + '|' + s.town; if (seen.has(k)) continue; seen.add(k);
-   out.push({kind: 'addr', addr: true, local: 3, name: s.name + ' ' + num, ic: 'fa-house', what: 'adresa', sub: s.town !== s.name ? s.town : '', lat, lon, d, sc, exact: sc < .3});
+   if (out.some(o => o._f === s.f && MG.dist(o.lat, o.lon, lat, lon) < 80)) continue;      /* týž dům pod jiným zápisem obce či čísla */
+   out.push({kind: 'addr', addr: true, local: 3, name: s.name + ' ' + num, ic: 'fa-house', what: 'adresa', sub: s.town !== s.name ? s.town : '', lat, lon, d, sc, exact: ex, _f: s.f});
    if (out.length >= n) break;
   }
   return out;
