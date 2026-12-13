@@ -136,16 +136,20 @@
    (byShort.get(L_.n) || byShort.set(L_.n, []).get(L_.n)).push(it);
    for (const c of (L_.cis || [])) (byCisL.get(c) || byCisL.set(c, []).get(c)).push(it);
   }
+  /* číslo spoje, které linka v jízdním řádu vůbec nemá: zdroj čísluje jinak (CHAPS v Plzni) nebo jde o spoj navíc */
+  const foreign = v => { const c = byCisL.get(v.cis); const L_ = c && c[0] && c[0].L; if (!L_ || !L_.pats) return false;
+   if (!L_._sp || L_._spN !== L_.pats.length) { L_._sp = new Set(); L_._spN = L_.pats.length; for (const p of L_.pats) if (p.c) for (const x of p.c) L_._sp.add(+x); }
+   return !L_._sp.has(+v.spoj); };
   const used = new Set(), rest = [], extra = [];
   for (const v of bus) {
    const it = v.cis && v.spoj ? byCis.get(v.cis + ':' + v.spoj) : (v.src === 'PID' && v.spoj ? byPid.get(v.line + ':' + v.spoj) : v.city && v.spoj ? byCity.get(v.city + ':' + v.line + ':' + v.spoj) : null);
    if (it && !used.has(it.key)) { used.add(it.key); res.set(it.key, v); }
    else if (it) { const o = res.get(it.key); if (o && o.delay == null && v.delay != null) res.set(it.key, v); }   /* týž vůz z druhého zdroje – nechat ten se zpožděním */
    /* přesný klíč bez spoje v datech (jiné číslování spojů, změna jízdního řádu): jen opatrně podle linky, cíle a polohy */
-   else if (v.cis && v.spoj) { v._miss = true; rest.push(v); }
+   else if (v.cis && v.spoj) { v._miss = true; v._foreign = foreign(v); rest.push(v); }
    else rest.push(v);
   }
-  const pairs = [];
+  const pairs = [], pairs2 = [];   /* pairs2: jen podle polohy na trase – až po ostatních (týž vůz z ODIS má i zpoždění) */
   rest.forEach((v, vi) => {
    /* mapy krajů bez čísla spoje (VDV, IDPK) znají číslo linky CIS – to je přesnější než krátké číslo */
    let cands = (v.cis && byCisL.get(v.cis)) || byShort.get(String(v.line)) || [];
@@ -160,15 +164,21 @@
     if (v.delay != null && c.p) { const q = D.tripPos(c.p, c.prof, c.m - c.start - Math.max(-5, v.delay)); lat = q.lat; lon = q.lon; }
     const hs = fold(c.head);
     const okHead = !hf || (strict ? vt.length >= 3 && (' ' + hs + ' ').includes(' ' + vt) : hs.includes(hf) || vf.includes(hs.split(' ').pop()));
+    /* jiné číslování a bez cíle: jen vůz přímo na trase spoje, ve směru jízdy a v čase (zpoždění −5 až 30 min) */
+    if (v._foreign && !hf && D.projOn) {
+     const pr = D.projOn(c, v.lat, v.lon, 120); if (!pr || pr.del < -5 || pr.del > 30) continue;
+     if (v.bearing != null && v.bearing !== 0) { const a = Math.abs(((v.bearing - pr.hd) % 360 + 540) % 360 - 180); if (a > 60) continue; }
+     pairs2.push([pr.dist + Math.abs(pr.del) * 60 + (v.bearing ? 0 : 300), vi, c]); continue;
+    }
     if ((strict || v._miss) && !(okHead && hf)) continue;
     const d = MG.dist(v.lat, v.lon, lat, lon) * (okHead ? 1 : 4);
     const lim = (c.L.k === 'regio' || c.L.k === 'mezi' ? 8000 : 2500) * (v._miss ? .4 : 1);
     if (d < lim) pairs.push([d, vi, c]);
    }
   });
-  pairs.sort((x, y) => x[0] - y[0]);
+  pairs.sort((x, y) => x[0] - y[0]); pairs2.sort((x, y) => x[0] - y[0]);
   const vUsed = new Set();
-  for (const [d, vi, c] of pairs) { if (vUsed.has(vi) || used.has(c.key)) continue; vUsed.add(vi); used.add(c.key); res.set(c.key, rest[vi]); }
+  for (const [d, vi, c] of pairs.concat(pairs2)) { if (vUsed.has(vi) || used.has(c.key)) continue; vUsed.add(vi); used.add(c.key); res.set(c.key, rest[vi]); }
   rest.forEach((v, vi) => { if (!vUsed.has(vi)) extra.push(v); });
   return {res, extra};
  };

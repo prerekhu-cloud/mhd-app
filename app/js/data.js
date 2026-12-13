@@ -179,6 +179,26 @@
   if (!best || best.del < -15 || best.del > 120) return null;
   return Math.round(best.del * 2) / 2;
  };
+ /* průmět vozidla na trasu spoje: vzdálenost od trasy (m), směr trasy v tom místě (°) a zpoždění (min) – pro párování
+    vozů, jejichž zdroj čísluje spoje jinak než jízdní řád (CHAPS v Plzni) */
+ D.projOn = (it, lat, lon, maxd) => {
+  const p = it.p, g = D.geo3(p), dep = p.dep[it.prof], arr = p.arr[it.prof], n = dep.length, N = g.lat.length;
+  const kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110574, tNow = it.m - it.start;
+  let best = null;
+  for (let i = 0; i < N - 1; i++) {
+   const ax = (g.lon[i] - lon) * kx, ay = (g.lat[i] - lat) * ky, bx = (g.lon[i + 1] - lon) * kx, by = (g.lat[i + 1] - lat) * ky;
+   const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+   let t = L2 > 0 ? -(ax * dx + ay * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+   const dist = Math.hypot(ax + dx * t, ay + dy * t);
+   if (dist > (maxd || 120) || L2 < 1) continue;
+   const d = g.cd[i] + (g.cd[i + 1] - g.cd[i]) * t;
+   let k = 0; while (k < n - 2 && g.cd[g.x[k + 1]] < d) k++;
+   const d0 = g.cd[g.x[k]], d1 = g.cd[g.x[k + 1]], f = d1 > d0 ? MG.clamp((d - d0) / (d1 - d0), 0, 1) : 0;
+   const del = tNow - (dep[k] + (arr[k + 1] - dep[k]) * f), s = Math.abs(del) + dist / 80;
+   if (!best || s < best.s) best = {s, del, dist, hd: Math.atan2(dx, dy) * 180 / Math.PI};
+  }
+  return best;
+ };
  /* ---------- linky ---------- */
  const KIND = {metro: ['fa-train-subway', 'Metro'], tram: ['fa-train-tram', 'Tramvaje'], trol: ['fa-bolt', 'Trolejbusy'], mhd: ['fa-bus', 'Autobusy MHD'], regio: ['fa-bus-simple', 'Regionální autobusy'], mezi: ['fa-route', 'Meziregionální a dálkové'], vlak: ['fa-train', 'Vlaky'], lan: ['fa-cable-car', 'Lanové dráhy'], lod: ['fa-ferry', 'Přívozy']};
  D.KIND = KIND;

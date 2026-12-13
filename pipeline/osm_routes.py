@@ -604,7 +604,9 @@ for pid, k, mins, lim in DET:
             if not c: continue
             Ln = plen(c)
             if straight and Ln < L_ + 5: res = 'rovná silnice'; break          # silnice tu opravdu vede rovně
-            if (Ln < 0.8 * L_ or straight) and (Ln <= 1.6 * sd + 300 or Ln / 1000 / (mins / 60) <= lim * 1.25):
+            # objížďka: každá o pětinu kratší cesta je věrohodnější (i když ani ta se v jízdní době nestihne – minuty v JŘ
+            # bývají zaokrouhlené); přímka: jen cesta, kterou lze v jízdní době ujet
+            if (not straight and Ln < 0.8 * L_) or (straight and (Ln <= 1.6 * sd + 300 or Ln / 1000 / (mins / 60) <= lim * 1.25)):
                 res = (simplify(c, 2.0), ('přímka ' if straight else '') + ('i po účelových cestách' if bad_ else 'po silnicích')); break
         if res is None and not straight and L_ > 3 * sd + 1000: res = ([pp[0], pp[-1]], 'přímo')
         DCACHE[key] = res
