@@ -19,6 +19,9 @@ Výsledek se použije, jen když není o moc delší (≤ 1,8× + 400 m); jinak 
   python3 pipeline/osm_routes.py <cz.osm.pbf> <adresář s cz.json a shp/>   (potřebuje pyosmium, numpy)
 Nakonec odstraní háčky: dopočtená trasa, která u zastávky otočí vůz o 180° a vrátí ho stejnou ulicí, se přepočítá
 tak, aby vůz zastávkou projel a pokračoval dál; háček bez zastávky (zajede do ulice a vrátí se) se vystřihne.
+Nemožné objížďky (úsek mnohem delší než vzdušná čára, který by vůz podle jízdního řádu musel jet nad 60 km/h v MHD
+či 95 km/h jinde – např. 28 km místo 1 km) se přepočtou po silnicích, v nouzi i po účelových a polních cestách
+(dražších), a když ani tak, nakreslí se přímo.
 
   OSMR_DEBUG=243,217 – výpis pro linky; OSMR_DUMP=soubor.json – nevhodné úseky a jejich přepočet;
   OSMR_ONLY=51106,51137 – ladění jen na těchto vzorech (výsledek do only_parts.json, shp/ se nemění)
@@ -439,6 +442,28 @@ for pid, (t, parts, rid, ch, relk) in PARTS.items():
         if r >= 30: HOOKS.append((pid, k, r))
 log('háčky uvnitř úseků vystřiženy', inner, '; háčky u zastávek k přepočtu', len(HOOKS))
 
+# ---------------- 5c) nemožné objížďky ----------------
+# Dopočtená trasa mezi dvěma zastávkami je mnohem delší než vzdušná čára a vůz by ji podle jízdního řádu musel
+# projet nemožnou rychlostí (MHD nad 60 km/h, jinde nad 95 km/h): výpočet obešel cestu, kudy autobus opravdu
+# jede (v OSM chybí průjezd, zákaz vjezdu bez výjimky pro autobusy, pěší zóna…), např. 28 km místo 1 km.
+# Přepočte se po silnicích, a když to nejde, i po účelových, polních a zakázaných cestách (s vyšší cenou);
+# když ani tak, nakreslí se úsek přímo (lépe než desítky kilometrů okliky).
+PTI = {p['i']: p for p in cz['pt']}
+DET = []          # (vzor, úsek, minut jízdy, mez km/h)
+for pid, (t, parts, rid, ch, relk) in PARTS.items():
+    p = PTI[pid]; kind = LN[p['l']]['k']
+    try: pr = p['p'][p['t'][1]][0]
+    except (IndexError, KeyError, TypeError): continue
+    dep = []; tt = 0
+    for d in pr: tt += d; dep.append(tt)
+    lim = 60 if kind in ('mhd', 'trol', 'tram') else 95
+    for k, pp in enumerate(parts):
+        if k in relk or len(pp) < 2 or k + 1 >= len(dep): continue
+        L_, sd = plen(pp), dist(pp[0], pp[-1]); mins = max(.5, dep[k + 1] - dep[k])
+        if L_ > 1.6 * sd + 300 and L_ / 1000 / (mins / 60) > lim: DET.append((pid, k, mins, lim))
+del PTI
+log('nemožné objížďky (úseků)', len(DET))
+
 CELL = 0.02
 def cells_of(pp, pad):
     la = [q[0] for q in pp]; lo = [q[1] for q in pp]
@@ -450,25 +475,32 @@ for sid in bad: want |= cells_of(SEGS[sid][0], 1500)
 for pid, k, r in HOOKS:
     want |= cells_of(PARTS[pid][1][k - 1][-2:] + PARTS[pid][1][k][:2], r + 1200)
     want |= cells_of(PARTS[pid][1][k - 1] + PARTS[pid][1][k], 800)      # celý úsek od předchozí po další zastávku
-NODE, EDGES = {}, []      # hrana: (uzel a, uzel b, cena, smí a->b, smí b->a)
+for pid, k, mins, lim in DET:
+    pp = PARTS[pid][1][k]; want |= cells_of([pp[0], pp[-1]], max(1500, dist(pp[0], pp[-1])))
+BADOK = {'track', 'pedestrian'}   # nevhodné cesty, po kterých smí jen nouzový výpočet objížděk (5c)
+NODE, EDGES, BADE = {}, [], set()      # hrana: (uzel a, uzel b, cena, smí a->b, smí b->a); BADE = nevhodné
 for o in osmium.FileProcessor(pbf).with_locations().with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)).with_filter(osmium.filter.KeyFilter("highway")):
     t = o.tags; hw = t.get('highway'); inrel = o.id in RELW
-    if not inrel and (hw not in DRIVE or bad_way(t)): continue
+    badw = not inrel and (hw not in DRIVE or bad_way(t))
+    if badw and hw not in DRIVE and hw not in BADOK: continue
     if not inrel and hw == 'service' and t.get('service') in ('driveway', 'parking_aisle', 'drive-through') and not bus_ok(t): continue
     try: nodes = [(n.ref, n.lat, n.lon) for n in o.nodes]
     except osmium.InvalidLocationError: continue
     if not any((int(la // CELL), int(lo // CELL)) in want for _, la, lo in nodes): continue
-    f = DRIVE.get(hw, 1.3) * (0.8 if bus_ok(t) or inrel else 1.0)
+    f = DRIVE.get(hw, 1.3) * (0.8 if bus_ok(t) or inrel else 1.0) * (3.0 if badw else 1.0)
     ow = t.get('oneway'); rb = t.get('junction') in ('roundabout', 'circular')
     if t.get('oneway:bus') == 'no' or t.get('oneway:psv') == 'no': ow = 'no'; rb = False
     fwd = ow in ('yes', 'true', '1') or rb; rev = ow == '-1'
     for n_, la, lo in nodes: NODE[n_] = (la, lo)
     for (a, la1, lo1), (b, la2, lo2) in zip(nodes, nodes[1:]):
-        if a != b: EDGES.append((a, b, dist((la1, lo1), (la2, lo2)) * f, not rev, not fwd))
-ADJ = {}
-for a, b, c, f_, r_ in EDGES:
-    if f_: ADJ.setdefault(a, []).append((b, c))
-    if r_: ADJ.setdefault(b, []).append((a, c))
+        if a != b:
+            if badw: BADE.add(len(EDGES))
+            EDGES.append((a, b, dist((la1, lo1), (la2, lo2)) * f, not rev, not fwd))
+ADJ, ADJB = {}, {}        # ADJB: hrany po nevhodných cestách (jen pro 5c)
+for ei, (a, b, c, f_, r_) in enumerate(EDGES):
+    A_ = ADJB if ei in BADE else ADJ
+    if f_: A_.setdefault(a, []).append((b, c))
+    if r_: A_.setdefault(b, []).append((a, c))
 GS = 0.002
 EG = {}                   # mřížka -> hrany (přichycení zastávky k nejbližší silnici, ne jen k uzlu)
 for ei, (a, b, *_) in enumerate(EDGES):
@@ -482,20 +514,21 @@ def proj(q, A, B):
     L2 = dx * dx + dy * dy; t = 0.0 if L2 == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / L2))
     return math.hypot(ax + t * dx, ay + t * dy), t
 def lerp(A, B, t): return (A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t)
-def snap(q, r=60):
+def snap(q, r=60, bad=False):
     i, j = int(q[0] / GS), int(q[1] / GS); seen = set(); out = []
     for a in (i - 1, i, i + 1):
         for b in (j - 1, j, j + 1):
             for ei in EG.get((a, b), ()):
-                if ei in seen: continue
+                if ei in seen or (not bad and ei in BADE): continue
                 seen.add(ei); e = EDGES[ei]
                 d, t = proj(q, NODE[e[0]], NODE[e[1]])
                 if d <= r: out.append((d, t, ei))
     out.sort(); return out[:10]
 import heapq
-def route(a, b, limit, ban=None):
-    """ban = hrana (index), po které se nesmí jet ani na ni napojit (průjezd zastávkou bez otočení)"""
-    S, T = [x for x in snap(a) if x[2] != ban], [x for x in snap(b) if x[2] != ban]
+def route(a, b, limit, ban=None, bad=False):
+    """ban = hrana (index), po které se nesmí jet ani na ni napojit (průjezd zastávkou bez otočení);
+    bad = smí i po nevhodných cestách (dražších), jen pro nemožné objížďky"""
+    S, T = [x for x in snap(a, bad=bad) if x[2] != ban], [x for x in snap(b, bad=bad) if x[2] != ban]
     bu = (EDGES[ban][0], EDGES[ban][1]) if ban is not None else None
     if not S or not T: return None
     best, prev, h = {}, {}, []
@@ -525,7 +558,7 @@ def route(a, b, limit, ban=None):
         if c > best.get(u, 1e18) or c > limit: continue
         g = goal.get(u)
         if g and c + g[0] < fbest: fbest = c + g[0]; found = u; direct = None
-        for v, w in ADJ.get(u, ()):
+        for v, w in (ADJ.get(u, []) + ADJB.get(u, []) if bad else ADJ.get(u, ())):
             if bu and (u, v) in (bu, bu[::-1]): continue
             push(v, c + w, u)
     if direct: return direct
@@ -553,6 +586,30 @@ log('přepočteno úseků', fixed, 'z', len(bad))
 log('přepočteno podle důvodu', dict(OKW.most_common(12)))
 log('nepřepočteno', dict(FAIL.most_common(16)))
 if DUMP: json.dump(DUMPED, open(DUMP, 'w'))
+
+# 5c) nemožné objížďky: přepočet po silnicích, pak i po nevhodných cestách, nakonec přímo
+DF, DCACHE = Counter(), {}
+for pid, k, mins, lim in DET:
+    pp = PARTS[pid][1][k]
+    if len(pp) < 2: continue
+    L_, sd = plen(pp), dist(pp[0], pp[-1])
+    if not (L_ > 1.6 * sd + 300 and L_ / 1000 / (mins / 60) > lim): DF['už není'] += 1; continue
+    key = (rk(*pp[0]), rk(*pp[-1]), round(L_))
+    if key not in DCACHE:
+        res = None
+        for bad_ in (False, True):
+            c = route(pp[0], pp[-1], 4 * sd + 3000, bad=bad_)
+            if not c: continue
+            Ln = plen(c)
+            if Ln < 0.8 * L_ and (Ln <= 1.6 * sd + 300 or Ln / 1000 / (mins / 60) <= lim * 1.25):
+                res = (simplify(c, 2.0), 'i po účelových cestách' if bad_ else 'po silnicích'); break
+        if res is None and L_ > 3 * sd + 1000: res = ([pp[0], pp[-1]], 'přímo')
+        DCACHE[key] = res
+    res = DCACHE[key]
+    if res is None: DF['nepřepočteno'] += 1; continue
+    PARTS[pid][1][k] = res[0]; PARTS[pid][3] = True; DF[res[1]] += 1
+    if PSI[pid][2] in DEBUG: print('   objížďka', PSI[pid][2], pid, k, '%d m -> %d m (vzdušně %d m, %g min)' % (L_, plen(res[0]), sd, mins), res[1])
+log('nemožné objížďky přepočteny', dict(DF))
 
 # háčky u zastávek: projet zastávkou bez otočení (přes hranu silnice u zastávky jedním ze směrů)
 def via_stop(p0, q, p1, limit, cands=None, good=None):

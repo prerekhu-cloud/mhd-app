@@ -193,6 +193,8 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
    průjezdnou silnici – např. uprostřed pěší zóny –, vede trasa nejbližší průjezdnou cestou kolem ní; háček bez zastávky
    se vystřihne). Úsek mezi dvěma zastávkami, který má v OSM zmapovaný jiná linka, se převezme z její relace (když navazuje).
    Cesty v relacích autobusů a trolejbusů jsou pro výpočet průjezdné, i když značky říkají jinak (pěší zóna s výjimkou pro MHD).
+   Nemožné objížďky (úsek mnohem delší než vzdušná čára, který by vůz podle jízdního řádu jel nad 60 km/h v MHD či 95 km/h
+   jinde – např. 28 km místo 1 km) se přepočtou po silnicích, v nouzi i po účelových cestách, jinak se nakreslí přímo.
    Oficiální geometrie tras: PID GTFS (`shapes.txt`, Praha). KODIS/ODIS vydává jen PDF schémata („Všechna práva vyhrazena“),
    GTFS IDS JMK trasy (`shapes.txt`) neobsahuje – jinde proto relace OSM a výpočet po silnicích.
    `navaznosti.py` – návaznosti spojů z `transfers.txt` CIS JŘ (typ 1 spoj počká, typ 4 vůz pokračuje) a ruční pulzní
