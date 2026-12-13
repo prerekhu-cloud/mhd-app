@@ -1399,14 +1399,15 @@ MG.jtsk = function(ex, ny, H){
    const name = x.name && x.name !== road && x.name !== city ? x.name : street || city || String(x.display_name || '').split(',')[0];
    return {kind: 'addr', addr: true, name, sub: uniq([x.name && street && name !== street ? street : '', a.suburb || a.city_district || a.quarter || '', city]).filter(y => y !== name).join(', '), lat: +x.lat, lon: +x.lon}; }).filter(x => x.name && isFinite(x.lat));
  };
- C.geocode = async (q, n, ref0) => {
+ /* live = našeptávání při psaní: jen Photon (Nominatim našeptávání podle svých pravidel nedovoluje – jen dohledání po potvrzení) */
+ C.geocode = async (q, n, ref0, live) => {
   n = n || 5; const ref = ref0 || C.refPt(), key = MG.fold(q) + '|' + n;
   if (geoCache.has(key)) return geoCache.get(key);
   let out = null;
   for (let k = 0; k < 2 && !out; k++) { try { out = await photonQ(q, n, ref); } catch (_) {} }
-  if (!out || !out.length) { try { const nm = await nominatimQ(q, n); if (nm.length || !out) out = nm; } catch (_) {} }
+  if (!live && (!out || !out.length)) { try { const nm = await nominatimQ(q, n); if (nm.length || !out) out = nm; } catch (_) {} }
   if (!out) { const f = []; f.failed = true; return f; }
-  geoCache.set(key, out); if (geoCache.size > 200) geoCache.delete(geoCache.keys().next().value);
+  if (out.length || !live) geoCache.set(key, out); if (geoCache.size > 200) geoCache.delete(geoCache.keys().next().value);
   return out;
  };
  /* zpětné hledání místa (Photon): čtvrť / ulice a město */
