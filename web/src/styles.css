@@ -46,14 +46,16 @@ s { opacity: .6; }
 .arrow { width: 1em; height: 1em; vertical-align: -.12em; }
 .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 
-/* ---------- pozadí: rozostřená stuha ve tvaru S (modrá → oranžová) se zrnem; stojí na místě, velmi pomalu se vlní ---------- */
+/* ---------- pozadí: rozostřená stuha ve tvaru S (modrá → oranžová) se zrnem; stojí na místě, pomalu a plynule se vlní ---------- */
 .wave { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -2; pointer-events: none; overflow: hidden; contain: strict; }
-.wband { position: absolute; left: 50%; top: 50%; width: var(--wbw, 140vmax); height: calc(var(--wbw, 140vmax) * .5625); margin: calc(var(--wbw, 140vmax) * -.28125) 0 0 calc(var(--wbw, 140vmax) * -.5); transform: rotate(var(--wang, -50deg)); animation: wband 150s ease-in-out infinite alternate; }
-.wl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; opacity: var(--wop, .8); will-change: translate, scale, opacity; animation: wl0 84s ease-in-out infinite alternate; }
-.wl1 { animation: wl1 97s ease-in-out -31s infinite alternate; }
-@keyframes wl0 { 0% { translate: -1.2% .8%; scale: 1; } 50% { translate: 1% -1.4%; scale: 1.03; } 100% { translate: .4% 1.2%; scale: .985; } }
-@keyframes wl1 { 0% { opacity: 0; translate: 1% -.8%; scale: 1.02; } 50% { opacity: calc(var(--wop, .8) * .9); translate: -.8% 1.2%; scale: .99; } 100% { opacity: calc(var(--wop, .8) * .15); translate: .6% -1%; scale: 1.03; } }
-@keyframes wband { 0% { rotate: -1.2deg; } 100% { rotate: 1.2deg; } }
+.wband { position: absolute; left: 50%; top: 50%; width: var(--wbw, 140vmax); height: calc(var(--wbw, 140vmax) * .5625); margin: calc(var(--wbw, 140vmax) * -.28125) 0 0 calc(var(--wbw, 140vmax) * -.5); transform: rotate(var(--wang, -50deg)); will-change: rotate; animation: wband 46s ease-in-out infinite alternate; }
+/* viditelné, ale plynulé vlnění: dlouhé cykly s náběhem i dojezdem (ease-in-out), v každém bodu obratu se pohyb zastaví
+   – nic necukne; dva mírně odlišné tvary se navíc pomalu prolínají */
+.wl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; opacity: var(--wop, .8); will-change: translate, scale, opacity; animation: wl0 26s ease-in-out infinite alternate; }
+.wl1 { animation: wl1 33s ease-in-out -11s infinite alternate; }
+@keyframes wl0 { 0% { translate: -3% 2%; scale: 1; } 50% { translate: 2.5% -2.5%; scale: 1.06; } 100% { translate: .5% 3%; scale: .97; } }
+@keyframes wl1 { 0% { opacity: 0; translate: 2.5% -2%; scale: 1.04; } 50% { opacity: calc(var(--wop, .8) * .95); translate: -2.5% 2.5%; scale: .98; } 100% { opacity: calc(var(--wop, .8) * .25); translate: 1.5% -3%; scale: 1.06; } }
+@keyframes wband { 0% { rotate: -3deg; } 100% { rotate: 3deg; } }
 .wave.paused .wl, .wave.paused .wband { animation-play-state: paused; }
 .wave.still .wl, .wave.still .wband { animation: none; } .wave.still .wl1 { opacity: 0; }
 .grain { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; opacity: .5; background-size: 128px 128px; }

@@ -31,7 +31,7 @@ const TABS = [['home', 'Jízda', 'fa-bus-simple'], ['search', 'Hledat', 'fa-magn
 
 /* pozadí: rozostřená stuha ve tvaru S – modrá přechází do oranžové (jako na předloze), se zrnem.
    Stuha se jednou nakreslí do malého plátna (měkké okraje = mnoho tahů s nízkým krytím) a prohlížeč ji jen zvětší –
-   animují se pak jen průhlednost a posun dvou mírně odlišných tvarů, takže se stuha velmi pomalu a nevýrazně vlní
+   animují se pak jen průhlednost a posun dvou mírně odlišných tvarů, takže se stuha viditelně, ale plynule vlní
    a nic se nepřekresluje. Stojí na místě (position: fixed); v Nastavení jde animace vypnout. */
 const WAVE = {
  dark: {stops: [[0, '29,92,179'], [.5, '38,100,186'], [.63, '72,100,178'], [.72, '134,106,150'], [.8, '204,130,68'], [1, '214,140,68']], op: .86, grain: [255, .07]},
