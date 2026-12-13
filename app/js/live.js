@@ -141,7 +141,8 @@
    const it = v.cis && v.spoj ? byCis.get(v.cis + ':' + v.spoj) : (v.src === 'PID' && v.spoj ? byPid.get(v.line + ':' + v.spoj) : v.city && v.spoj ? byCity.get(v.city + ':' + v.line + ':' + v.spoj) : null);
    if (it && !used.has(it.key)) { used.add(it.key); res.set(it.key, v); }
    else if (it) { const o = res.get(it.key); if (o && o.delay == null && v.delay != null) res.set(it.key, v); }   /* týž vůz z druhého zdroje – nechat ten se zpožděním */
-   else if (v.cis && v.spoj) extra.push(v);         /* přesný klíč bez spoje v datech – nehádat */
+   /* přesný klíč bez spoje v datech (jiné číslování spojů, změna jízdního řádu): jen opatrně podle linky, cíle a polohy */
+   else if (v.cis && v.spoj) { v._miss = true; rest.push(v); }
    else rest.push(v);
   }
   const pairs = [];
@@ -159,9 +160,9 @@
     if (v.delay != null && c.p) { const q = D.tripPos(c.p, c.prof, c.m - c.start - Math.max(-5, v.delay)); lat = q.lat; lon = q.lon; }
     const hs = fold(c.head);
     const okHead = !hf || (strict ? vt.length >= 3 && (' ' + hs + ' ').includes(' ' + vt) : hs.includes(hf) || vf.includes(hs.split(' ').pop()));
-    if (strict && !okHead) continue;
+    if ((strict || v._miss) && !(okHead && hf)) continue;
     const d = MG.dist(v.lat, v.lon, lat, lon) * (okHead ? 1 : 4);
-    const lim = c.L.k === 'regio' || c.L.k === 'mezi' ? 8000 : 2500;
+    const lim = (c.L.k === 'regio' || c.L.k === 'mezi' ? 8000 : 2500) * (v._miss ? .4 : 1);
     if (d < lim) pairs.push([d, vi, c]);
    }
   });
