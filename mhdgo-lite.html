@@ -1444,10 +1444,10 @@ MG.jtsk = function(ex, ny, H){
   if (ok == null || ok < 0) return Promise.resolve(null);
   if (!MI.has(ok)) MI.set(ok, MG.fetchJSON('mista/' + ok + '.json').then(j => {
    const K = j.k.map(k => { const i = k.indexOf(':'); return kindOf({osm_key: k.slice(0, i), osm_value: k.slice(i + 1), name: 1}); }), L = [];
-   for (const r of j.p) { const kd = K[r[1]], tw = j.o[r[4]] || '', sub = uniq([r[5], tw]).join(', '), f = MG.fold(r[0]);
-    L.push({kind: 'addr', addr: true, local: 1, name: r[0], ic: kd.ic, what: kd.what, sub, lat: r[2] / 1e5, lon: r[3] / 1e5, f, w: (f + ' ' + MG.fold(sub)).split(' ')}); }
+   for (const r of j.p) { const kd = K[r[1]], tw = j.o[r[4]] || '', sub = uniq([r[5], tw]).join(', '), f = MG.fold(r[0]), al = r[6] ? r[6].split(';').map(MG.fold) : [];
+    L.push({kind: 'addr', addr: true, local: 1, name: r[0], ic: kd.ic, what: kd.what, sub, lat: r[2] / 1e5, lon: r[3] / 1e5, f, al, w: (f + ' ' + al.join(' ') + ' ' + MG.fold(sub)).split(' ').filter(Boolean)}); }
    for (const r of j.u) { const tw = j.o[r[1]] || '', f = MG.fold(r[0]);
-    L.push({kind: 'addr', addr: true, local: 2, name: r[0], ic: 'fa-road', what: 'ulice', sub: tw, lat: r[2] / 1e5, lon: r[3] / 1e5, f, w: (f + ' ' + MG.fold(tw)).split(' ')}); }
+    L.push({kind: 'addr', addr: true, local: 2, name: r[0], ic: 'fa-road', what: 'ulice', sub: tw, lat: r[2] / 1e5, lon: r[3] / 1e5, f, al: [], w: (f + ' ' + MG.fold(tw)).split(' ').filter(Boolean)}); }
    return L;
   }).catch(e => { MI.delete(ok); MG.err && MG.err('mista', e); return null; }));
   return MI.get(ok);
@@ -1472,8 +1472,10 @@ MG.jtsk = function(ex, ny, H){
   const hits = [];
   for (const L of lists) for (const p of L) {
    let sc;
-   if (p.f === fq) sc = 0; else if (p.f.startsWith(fq)) sc = 1;
-   else if (words.every(w => p.w.some(v => v.startsWith(w)))) sc = 2 + (p.f.startsWith(words[0]) ? 0 : 1); else continue;
+   if (p.f === fq || p.al.includes(fq)) sc = 0; else if (p.f.startsWith(fq) || p.al.some(a => a.startsWith(fq))) sc = 1;
+   else if (words.every(w => p.w.some(v => v.startsWith(w)))) sc = 2 + (p.f.startsWith(words[0]) ? 0 : 1);
+   /* i uprostřed slova: „slezská nemocnice“ → Moravskoslezská nemocnice */
+   else if (words.every(w => p.w.some(v => w.length >= 4 ? v.includes(w) : v.startsWith(w)))) sc = 3.6; else continue;
    const d = MG.dist(ref.lat, ref.lon, p.lat, p.lon);
    hits.push([sc + (p.local === 2 ? .35 : 0) + Math.log10(1 + d / 1500) * .8, p, d]);
   }

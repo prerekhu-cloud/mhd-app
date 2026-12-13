@@ -454,8 +454,10 @@ def snap(q, r=60):
                 if d <= r: out.append((d, t, ei))
     out.sort(); return out[:10]
 import heapq
-def route(a, b, limit):
-    S, T = snap(a), snap(b)
+def route(a, b, limit, ban=None):
+    """ban = hrana (index), po které se nesmí jet ani na ni napojit (průjezd zastávkou bez otočení)"""
+    S, T = [x for x in snap(a) if x[2] != ban], [x for x in snap(b) if x[2] != ban]
+    bu = (EDGES[ban][0], EDGES[ban][1]) if ban is not None else None
     if not S or not T: return None
     best, prev, h = {}, {}, []
     def push(n_, c, p):
@@ -482,7 +484,9 @@ def route(a, b, limit):
         if c > best.get(u, 1e18) or c > limit or c >= fbest: continue
         g = goal.get(u)
         if g and c + g[0] < fbest: fbest = c + g[0]; found = u; direct = None
-        for v, w in ADJ.get(u, ()): push(v, c + w, u)
+        for v, w in ADJ.get(u, ()):
+            if bu and (u, v) in (bu, bu[::-1]): continue
+            push(v, c + w, u)
     if direct: return direct
     if found is None: return None
     path = []; u = found
@@ -516,7 +520,7 @@ def via_stop(p0, q, p1, limit):
         x, y, c, f_, r_ = EDGES[ei]
         for (u, v, ok) in ((x, y, f_), (y, x, r_)):
             if not ok: continue
-            a = route(p0, NODE[u], limit); b = route(NODE[v], p1, limit)
+            a = route(p0, NODE[u], limit, ei); b = route(NODE[v], p1, limit, ei)
             if not a or not b: continue
             P = a[:-1] + [NODE[u], NODE[v]] + b[1:]
             L_ = sum(dist(P[i], P[i + 1]) for i in range(len(P) - 1))

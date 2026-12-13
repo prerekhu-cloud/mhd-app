@@ -160,6 +160,9 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
    const base = mergeAddr(base0, loc, num || /,/.test(v));
    /* instituce nebo ulice v místním rejstříku a bez čísla domu: hned, na internet se nečeká */
    if (!num && loc.length && base[0]) { pick(base[0]); return; }
+   /* zastávka nebo obec, jejíž název obsahuje všechna slova dotazu („krajský úřad“ → Ostrava, Krajský úřad): také hned */
+   const ws = MG.fold(v).split(' ').filter(Boolean);
+   if (!num && base[0] && !base[0].addr && base[0].kind !== 'me' && ws.every(w => MG.fold(base[0].name).split(' ').some(x => x.startsWith(w)))) { pick(base[0]); return; }
    setAst('load');
    /* nejvýš 6 s – pak bez adres z internetu (zastávky, obce, místní rejstřík) */
    const ad = await Promise.race([suggestAddr(v, {near}), new Promise(r => setTimeout(() => r(Object.assign([], {failed: true})), 6000))]);

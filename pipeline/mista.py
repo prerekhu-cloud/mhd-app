@@ -87,7 +87,12 @@ def take_poi(t, la, lo):
     kd = poi_kind(t)
     nm = (t.get('name') or '').strip()
     if not kd or not nm or len(nm) < 3: return
-    P.append((nm, kd, la, lo, addr(t)))
+    alt = []      # jiné názvy (starý, zkrácený, úřední) – hledá se i podle nich
+    for k in ('alt_name', 'old_name', 'short_name', 'official_name', 'loc_name'):
+        for v in (t.get(k) or '').split(';'):
+            v = v.strip()
+            if len(v) >= 3 and v != nm and v not in alt: alt.append(v)
+    P.append((nm, kd, la, lo, addr(t), ';'.join(alt[:3])))
 
 keys = set(PKEYS) | {'highway', 'place'}
 fp = osmium.FileProcessor(pbf).with_locations().with_filter(osmium.filter.KeyFilter(*keys))
@@ -126,14 +131,14 @@ def idx(d, x):
     if x not in d: d[x] = len(d)
     return d[x]
 seen = set()
-for nm, kd, la, lo, ad in P:
+for nm, kd, la, lo, ad, alt in P:
     key = (fold(nm), round(la * 500), round(lo * 330))     # stejné místo jako uzel i jako budova (~200 m)
     if key in seen: continue
     seen.add(key)
     ok, tw = where(la, lo)
     if ok is None: continue
     o = OUT[ok]
-    o['p'].append([nm, idx(o['k'], kd), round(la * 1e5), round(lo * 1e5), idx(o['o'], tw), ad])
+    o['p'].append([nm, idx(o['k'], kd), round(la * 1e5), round(lo * 1e5), idx(o['o'], tw), ad] + ([alt] if alt else []))
 # ulice: shluky bodů stejného názvu po obcích; bod = vrchol ulice nejbližší těžišti (leží přímo na ulici)
 nu = 0
 for nm, pts in SW.items():
