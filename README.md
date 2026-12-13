@@ -186,8 +186,10 @@ Pipeline (Python 3.12+, `pip install osmium shapely numpy scipy pandas pyvalhall
    `osm_routes.py` – trasy autobusů, trolejbusů a tramvají po relacích linek z OSM (po úsecích mezi zastávkami) a přepočet
    úseků, které vedou po zrušených (`was:highway` u přeřazené silnice), polních, pěších nebo zakázaných cestách
    (a háčky: u zastávky dopočtená trasa neotáčí vůz o 180°, projede zastávkou a pokračuje – když to kolem zastávky nejde,
-   přepočte se celý úsek od předchozí po další zastávku, pokud není delší; háček bez zastávky se vystřihne).
-   Úsek mezi dvěma zastávkami, který má v OSM zmapovaný jiná linka, se převezme z její relace.
+   přepočte se celý úsek od předchozí po další zastávku, pokud není delší; když má zastávka v jízdním řádu souřadnici mimo
+   průjezdnou silnici – např. uprostřed pěší zóny –, vede trasa nejbližší průjezdnou cestou kolem ní; háček bez zastávky
+   se vystřihne). Úsek mezi dvěma zastávkami, který má v OSM zmapovaný jiná linka, se převezme z její relace (když navazuje).
+   Cesty v relacích autobusů a trolejbusů jsou pro výpočet průjezdné, i když značky říkají jinak (pěší zóna s výjimkou pro MHD).
    Oficiální geometrie tras: PID GTFS (`shapes.txt`, Praha). KODIS/ODIS vydává jen PDF schémata („Všechna práva vyhrazena“),
    GTFS IDS JMK trasy (`shapes.txt`) neobsahuje – jinde proto relace OSM a výpočet po silnicích.
    `navaznosti.py` – návaznosti spojů z `transfers.txt` CIS JŘ (typ 1 spoj počká, typ 4 vůz pokračuje) a ruční pulzní

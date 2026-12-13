@@ -20,7 +20,8 @@ Výsledek se použije, jen když není o moc delší (≤ 1,8× + 400 m); jinak 
 Nakonec odstraní háčky: dopočtená trasa, která u zastávky otočí vůz o 180° a vrátí ho stejnou ulicí, se přepočítá
 tak, aby vůz zastávkou projel a pokračoval dál; háček bez zastávky (zajede do ulice a vrátí se) se vystřihne.
 
-  OSMR_DEBUG=243,217 – výpis pro linky; OSMR_DUMP=soubor.json – nevhodné úseky a jejich přepočet
+  OSMR_DEBUG=243,217 – výpis pro linky; OSMR_DUMP=soubor.json – nevhodné úseky a jejich přepočet;
+  OSMR_ONLY=51106,51137 – ladění jen na těchto vzorech (výsledek do only_parts.json, shp/ se nemění)
 """
 import glob, json, math, os, sys, time
 import numpy as np
@@ -36,6 +37,7 @@ FOR_KIND = {'tram': {'tram', 'light_rail'}, 'trol': {'trolleybus', 'bus'},
             'mezi': {'bus', 'coach'}}
 MAXD = 70        # zastávka nejdál od trasy relace (m)
 DEBUG = set(os.environ.get('OSMR_DEBUG', '').split(',')) - {''}   # čísla linek k výpisu důvodů
+ONLY = {int(x) for x in os.environ.get('OSMR_ONLY', '').split(',') if x}   # ladění: jen tyto vzory (nic se neukládá)
 GAP = 40         # díra v relaci (m) – taková relace se pro úsek nepoužije
 
 # ---------------- 1) relace linek ----------------
@@ -250,6 +252,7 @@ PARTS = {}        # id vzoru -> [dlaždice, úseky (seznamy bodů), id relace ne
 for p in cz['pt']:
     L = LN.get(p['l'])
     if not L or L.get('sys') == 'PID' or L['k'] not in FOR_KIND or p.get('gt') is None or p['gt'] < 0: continue
+    if ONLY and p['i'] not in ONLY: continue
     T = tile(p['gt']); e = T.get(str(p['i']))
     if not e: continue
     stat['vzory'] += 1
@@ -552,9 +555,10 @@ log('nepřepočteno', dict(FAIL.most_common(16)))
 if DUMP: json.dump(DUMPED, open(DUMP, 'w'))
 
 # háčky u zastávek: projet zastávkou bez otočení (přes hranu silnice u zastávky jedním ze směrů)
-def via_stop(p0, q, p1, limit):
-    best = None
-    for d, t, ei in snap(q, 40)[:4]:
+def via_stop(p0, q, p1, limit, cands=None, good=None):
+    """nejkratší cesta p0 -> hrana u zastávky -> p1; good(P, ju, jv) vybírá jen vyhovující (bez háčku)"""
+    out = []
+    for d, t, ei in (cands if cands is not None else snap(q, 40)[:4]):
         x, y, c, f_, r_ = EDGES[ei]
         for (u, v, ok) in ((x, y, f_), (y, x, r_)):
             if not ok: continue
@@ -562,20 +566,25 @@ def via_stop(p0, q, p1, limit):
             if not a or not b: continue
             P = a[:-1] + [NODE[u], NODE[v]] + b[1:]
             L_ = sum(dist(P[i], P[i + 1]) for i in range(len(P) - 1))
-            # zastávka: průmět na hranu u -> v
-            if best is None or L_ < best[0]: best = (L_, P, len(a) - 1, len(a))
-    return best
+            out.append((L_, P, len(a) - 1, len(a)))
+    out.sort(key=lambda x: x[0])
+    if good:
+        for o in out:
+            if good(*o[1:]): return o
+        return out[0] if out else None
+    return out[0] if out else None
+def rt(A, B): return retrace_len(A, cumd(A), B, cumd(B)) if len(A) >= 2 and len(B) >= 2 else 0.0
 def hook_ok(nA, nB, parts, k):
-    """bez háčku u zastávky, bez otočky uvnitř a bez nového háčku u předchozí / další zastávky"""
-    if retrace_len(nA, cumd(nA), nB, cumd(nB)) >= 30: return 'slepá ulice'
+    """bez háčku u zastávky, bez otočky uvnitř a bez nového (horšího) háčku u předchozí / další zastávky"""
+    if rt(nA, nB) >= 30: return 'slepá ulice'
     if cut_inner(nA)[1] or cut_inner(nB)[1]: return 'otočka jinde'
-    if k >= 2 and len(parts[k - 2]) >= 2 and retrace_len(parts[k - 2], cumd(parts[k - 2]), nA, cumd(nA)) >= 30: return 'háček vedle'
-    if k + 1 < len(parts) and len(parts[k + 1]) >= 2 and retrace_len(nB, cumd(nB), parts[k + 1], cumd(parts[k + 1])) >= 30: return 'háček vedle'
+    if k >= 2 and rt(parts[k - 2], nA) >= max(30, rt(parts[k - 2], parts[k - 1]) + 10): return 'háček vedle'
+    if k + 1 < len(parts) and rt(nB, parts[k + 1]) >= max(30, rt(parts[k], parts[k + 1]) + 10): return 'háček vedle'
     return None
 def split_at_stop(P, ju, jv, q):
     U, V = P[ju], P[jv]; dq, tq = proj(q, U, V); S = lerp(U, V, tq)       # bod zastávky = průmět na hranu u -> v
     return P[:ju + 1] + [S], [S] + P[jv:]
-hk = 0; hw = 0; HF = Counter()
+hk = 0; hw = 0; hc = 0; HF = Counter(); EXTRA = []
 for pid, k, r in HOOKS:
     parts = PARTS[pid][1]; A, B = parts[k - 1], parts[k]; cA, cB = cumd(A), cumd(B)
     r = retrace_len(A, cA, B, cB)          # úseky mohl mezitím změnit přepočet výše
@@ -584,9 +593,12 @@ for pid, k, r in HOOKS:
     # a) kousek před a za zastávkou: vůz zastávkou projede a objede blok
     back = min(cA[-1], r + 40); fwd = min(cB[-1], r + 40)
     p0, i0 = at_d(A, cA, cA[-1] - back); p1, i1 = at_d(B, cB, fwd)
-    res = via_stop(p0, q, p1, 4 * (back + fwd) + 3000)
+    def good_a(P, ju, jv):
+        hA, hB = split_at_stop(P, ju, jv, q)
+        return not hook_ok(simplify(A[:i0 + 1] + hA, 2.0), simplify(hB + B[i1 + 1:], 2.0), parts, k)
+    res = via_stop(p0, q, p1, 4 * (back + fwd) + 3000, None, good_a)
     if not res: why = 'bez cesty'
-    elif res[0] > back + fwd + 2500: why = 'dlouhá'
+    elif res[0] > back + fwd + min(600.0, max(150.0, r)): why = 'dlouhá'      # objet blok smí, dlouhá smyčka ne (vůz se tam asi opravdu otáčí)
     else:
         hA, hB = split_at_stop(res[1], res[2], res[3], q)
         nA = simplify(A[:i0 + 1] + hA, 2.0); nB = simplify(hB + B[i1 + 1:], 2.0)
@@ -595,19 +607,51 @@ for pid, k, r in HOOKS:
         # b) celý úsek od předchozí po další zastávku jinudy (např. linka k zastávce přijede z druhé strany),
         #    jen když není delší než dosavadní trasa s háčkem
         old = cA[-1] + cB[-1]
-        res = via_stop(A[0], q, B[-1], 1.25 * old + 600)
+        good = lambda P, ju, jv: not hook_ok(*[simplify(x, 2.0) for x in split_at_stop(P, ju, jv, q)], parts, k)
+        res = via_stop(A[0], q, B[-1], 1.25 * old + 600, None, good)
+        if PSI[pid][2] in DEBUG: print('     a) %s, b) celý úsek' % why, res and '%d m' % res[0], 'stará %d m' % old, 'hrany u zastávky', [(round(d), EDGES[ei][3], EDGES[ei][4]) for d, t, ei in snap(q, 40)[:4]])
         if res and res[0] <= 1.1 * old + 150:
             hA, hB = split_at_stop(res[1], res[2], res[3], q)
             nA = simplify(hA, 2.0); nB = simplify(hB, 2.0)
             w2 = hook_ok(nA, nB, parts, k)
             if not w2: why = None; hw += 1
-    if PSI[pid][2] in DEBUG: print('   háček', PSI[pid][2], pid, 'zastávka', k, '%d m' % r, why or 'opraveno')
+    if why and r >= 80:
+        # c) zastávka má souřadnici mimo průjezdnou silnici (např. uprostřed pěší zóny) – trasa vede nejbližší
+        #    průjezdnou cestou kolem ní; jen když jde kolem blízko (do 45 % délky háčku, nejvýš 200 m) a není delší
+        old = cA[-1] + cB[-1]; lim = min(200.0, 0.45 * r)
+        # nejdřív přes další ulice u zastávky (do lim) – projet jimi bez otočení
+        far = [x for x in snap(q, lim) if x[0] > 40][:6]
+        good = lambda P, ju, jv: not hook_ok(*[simplify(x, 2.0) for x in split_at_stop(P, ju, jv, q)], parts, k)
+        res = via_stop(A[0], q, B[-1], 1.25 * old + 600, far, good) if far else None
+        if PSI[pid][2] in DEBUG: print('     c) ulice do %d m:' % lim, len(far), res and '%d m' % res[0])
+        if res and res[0] <= 1.1 * old + 150:
+            hA, hB = split_at_stop(res[1], res[2], res[3], q)
+            nA = simplify(hA, 2.0); nB = simplify(hB, 2.0)
+            w3 = hook_ok(nA, nB, parts, k) if len(nA) >= 2 and len(nB) >= 2 else 'krátké'
+            if PSI[pid][2] in DEBUG: print('     c) ulice:', w3 or 'ok', 'háček %d m' % retrace_len(nA, cumd(nA), nB, cumd(nB)))
+            if not w3: why = None; hc += 1
+    if why and r >= 80:
+        P = route(A[0], B[-1], 1.25 * old + 600)
+        if PSI[pid][2] in DEBUG: print('     c) cesta', P and '%d m' % plen(P), 'stará %d m' % old)
+        if P and len(P) >= 2:
+            j, (dq, tq) = min(((i, proj(q, P[i], P[i + 1])) for i in range(len(P) - 1)), key=lambda x: x[1][0])
+            if PSI[pid][2] in DEBUG: print('     c) zastávka od cesty %d m' % dq)
+            if dq <= lim and plen(P) <= 1.1 * old + 150:
+                S = lerp(P[j], P[j + 1], tq)
+                nA = simplify(P[:j + 1] + [S], 2.0); nB = simplify([S] + P[j + 1:], 2.0)
+                if len(nA) >= 2 and len(nB) >= 2 and not hook_ok(nA, nB, parts, k): why = None; hc += 1
+    if PSI[pid][2] in DEBUG: print('   háček', PSI[pid][2], pid, 'zastávka', k, '%d m' % r, why or 'opraveno', 'úseky %d+%d m' % (cA[-1], cB[-1]), 'zastávka', q)
     if why: HF[why] += 1; continue
+    EXTRA.append(plen(nA) + plen(nB) - cA[-1] - cB[-1])
     parts[k - 1], parts[k] = nA, nB
     PARTS[pid][3] = True; hk += 1
-log('z toho celým úsekem', hw)
+log('z toho celým úsekem', hw, '; kolem zastávky mimo silnici', hc)
+if EXTRA: EXTRA.sort(); log('změna délky po opravě háčku (m): medián %d, 90 %% %d, max %d' % (EXTRA[len(EXTRA) // 2], EXTRA[int(len(EXTRA) * .9)], EXTRA[-1]))
 log('háčky u zastávek přepočteny', hk, 'z', len(HOOKS), dict(HF))
 
+if ONLY:
+    json.dump({pid: PARTS[pid][1] for pid in PARTS}, open(os.path.join(data, 'only_parts.json'), 'w'))
+    log('ladění: úseky uloženy do only_parts.json, shp beze změny'); sys.exit(0)
 # ---------------- 6) uložení ----------------
 changed = set(); n = 0
 for pid, (t, parts, rid, ch, relk) in PARTS.items():
