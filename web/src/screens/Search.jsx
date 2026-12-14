@@ -148,7 +148,7 @@ function ConnSearch() {
  /* sdílí se celé hledání (odkud, kam, kdy) – příjemci se otevře stejný seznam spojení */
  const share = () => shareSearch(S, R);
  const wh = S.when;
- return <>
+ return <div className="s-body" data-lenis-prevent={R && (R.results.length || R.walkOnly) ? undefined : true}>
   <div className="card od">
    <PlaceInput value={S.from || ME()} me near={S.to} placeholder="Odkud – obec, zastávka nebo adresa" icon={<span className="od-dot a" />} onPick={r => set(s => ({...s, from: r, go: s.to ? Date.now() : s.go}))} />
    <PlaceInput value={S.to} near={S.from} placeholder="Kam – obec, zastávka nebo adresa" icon={<span className="od-dot b" />} onPick={r => { set(s => ({...s, to: r, go: s.from || geo.me ? Date.now() : s.go})); }} onEnterEmpty={() => run()} />
@@ -182,7 +182,7 @@ function ConnSearch() {
     <button className="more-btn" onClick={() => { const dl = C.connTimes(R, R.results[R.results.length - 1]).dep; run({t: dl + 1, append: 'after'}); }}><Ic n="fa-angles-down" /> Další spoje</button>
    </div>
   </AnimatedContent> : null}
- </>;
+ </div>;
 }
 
 function StopSearch() {
@@ -198,10 +198,12 @@ function StopSearch() {
    <h2 className="card-t">Najít nejbližší zastávky</h2>
    <PlaceInput value={place} me placeholder="Zastávka, adresa nebo místo" onPick={r => { if (r.kind === 'stop' || (r.kind === 'fav' && r.st != null)) { nav.openStop(r.st); return; } set(s => ({...s, stopQ: r})); }} onClear={() => set(s => ({...s, stopQ: null}))} />
   </div>
+  <div className="home-scroll" data-lenis-prevent={place ? undefined : true}>
   <div className="sec-t">{place ? 'U místa ' + place.name : 'V okolí'}</div>
   {!near ? (place || geo.me ? <Spinner label="Hledám zastávky…" /> : <Empty icon="fa-location-crosshairs" title="Napiš místo nebo povol polohu" />) :
    !near.length ? <Empty icon="fa-map-pin" title="Do 2 km tu není zastávka" /> :
    <div className="list">{near.map(([d, s]) => <StopCard key={s.g} s={s} dist={d} onClick={() => nav.openStop(s.g)} />)}</div>}
+  </div>
  </>;
 }
 

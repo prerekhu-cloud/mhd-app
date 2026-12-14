@@ -30,6 +30,7 @@ export default function Favorites() {
    <button className="chip dashed" onClick={() => setAdd('')}><Ic n="fa-plus" /> Přidat místo</button>
    <button className="chip dashed" onClick={() => setAddLine(true)}><Ic n="fa-bus" /> Přidat linku</button>
   </div>
+  <div className="home-scroll" data-lenis-prevent>
   {FC.length ? <><div className="sec-t">Spojení</div><div className="list">{FC.map(f => <FavConnCard key={f.id} f={f} />)}</div></> : null}
   {FL.length ? <><div className="sec-t">Linky</div><div className="list">{FL.map(f => <FavLineCard key={f.id} f={f} />)}</div></> : null}
   {(FC.length || FL.length) && F.length ? <div className="sec-t">Místa</div> : null}
@@ -43,6 +44,7 @@ export default function Favorites() {
      {f.st != null ? <button className="btn sm ghost" onClick={() => nav.openStop(f.st)}><Ic n="fa-clock" s="regular" /> Odjezdy</button> : <button className="btn sm ghost" onClick={() => C.nearestStops(f.lat, f.lon, 1, 1500).then(n => n.length && nav.openStop(n[0][1].g))}><Ic n="fa-signs-post" /> Nejbližší zastávka</button>}
      <button className="btn sm ghost" onClick={() => nav.openMap({walk: {from: geo.me, to: {name: f.label, lat: f.lat, lon: f.lon}}})}><Ic n="fa-person-walking" /> Pěšky</button></div>
    </div>)}</div>}
+  </div>
   <AddFav key={add} open={add != null} preset={add || ''} onClose={() => setAdd(null)} />
   <AddLineSheet open={addLine} onClose={() => setAddLine(false)} />
  </div>;

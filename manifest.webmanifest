@@ -37,13 +37,39 @@
  ],
  "shortcuts": [
   {
-   "name": "Odjezdy",
-   "short_name": "Odjezdy",
-   "description": "Odjezdy z nejbližší zastávky",
-   "url": "./?go=odjezdy",
+   "name": "Oblíbené linky",
+   "short_name": "Linky",
+   "description": "Oblíbené linky a jejich nejbližší odjezdy",
+   "url": "./?go=linky",
    "icons": [
     {
-     "src": "icons/sc-odjezdy.png",
+     "src": "icons/sc-linky.png",
+     "sizes": "96x96",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Odjezdy z okolí",
+   "short_name": "Okolí",
+   "description": "Odjezdy z nejbližších zastávek",
+   "url": "./?go=okoli",
+   "icons": [
+    {
+     "src": "icons/sc-okoli.png",
+     "sizes": "96x96",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Oblíbené trasy",
+   "short_name": "Trasy",
+   "description": "Oblíbená spojení jedním klepnutím",
+   "url": "./?go=trasy",
+   "icons": [
+    {
+     "src": "icons/sc-trasy.png",
      "sizes": "96x96",
      "type": "image/png"
     }
@@ -70,6 +96,19 @@
    "icons": [
     {
      "src": "icons/sc-prace.png",
+     "sizes": "96x96",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Odjezdy",
+   "short_name": "Odjezdy",
+   "description": "Odjezdy z nejbližší zastávky",
+   "url": "./?go=odjezdy",
+   "icons": [
+    {
+     "src": "icons/sc-odjezdy.png",
      "sizes": "96x96",
      "type": "image/png"
     }

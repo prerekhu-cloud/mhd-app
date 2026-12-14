@@ -18,6 +18,7 @@ import Settings from './screens/Settings.jsx';
 import MapScreen from './screens/MapScreen.jsx';
 import Alerts from './screens/Alerts.jsx';
 import Account from './screens/Account.jsx';
+import Board from './screens/Board.jsx';
 import {ALERTS} from './alerts.js';
 import {parseShare, openShared, parseSearchShare, openSearchShared} from './share.js';
 import {ACCT} from './account.js';
@@ -210,13 +211,14 @@ export default function App() {
   openAI: (q) => push({type: 'ai', q}),
   open: (type, extra) => push({type, ...(extra || {})})
  };
- /* odkazy: zkratky z ikony na ploše (?go=odjezdy|domu|prace), sdílená cesta (?cesta=…) a sdílené hledání (?hledat=…) */
+ /* odkazy: zkratky z ikony na ploše (?go=odjezdy|domu|prace|linky|okoli|trasy|prehled), sdílená cesta (?cesta=…) a sdílené hledání (?hledat=…) */
  useEffect(() => {
   if (!ready) return;
   const q = new URLSearchParams(location.search), go = q.get('go'), cesta = q.get('cesta'), hledat = q.get('hledat');
   if (!go && !cesta && !hledat) return;
   q.delete('go'); q.delete('cesta'); q.delete('hledat'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
   if (go === 'odjezdy') nav.openDeps();
+  else if (go === 'linky' || go === 'okoli' || go === 'trasy' || go === 'prehled') push({type: 'board', sec: go === 'prehled' ? null : go});
   else if (go === 'domu' || go === 'prace') {
    const lab = go === 'domu' ? 'Domů' : 'Práce', f = C.favs().find(x => x.label === lab);
    if (f) C.mePoint().then(me => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, me || undefined));
@@ -226,18 +228,20 @@ export default function App() {
  }, [ready]);
  let page = null;
  if (top) {
-  const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account}[top.type];
+  const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account, board: Board}[top.type];
   page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '') + ':' + (top.oid || 0)} {...top} /> : null;
  } else {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];
  }
  const isMap = !top && tab === 'map';
- /* úvod: zamknout posouvání celé stránky (posouvá se jen seznam zastávek / oblíbených) */
- const homeLock = !top && tab === 'home';
+ /* úvod, Oblíbené a Hledání bez výsledků: zamknout posouvání celé stránky (posouvá se jen obsah);
+    jakmile hledání něco najde, posouvá se celá stránka i s řádky Odkud/Kam */
+ const sHas = search.mode === 'conn' ? !!(search.res && (search.res.results.length || search.res.walkOnly)) : !!search.stopQ;
+ const homeLock = !top && (tab === 'home' || tab === 'favs' || (tab === 'search' && !sHas));
  useEffect(() => { const h = document.documentElement; h.classList.toggle('home-lock', homeLock); if (homeLock) scrollTo(0, 0); return () => h.classList.remove('home-lock'); }, [homeLock]);
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} />
-   <div className={'app' + (isMap ? ' is-map' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
+   <div className={'app' + (isMap ? ' is-map' : '') + (homeLock ? ' is-lock' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
     <BottomNav tab={tab} onTab={goTab} depth={stack.length} />

@@ -157,19 +157,23 @@ s { opacity: .6; }
 .plan-from { display: flex; align-items: center; gap: 8px; margin: 2px 2px 10px; color: var(--mut); font-size: 14px; }
 .plan-from i { color: var(--warm); } .plan-from b { color: var(--tx); font-weight: 500; } .plan-from .link { margin-left: auto; }
 .home-seg { margin: 22px 0 12px; }
-/* úvod: stránka se neposouvá, posouvá se jen seznam V okolí / Oblíbené */
-.app.is-home { height: 100vh; height: 100dvh; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
-.app.is-home > .main { flex: 1; min-height: 0; width: 100%; }
-.app.is-home > .topbar { width: 100%; flex: 0 0 auto; }
-/* úvod: celá stránka stojí (body má jinak min-height 100vh = výška bez lišty prohlížeče, a o tu by šla posunout)
+/* úvod, Oblíbené a Hledání (před výsledky): stránka se neposouvá, posouvá se jen obsah */
+.app.is-lock { height: 100vh; height: 100dvh; min-height: 0; padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
+.app.is-lock > .main { flex: 1; min-height: 0; width: 100%; }
+.app.is-lock > .topbar { width: 100%; flex: 0 0 auto; }
+/* celá stránka stojí (body má jinak min-height 100vh = výška bez lišty prohlížeče, a o tu by šla posunout)
    a nepruží; posouvá se jen seznam */
 html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hidden; overscroll-behavior: none; }
 .app.is-home .home { height: 100%; display: flex; flex-direction: column; }
 .app.is-home .home > * { flex: 0 0 auto; }
 .app.is-home .home > .home-side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .home-side > .seg { flex: 0 0 auto; }
-.app.is-home .home-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px calc(var(--nav-h) + 34px + var(--safe-b)); scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
-.app.is-home .home-scroll::-webkit-scrollbar { display: none; }
+.app.is-lock .favs, .app.is-lock .search { height: 100%; display: flex; flex-direction: column; }
+.app.is-lock .favs > *, .app.is-lock .search > * { flex: 0 0 auto; }
+.app.is-lock .home-scroll, .app.is-lock .s-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px calc(var(--nav-h) + 34px + var(--safe-b)); scrollbar-width: none; }
+.app.is-lock .home-scroll { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
+.app.is-lock .home-scroll::-webkit-scrollbar, .app.is-lock .s-body::-webkit-scrollbar { display: none; }
+.app.is-lock .s-body { padding-top: 0; }
 
 /* ---------- rychlé volby ---------- */
 .feats { display: flex; flex-direction: column; gap: 4px; margin: 26px 2px 6px; }
@@ -230,6 +234,11 @@ html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hid
 .fcard-tx b { font-size: 16px; font-weight: 500; } .fcard-tx small { color: var(--mut); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fcard-acts { display: flex; gap: 7px; flex-wrap: wrap; }
 .fav-quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+/* Přehled (widget v aplikaci) */
+.brd-sec { margin-bottom: 8px; }
+.brd-sec > .sec-t i { color: var(--warm); margin-right: 4px; }
+.brd-go { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; } .brd-go .btn { flex: 1 1 140px; }
+.brd-hint { margin-top: 18px; padding: 16px 18px; } .brd-hint b { display: flex; align-items: center; gap: 8px; } .brd-hint p { margin: 8px 0; color: var(--mut); font-size: 14px; line-height: 1.45; }
 /* oblíbená linka a spojení (jako OpavaGO) */
 /* oblíbená linka (podle předlohy): velký odznak, „Linka 219 / ze zastávky …“, řádky → směr  1 min  13:14 */
 .flc { gap: 12px; }
@@ -617,9 +626,9 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 @media (orientation: landscape) and (max-height: 520px) {
  .hero .hero-hi { margin-top: 8px; } .hero-q { font-size: 40px; } .hero-foot { margin-top: 16px; }
  /* nízká obrazovka: na seznam by nezbylo místo – posouvá se celá stránka jako dřív */
- .app.is-home { height: auto; min-height: 100vh; overflow: visible; display: block; padding-bottom: calc(var(--nav-h) + 30px + var(--safe-b)); }
+ .app.is-lock { height: auto; min-height: 100vh; overflow: visible; display: block; padding-bottom: calc(var(--nav-h) + 30px + var(--safe-b)); }
  html.home-lock, html.home-lock body { height: auto; min-height: 100vh; overflow: visible; overscroll-behavior: auto; }
- .app.is-home .home { height: auto; } .app.is-home .home-scroll { overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
+ .app.is-lock .home, .app.is-lock .favs, .app.is-lock .search { height: auto; display: block; } .app.is-lock .home-scroll, .app.is-lock .s-body { overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
  :root { --nav-h: 58px; }
 }
 @media (prefers-reduced-motion: reduce) { *:not(.wl):not(.wband) { animation: none !important; transition: none !important; } .splash-s * { stroke-dashoffset: 0; } }

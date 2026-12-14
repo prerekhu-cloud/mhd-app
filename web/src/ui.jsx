@@ -136,6 +136,7 @@ export function useStagger(ref, deps, sel) {
 /* plynulé posunutí na prvek (přes Lenis, pod horní lištu) */
 export const scrollToEl = (el, off) => {
  if (!el) return; const o = off != null ? off : -76, l = MG.app && MG.app.lenis;
- if (l) l.scrollTo(el, {offset: o, duration: .8}); else scrollTo({top: el.getBoundingClientRect().top + scrollY + o, behavior: 'smooth'});
+ /* rozměry stránky se mohly právě změnit (odemčení po výsledcích hledání) – Lenis je jinak zná až se zpožděním */
+ if (l) { try { l.resize(); } catch (_) {} l.scrollTo(el, {offset: o, duration: .8}); } else scrollTo({top: el.getBoundingClientRect().top + scrollY + o, behavior: 'smooth'});
 };
 export {KIND_IC};

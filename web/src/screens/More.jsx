@@ -8,6 +8,7 @@ export default function More() {
  useStagger(ref, []);
  const T = [
   ['Odjezdy', 'fa-clock', 'green', () => nav.openDeps()],
+  ['Přehled', 'fa-table-cells-large', 'warm', () => nav.open('board')],
   ['Najít zastávku', 'fa-location-dot', 'blue', () => { nav.setSearch(s => ({...s, mode: 'stops'})); nav.setTab('search'); }],
   ['Pan Linka', 'fa-lightbulb', 'linka', () => nav.openAI()],
   ['Účet', 'fa-user', 'violet', () => nav.open('acct')],
