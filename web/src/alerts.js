@@ -5,6 +5,7 @@
    • když server nejde (nebo prohlížeč push neumí), posílá oznámení sama otevřená aplikace.
    Počítá se v celých minutách hodin (stejně jako ukazují hodiny), proto oznámení nejsou o minutu pozadu. */
 import {MG, D, C, LV} from './core.js';
+import {nativeAlerts, nativeAlertSet, nativeAlertCancel} from './native.js';
 
 const KEY = 'upozorneni';
 const KIND = {metro: 'Metro', tram: 'Tram', trol: 'Trol', mhd: 'Bus', regio: 'Bus', mezi: 'Bus', vlak: 'Vlak', lan: 'Lanovka', lod: 'Loď'};
@@ -158,7 +159,7 @@ async function showLocal(a, s, loud) {
 }
 
 export const ALERTS = {
- supported: () => 'Notification' in window,
+ supported: () => 'Notification' in window || nativeAlerts(),
  pushOk: () => 'serviceWorker' in navigator && 'PushManager' in window,
  list: () => MG.store.get(KEY, []) || [],
  save(L) { MG.store.set(KEY, L); MG.emit('alerts'); },
@@ -169,8 +170,8 @@ export const ALERTS = {
 
  /* zapnout upozornění na spojení c z výsledků R */
  async set(R, c, opt) {
-  if (this.supported() && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (_) {} }
-  if (this.supported() && Notification.permission === 'denied') throw new Error('Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu.');
+  if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (_) {} }
+  if ('Notification' in window && Notification.permission === 'denied') throw new Error('Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu.');
   const id = alertId(R, c), legs = buildLegs(R, c), old = this.get(id);
   const a = {id, lead: opt.lead, exit: !!opt.exit, legs, from: R.from && R.from.name, to: R.to && R.to.name, created: old ? old.created : Date.now(), f: old ? old.f || {} : {}, srv: false};
   this.save([a, ...this.list().filter(x => x.id !== id)].slice(0, 20));
@@ -179,6 +180,8 @@ export const ALERTS = {
  },
  async sync(a) {
   let srv = false, why = '';
+  /* aplikace pro Android: oznámení naplánuje systém (přijdou i při zavřené aplikaci) */
+  if (nativeAlerts()) { try { nativeAlertSet(a, alertText); srv = true; } catch (e) { why = String(e.message || e); } const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); } return srv; }
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
    const sub = await pushSub();
@@ -189,11 +192,13 @@ export const ALERTS = {
  },
  async remove(id) {
   this.save(this.list().filter(a => a.id !== id));
+  try { nativeAlertCancel(id); } catch (_) {}
   try { const reg = await swReg(); const s = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (s) await post('push/zrusit', {endpoint: s.endpoint, id}); } catch (_) {}
   try { const reg = await swReg(); const ns = reg ? await reg.getNotifications({tag: 'mhdgo-' + id}) : []; ns.forEach(n => n.close()); } catch (_) {}
  },
  async test() {
-  if (this.supported() && Notification.permission === 'default') await Notification.requestPermission();
+  if (nativeAlerts() && window.MhdGoAndroid.alertTest) { window.MhdGoAndroid.alertTest('Oznámení mhdGO fungují', 'Takhle vypadá upozornění na odjezd.'); return {k: 'push'}; }
+  if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
   let why = '';
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
@@ -211,7 +216,7 @@ export const ALERTS = {
    if (keep.length !== L.length) this.save(keep);
    for (const a of keep) {
     if (!a.srv && (!a._retry || now - a._retry > 5 * 6e4)) { a._retry = now; if (await this.sync(a)) continue; }
-    if (a.srv || !this.supported() || Notification.permission !== 'granted') continue;
+    if (a.srv || !('Notification' in window) || Notification.permission !== 'granted') continue;
     const s = this.state(a, now), f = a.f || (a.f = {}), g0 = a.legs[0];
     if (s.phase === 'odjezd' && s.m > a.lead) continue;
     const key = s.phase + s.leg + ':' + s.m + s.title;

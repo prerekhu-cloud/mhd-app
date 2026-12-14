@@ -33,7 +33,7 @@ export const toggleFavConn = (a, b) => {
 };
 
 /* nejbližší zastávka linky v daném směru k poloze uživatele (nebo k ref. bodu) */
-function nearestOnLine(L, dir, ref) {
+export function nearestOnLine(L, dir, ref) {
  let best = null, bd = 1e12;
  for (const p of L.pats) {
   if ((p.d ? 1 : 0) !== dir) continue;

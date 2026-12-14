@@ -106,7 +106,7 @@ function ConnSearch() {
    }
    /* obec / část obce: všechny její zastávky */
    const withStops = async p => { const gs = await townStops(p); return gs ? {...p, stops: gs} : p; };
-   const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 8);
+   const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 10);
    if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
    if (r.err) { setMsg(r.err); setBusy(false); return; }
    /* sdílená cesta: přesně ten spoj (složený ze sdílených jízd, jinak nalezený mezi výsledky) */

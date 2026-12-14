@@ -17,6 +17,8 @@ export default function More() {
  ];
  return <div className="more">
   <h1 className="big-t">Více</h1>
-  <div className="tiles" ref={ref}>{T.map(([t, ic, col, f]) => <button key={t} className={'tile ' + col} onClick={f}><span className="tile-ic"><Ic n={ic} /></span><span>{t}</span></button>)}</div>
+  <div className="home-scroll" data-lenis-prevent>
+   <div className="tiles" ref={ref}>{T.map(([t, ic, col, f]) => <button key={t} className={'tile ' + col} onClick={f}><span className="tile-ic"><Ic n={ic} /></span><span>{t}</span></button>)}</div>
+  </div>
  </div>;
 }

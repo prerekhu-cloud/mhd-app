@@ -1377,6 +1377,7 @@ MG.jtsk = function(ex, ny, H){
   const srcP = src.filter(x => prim.has(x[0]));
   let results = srcP.length < src.length ? collect(srcP) : [], early0 = early;
   if (srcP.length < src.length) {
+   const alt = [];
    for (const c of collect(src)) {
     if (prim.has(c.board) || results.some(x => x.key === c.key)) continue;
     const rival = results.filter(x => x.dep >= c.dep - 5);
@@ -1384,7 +1385,15 @@ MG.jtsk = function(ex, ny, H){
     const extra = Math.max(0, (c.acc[1] || 0) - w0);
     if (c.arr <= bestArr - (8 + 3 * Math.max(0, extra - 3))) results.push(c);
     /* nebo bez přestupu (s méně přestupy) za pár minut chůze navíc: „dojít o zastávku dál a jet rovnou“ */
-    else if (rival.length && extra <= 6) { const b0 = rival.reduce((a, x) => x.arr < a.arr ? x : a); if (rides(c) < rides(b0) && c.arr <= b0.arr + 2) results.push(c); }
+    else if (rival.length && extra <= 6) { const b0 = rival.reduce((a, x) => x.arr < a.arr ? x : a); if (rides(c) < rides(b0) && c.arr <= b0.arr + 2) results.push(c); else alt.push(c); }
+    else if (extra <= 8) alt.push(c);
+   }
+   /* širší nabídka: spojení z o kousek vzdálenější zastávky (do 8 minut chůze navíc) i tehdy, když ho žádné jiné
+      nepřekoná – nic neodjíždí stejně nebo později a nepřijede stejně nebo dřív se stejně nebo méně přestupy
+      (např. každých 15 minut přímá 201 ze Zem. tech. školy vedle 204 z bližší Englišovy) */
+   for (const c of alt) {
+    if (results.some(x => x.key === c.key)) continue;
+    if (!results.some(b => b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c)) && !alt.some(b => b !== c && b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c) && (b.dep > c.dep || b.arr < c.arr || rides(b) < rides(c)))) results.push(c);
    }
   } else { results = collect(src); early0 = early; }
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */

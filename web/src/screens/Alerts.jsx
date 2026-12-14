@@ -6,6 +6,8 @@ import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 import {ALERTS, LEADS, alertId} from '../alerts.js';
 
+/* stav povolení oznámení: v aplikaci pro Android je řeší systém (oznámení naplánuje aplikace) */
+const notifPerm = () => 'Notification' in window ? Notification.permission : ALERTS.supported() ? 'granted' : 'unsupported';
 const hmOf = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
 const dayOf = ms => { const a = new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric'}), t = a.format(new Date(ms)); return t === a.format(new Date()) ? 'dnes' : t === a.format(new Date(Date.now() + 864e5)) ? 'zítra' : t; };
 const leadTxt = m => m ? m + ' min předem' : 'při odjezdu';
@@ -52,9 +54,9 @@ export function AlertSheet({R, c, onClose}) {
 export default function Alerts() {
  const nav = useNav(); useMGEvent(['alerts', 'live', 'alerts-tick']); useNow(15000);
  const L = ALERTS.active(), now = Date.now();
- const [perm, setPerm] = useState(ALERTS.supported() ? Notification.permission : 'unsupported');
+ const [perm, setPerm] = useState(notifPerm());
  const [testMsg, setTestMsg] = useState('');
- useEffect(() => { if (ALERTS.supported()) setPerm(Notification.permission); }, [L.length]);
+ useEffect(() => { setPerm(notifPerm()); }, [L.length]);
  return <div className="page alerts">
   <PageHead eyebrow="Oznámení" title="Upozornění" icon={<Ic n="fa-bell" />} onClose={nav.pop} sub={L.length ? L.length + ' ' + (L.length === 1 ? 'spojení' : 'spojení') : ''} />
   {!L.length ? <Empty icon="fa-bell" title="Žádná upozornění" action={<button className="btn pink" onClick={() => nav.setTab('search')}><Ic n="fa-magnifying-glass" /> Najít spojení</button>}>U spojení ve výsledcích hledání klepněte na zvoneček a zvolte, kolik minut předem upozornit.</Empty> :
@@ -74,7 +76,7 @@ export default function Alerts() {
   <div className="card">
    <div className="set-row"><span><b>Povolení</b><small>{perm === 'granted' ? 'povoleno' : perm === 'denied' ? 'zakázáno – povolte v nastavení prohlížeče u tohoto webu' : perm === 'unsupported' ? 'tento prohlížeč oznámení neumí' : 'zatím nepovoleno'}</small></span>
     {perm === 'default' ? <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Povolit</button> : null}</div>
-   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(ALERTS.supported() ? Notification.permission : 'unsupported'); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
+   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(notifPerm()); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
   </div>
  </div>;
 }

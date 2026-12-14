@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_lines_desc">Oblíbené linky a jejich nejbližší odjezdy</string>
+    <string name="w_stops_desc">Odjezdy z nejbližších zastávek</string>
+    <string name="w_trips_desc">Oblíbené trasy – nejbližší spojení jedním klepnutím</string>
+</resources>

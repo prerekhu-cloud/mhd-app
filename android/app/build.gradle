@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+/* podpis: klíč se nikdy necommituje – cesta a hesla jdou z proměnných prostředí
+   (MHDGO_KEYSTORE, MHDGO_KEYSTORE_PASS, MHDGO_KEY_ALIAS, MHDGO_KEY_PASS) */
+def ks = System.getenv('MHDGO_KEYSTORE')
+
+android {
+    namespace 'cz.mhdgo.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'cz.mhdgo.app'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        if (ks) {
+            release {
+                storeFile file(ks)
+                storePassword System.getenv('MHDGO_KEYSTORE_PASS')
+                keyAlias System.getenv('MHDGO_KEY_ALIAS') ?: 'mhdgo'
+                keyPassword System.getenv('MHDGO_KEY_PASS') ?: System.getenv('MHDGO_KEYSTORE_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

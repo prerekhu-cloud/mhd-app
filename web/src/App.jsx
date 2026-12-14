@@ -19,6 +19,8 @@ import MapScreen from './screens/MapScreen.jsx';
 import Alerts from './screens/Alerts.jsx';
 import Account from './screens/Account.jsx';
 import Board from './screens/Board.jsx';
+import {favConns} from './screens/FavExtra.jsx';
+import {startWidgetSync} from './native.js';
 import {ALERTS} from './alerts.js';
 import {parseShare, openShared, parseSearchShare, openSearchShared} from './share.js';
 import {ACCT} from './account.js';
@@ -211,19 +213,32 @@ export default function App() {
   openAI: (q) => push({type: 'ai', q}),
   open: (type, extra) => push({type, ...(extra || {})})
  };
- /* odkazy: zkratky z ikony na ploše (?go=odjezdy|domu|prace|linky|okoli|trasy|prehled), sdílená cesta (?cesta=…) a sdílené hledání (?hledat=…) */
- useEffect(() => {
-  if (!ready) return;
-  const q = new URLSearchParams(location.search), go = q.get('go'), cesta = q.get('cesta'), hledat = q.get('hledat');
-  if (!go && !cesta && !hledat) return;
-  q.delete('go'); q.delete('cesta'); q.delete('hledat'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+ /* odkazy: zkratky z ikony na ploše a widgety Androidu (?go=odjezdy|domu|prace|linky|okoli|trasy|prehled|trasa&id=…),
+    sdílená cesta (?cesta=…) a sdílené hledání (?hledat=…) */
+ const runGo = (go, id) => {
   if (go === 'odjezdy') nav.openDeps();
-  else if (go === 'linky' || go === 'okoli' || go === 'trasy' || go === 'prehled') push({type: 'board', sec: go === 'prehled' ? null : go});
+  else if (go === 'linky' || go === 'okoli' || go === 'trasy' || go === 'prehled') { if (stack.length && stack[stack.length - 1].type === 'board') setStack(s => s.slice(0, -1).concat([{...s[s.length - 1], sec: go === 'prehled' ? null : go, oid: ++pageSeq}])); else push({type: 'board', sec: go === 'prehled' ? null : go}); }
   else if (go === 'domu' || go === 'prace') {
    const lab = go === 'domu' ? 'Domů' : 'Práce', f = C.favs().find(x => x.label === lab);
    if (f) C.mePoint().then(me => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, me || undefined));
    else { goTab('favs'); MG.toast && MG.toast('Uložte si v Oblíbených místo ' + lab, 4000); }
-  } else if (cesta) { const o = parseShare(cesta); if (o) openShared(o, nav); else MG.toast && MG.toast('Odkaz na cestu je poškozený', 4000); }
+  } else if (go === 'upozorneni') push({type: 'alerts'});
+  else if (go === 'trasa') {
+   const f = favConns().find(x => x.id === id);
+   if (!f || !f.to) { goTab('favs'); return; }
+   if (f.from && f.from.kind !== 'me') nav.connTo(f.to, f.from); else C.mePoint().then(me => nav.connTo(f.to, me || undefined));
+  }
+ };
+ const goRef = useRef(runGo); goRef.current = runGo;
+ useEffect(() => { window.mhdgoGo = (go, id) => { if (ready) goRef.current(go, id); }; }, [ready]);
+ useEffect(() => {
+  if (!ready) return;
+  startWidgetSync();
+  const q = new URLSearchParams(location.search), go = q.get('go'), id = q.get('id'), cesta = q.get('cesta'), hledat = q.get('hledat');
+  if (!go && !cesta && !hledat) return;
+  q.delete('go'); q.delete('id'); q.delete('cesta'); q.delete('hledat'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  if (go) runGo(go, id);
+  else if (cesta) { const o = parseShare(cesta); if (o) openShared(o, nav); else MG.toast && MG.toast('Odkaz na cestu je poškozený', 4000); }
   else if (hledat) { const o = parseSearchShare(hledat); if (o) openSearchShared(o, nav); else MG.toast && MG.toast('Odkaz na hledání je poškozený', 4000); }
  }, [ready]);
  let page = null;
@@ -234,10 +249,10 @@ export default function App() {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];
  }
  const isMap = !top && tab === 'map';
- /* úvod, Oblíbené a Hledání bez výsledků: zamknout posouvání celé stránky (posouvá se jen obsah);
+ /* úvod, Oblíbené, Více a Hledání bez výsledků: zamknout posouvání celé stránky (posouvá se jen obsah);
     jakmile hledání něco najde, posouvá se celá stránka i s řádky Odkud/Kam */
  const sHas = search.mode === 'conn' ? !!(search.res && (search.res.results.length || search.res.walkOnly)) : !!search.stopQ;
- const homeLock = !top && (tab === 'home' || tab === 'favs' || (tab === 'search' && !sHas));
+ const homeLock = !top && (tab === 'home' || tab === 'favs' || tab === 'more' || (tab === 'search' && !sHas));
  useEffect(() => { const h = document.documentElement; h.classList.toggle('home-lock', homeLock); if (homeLock) scrollTo(0, 0); return () => h.classList.remove('home-lock'); }, [homeLock]);
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} />

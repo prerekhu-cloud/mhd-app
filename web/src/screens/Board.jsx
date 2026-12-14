@@ -8,6 +8,7 @@ import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 import {StopCard} from './Home.jsx';
 import {favLines, favConns, FavLineCard, FavConnCard, AddLineSheet} from './FavExtra.jsx';
+import {isApp, syncWidgets} from '../native.js';
 
 function NearSec() {
  const nav = useNav(); useMGEvent('me'); useNow(60000);
@@ -48,17 +49,23 @@ export default function Board({sec}) {
  const nav = useNav(), ref = useRef(null);
  /* sekce ze zkratky jde první */
  const order = ['linky', 'okoli', 'trasy'].sort((a, b) => (b === sec) - (a === sec));
- const [hint, setHint] = useState(() => !MG.store.get('brd-hint', false));
+ const [hint, setHint] = useState(() => !MG.store.get('brd-hint', false)), app = isApp();
+ useEffect(() => { if (app) syncWidgets('board'); }, []);
  useEffect(() => { if (sec && ref.current) { const el = ref.current.querySelector('[data-sec="' + sec + '"]'); if (el && order[0] !== sec) setTimeout(() => scrollToEl(el), 200); } }, [sec]);
- return <div className="page board" ref={ref}>
+ return <div className="page prehled" ref={ref}>
   <PageHead eyebrow="Jako widget" title="Přehled" icon={<Ic n="fa-table-cells-large" />} onClose={nav.pop} />
   {order.map(k => { const [t, ic, S] = SECS[k]; return <section key={k} data-sec={k} className="brd-sec">
    <div className="sec-t"><Ic n={ic} /> {t}</div><S />
   </section>; })}
-  {hint ? <div className="card brd-hint">
-   <b><Ic n="fa-mobile-screen" /> Na plochu telefonu</b>
-   <p>Android: podržte prst na ikoně mhdGO – objeví se zkratky <i>Oblíbené linky</i>, <i>Odjezdy z okolí</i>, <i>Oblíbené trasy</i>, <i>Domů</i>. Každou můžete přetáhnout na plochu jako samostatnou ikonu, která otevře rovnou tento přehled.</p>
-   <p>Skutečný widget s odjezdy přímo na ploše umí jen nainstalovaná aplikace z obchodu – webová aplikace to systém nedovolí.</p>
+  {app ? <div className="card brd-hint">
+   <b><Ic n="fa-mobile-screen" /> Widgety na ploše</b>
+   <p>Podržte prst na volném místě plochy → <i>Widgety</i> → <i>mhdGO</i> a přetáhněte na plochu <i>Oblíbené linky</i>, <i>Odjezdy z okolí</i> nebo <i>Oblíbené trasy</i>. Velikost widgetu jde změnit podržením.</p>
+   <p>Widgety ukazují odjezdy podle jízdního řádu na 30 hodin dopředu; obnoví se pokaždé, když otevřete mhdGO.</p>
+  </div> : hint ? <div className="card brd-hint">
+   <b><Ic n="fa-mobile-screen" /> Widgety na plochu telefonu</b>
+   <p>Skutečné widgety s odjezdy přímo na ploše umí aplikace <b>mhdGO pro Android</b> – je to stejné mhdGO, jen nainstalované jako aplikace.</p>
+   <a className="btn pink" href="mhdgo.apk" download><Ic n="fa-android" s="brands" /> Stáhnout aplikaci pro Android</a>
+   <p>Bez aplikace: podržte prst na ikoně mhdGO – zkratky <i>Oblíbené linky</i>, <i>Odjezdy z okolí</i>, <i>Oblíbené trasy</i> jdou přetáhnout na plochu jako samostatné ikony.</p>
    <button className="btn sm ghost" onClick={() => { MG.store.set('brd-hint', true); setHint(false); }}><Ic n="fa-check" /> Rozumím</button>
   </div> : null}
  </div>;

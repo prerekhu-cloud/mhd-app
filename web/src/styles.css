@@ -168,8 +168,8 @@ html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hid
 .app.is-home .home > * { flex: 0 0 auto; }
 .app.is-home .home > .home-side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .home-side > .seg { flex: 0 0 auto; }
-.app.is-lock .favs, .app.is-lock .search { height: 100%; display: flex; flex-direction: column; }
-.app.is-lock .favs > *, .app.is-lock .search > * { flex: 0 0 auto; }
+.app.is-lock .favs, .app.is-lock .search, .app.is-lock .more { height: 100%; display: flex; flex-direction: column; }
+.app.is-lock .favs > *, .app.is-lock .search > *, .app.is-lock .more > * { flex: 0 0 auto; }
 .app.is-lock .home-scroll, .app.is-lock .s-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px calc(var(--nav-h) + 34px + var(--safe-b)); scrollbar-width: none; }
 .app.is-lock .home-scroll { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
 .app.is-lock .home-scroll::-webkit-scrollbar, .app.is-lock .s-body::-webkit-scrollbar { display: none; }
@@ -628,7 +628,7 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
  /* nízká obrazovka: na seznam by nezbylo místo – posouvá se celá stránka jako dřív */
  .app.is-lock { height: auto; min-height: 100vh; overflow: visible; display: block; padding-bottom: calc(var(--nav-h) + 30px + var(--safe-b)); }
  html.home-lock, html.home-lock body { height: auto; min-height: 100vh; overflow: visible; overscroll-behavior: auto; }
- .app.is-lock .home, .app.is-lock .favs, .app.is-lock .search { height: auto; display: block; } .app.is-lock .home-scroll, .app.is-lock .s-body { overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
+ .app.is-lock .home, .app.is-lock .favs, .app.is-lock .search, .app.is-lock .more { height: auto; display: block; } .app.is-lock .home-scroll, .app.is-lock .s-body { overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
  :root { --nav-h: 58px; }
 }
 @media (prefers-reduced-motion: reduce) { *:not(.wl):not(.wband) { animation: none !important; transition: none !important; } .splash-s * { stroke-dashoffset: 0; } }
