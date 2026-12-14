@@ -869,15 +869,20 @@ MG.jtsk = function(ex, ny, H){
  /* ---------- vlastní worker mhdGO ---------- */
  async function fetchWorker() {
   if (!MG.cfg.WORKER) { LV.st.worker = ''; return; }
-  if (LV.wFail >= 3 && Date.now() - LV.wLast < 120000) return; /* nedostupný worker zkoušíme jen občas */
+  /* po chybě zkoušet znovu brzy (10, 20, 40, nejvýš 60 s) – ne až za 2 minuty */
+  if (LV.wFail >= 1 && Date.now() - LV.wLast < Math.min(60000, 5000 * 2 ** LV.wFail)) return;
   try {
    const b = LV.bounds(0); if (!b) return;
    const u = MG.cfg.WORKER + (MG.cfg.WORKER.includes('?') ? '&' : '?') + 'bbox=' + [b[1], b[0], b[3], b[2]].map(x => x.toFixed(3)).join(',');
-   const j = await getJSON(u, 12000);
+   const j = await getJSON(u, 20000);
    LV.busWorker = (j.vehicles || []).filter(v => isFinite(v.lat) && isFinite(v.lon)).map(v => Object.assign({src: v.src || 'mhdGO'}, v));
    for (const t of (j.trains || [])) if (t.num && !LV.trains.has(String(t.num))) LV.trains.set(String(t.num), Object.assign({train: true, src: t.src || 'mhdGO'}, t));
    LV.wStats = j.stats || {}; LV.at.worker = Date.now(); LV.st.worker = 'ok'; LV.wFail = 0;
-  } catch (e) { LV.st.worker = 'err'; LV.err.worker = String(e.message || e); LV.wFail = (LV.wFail || 0) + 1; LV.wLast = Date.now(); LV.busWorker = []; }
+  } catch (e) {
+   /* jedna nepovedená odpověď (slabý signál, worker zrovna sbírá data) polohy nesmaže: poslední vozy zůstanou až 2 minuty */
+   LV.err.worker = String(e.message || e); LV.wFail = (LV.wFail || 0) + 1; LV.wLast = Date.now();
+   if (Date.now() - (LV.at.worker || 0) > 120000) { LV.busWorker = []; LV.st.worker = 'err'; } else LV.st.worker = 'ok';
+  }
  }
  /* ---------- IDS JMK: otevřený stream poloh (data.brno.cz) ---------- */
  const JMK = LV.jmk = {ws: null, veh: new Map(), names: null, filt: '', next: 0};
@@ -959,18 +964,22 @@ MG.jtsk = function(ex, ny, H){
    const strict = !!vf && (v.src === 'VDV' || v.src === 'IDPK');
    for (const c of cands) {
     if (used.has(c.key)) continue;
-    let lat = c.lat, lon = c.lon;
-    if (v.delay != null && c.p) { const q = D.tripPos(c.p, c.prof, c.m - c.start - Math.max(-5, v.delay)); lat = q.lat; lon = q.lon; }
+    /* poloha spoje podle jízdního řádu, se zpožděním vozu i bez něj (mapy krajů hlásí i nesmyslná zpoždění −66 / +47 min) */
+    let dd = MG.dist(v.lat, v.lon, c.lat, c.lon);
+    if (v.delay != null && c.p && Math.abs(v.delay) <= 90) { const q = D.tripPos(c.p, c.prof, c.m - c.start - Math.max(-5, v.delay)); dd = Math.min(dd, MG.dist(v.lat, v.lon, q.lat, q.lon)); }
     const hs = fold(c.head);
     const okHead = !hf || (strict ? vt.length >= 3 && (' ' + hs + ' ').includes(' ' + vt) : hs.includes(hf) || vf.includes(hs.split(' ').pop()));
-    /* jiné číslování a bez cíle: jen vůz přímo na trase spoje, ve směru jízdy a v čase (zpoždění −5 až 30 min) */
-    if (v._foreign && !hf && D.projOn) {
+    /* číslo spoje nesedí (jiné číslování – CHAPS v Plzni, IDS JMK v Brně) a bez cíle: jen vůz přímo na trase spoje,
+       ve směru jízdy a v čase (zpoždění −5 až 30 min) */
+    if (v._miss && !hf && D.projOn) {
      const pr = D.projOn(c, v.lat, v.lon, 120); if (!pr || pr.del < -5 || pr.del > 30) continue;
      if (v.bearing != null && v.bearing !== 0) { const a = Math.abs(((v.bearing - pr.hd) % 360 + 540) % 360 - 180); if (a > 60) continue; }
      pairs2.push([pr.dist + Math.abs(pr.del) * 60 + (v.bearing ? 0 : 300), vi, c]); continue;
     }
     if ((strict || v._miss) && !(okHead && hf)) continue;
-    const d = MG.dist(v.lat, v.lon, lat, lon) * (okHead ? 1 : 4);
+    /* spoj mimo jízdní okno (před odjezdem / po plánovaném konci): jen když opravdu nic lepšího */
+    const out = c.m < c.start - 2 || c.m > c.end + 1 + Math.max(0, v.delay || 0);
+    const d = dd * (okHead ? 1 : 4) * (out ? 1.5 : 1) + (out ? 300 : 0);
     const lim = (c.L.k === 'regio' || c.L.k === 'mezi' ? 8000 : 2500) * (v._miss ? .4 : 1);
     if (d < lim) pairs.push([d, vi, c]);
    }
@@ -1000,7 +1009,7 @@ MG.jtsk = function(ex, ny, H){
   const err = LV.st.sz === 'err' && (LV.st.odis === 'err' || !LV.st.odis);
   b.classList.add(ok ? 'ok' : err ? 'warn' : 'off');
   const ln = MG.$('live-n'); if (ln) ln.textContent = '';
-  b.title = 'Živé polohy: vlaky ' + (LV.st.sz || '–') + (LV.st.worker === 'ok' ? ', worker mhdGO ' + Object.keys(LV.wStats || {}).filter(k => !/^(alerts|merged|dupes)$/.test(k)).map(k => ({jdf: 'regionální GTFS-RT', pid: 'PID', sz: 'SŽ', odis: 'ODIS', iredo: 'IREDO', dpmhk: 'MHD Hradec Králové', rail: 'vlaky (Oběhy)', vdv: 'Vysočina', idpk: 'Plzeňský kraj', duk: 'Ústecký kraj'})[k] || k).join(', ') : '') + (LV.st.odis ? ', ODIS ' + LV.st.odis : '') + (LV.st.jmk ? ', IDS JMK ' + LV.st.jmk : '');
+  b.title = 'Živé polohy: vlaky ' + (LV.st.sz || '–') + (LV.st.worker === 'ok' ? ', worker mhdGO ' + Object.keys(LV.wStats || {}).filter(k => !/^(alerts|merged|dupes)$/.test(k)).map(k => ({jdf: 'regionální GTFS-RT', pid: 'PID', sz: 'SŽ', odis: 'ODIS', iredo: 'IREDO', dpmhk: 'MHD Hradec Králové', rail: 'vlaky (Oběhy)', vdv: 'Vysočina', idpk: 'Plzeňský kraj', duk: 'Ústecký kraj', idsok: 'Olomoucký kraj'})[k] || k).join(', ') : '') + (LV.st.odis ? ', ODIS ' + LV.st.odis : '') + (LV.st.jmk ? ', IDS JMK ' + LV.st.jmk : '');
  }
  LV.updBtn = updBtn;
  LV.toggle = (on) => { LV.on = on; MG.store.set('live', on); if (on) { tSZ = tB = 0; LV.tick(); } else { LV.trains = new Map(); LV.busOdis = []; LV.busWorker = []; jmkSync(); MG.emit('live'); } updBtn(); };
@@ -1754,7 +1763,7 @@ MG.jtsk = function(ex, ny, H){
   const m = c.m + (c.day - day) * 1440, end = start + p.arr[prof][n - 1];
   const it = {key: p.i + ':' + j + ':' + day, p, j, day, prof, start, m, L: L_, spoj: p.c ? p.c[j] : 0, num: p.n ? p.n[j] : '', head: D.headsign(p, j), end};
   const pos = D.tripPos(p, prof, m - start); it.lat = pos.lat; it.lon = pos.lon;
-  it.running = m >= start - 3 && m <= end + 25;
+  it.running = m >= start - 15 && m <= end + 40;   /* i vůz čekající na výchozí zastávce a spoj se zpožděním po konci */
   return it;
  };
  C.liveOf = (insts) => {

@@ -348,7 +348,7 @@
   const m = c.m + (c.day - day) * 1440, end = start + p.arr[prof][n - 1];
   const it = {key: p.i + ':' + j + ':' + day, p, j, day, prof, start, m, L: L_, spoj: p.c ? p.c[j] : 0, num: p.n ? p.n[j] : '', head: D.headsign(p, j), end};
   const pos = D.tripPos(p, prof, m - start); it.lat = pos.lat; it.lon = pos.lon;
-  it.running = m >= start - 3 && m <= end + 25;
+  it.running = m >= start - 15 && m <= end + 40;   /* i vůz čekající na výchozí zastávce a spoj se zpožděním po konci */
   return it;
  };
  C.liveOf = (insts) => {

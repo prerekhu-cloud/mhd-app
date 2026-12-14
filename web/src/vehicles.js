@@ -14,13 +14,15 @@ export function activeIn(S, W, N, E, opt) {
   const T = p.T, nt = p.nt;
   for (let dd = 0; dd <= 1; dd++) {
    const mm = c.m + dd * 1440, day = c.day - dd;
-   let lo = 0, hi = nt; while (lo < hi) { const mid = (lo + hi) >> 1; if (T[3 * mid] <= mm) lo = mid + 1; else hi = mid; }
+   let lo = 0, hi = nt; while (lo < hi) { const mid = (lo + hi) >> 1; if (T[3 * mid] <= mm + 15) lo = mid + 1; else hi = mid; }
    for (let j = lo - 1; j >= 0; j--) {
     const st = T[3 * j]; if (st < mm - p.dur - 45) break;
     const prof = T[3 * j + 1], end = st + p.arr[prof][p.arr[prof].length - 1];
-    if (end < mm - .5 || st - 1.5 > mm) continue;
+    /* i spoje se zpožděním po plánovaném konci a vozy čekající na výchozí zastávce – aby se živá poloha měla s čím spárovat;
+       bez živé polohy se kreslí jen spoje v jízdním okně (placeAll) */
+    if (end < mm - 40 || st - 15 > mm) continue;
     if (!D.svcOn(T[3 * j + 2], day)) continue;
-    out.push(C.mkInst(p, j, day));
+    const it = C.mkInst(p, j, day); it.wide = end < mm - .5 || st - 1.5 > mm; out.push(it);
    }
   }
  }
@@ -31,7 +33,8 @@ export function placeAll(insts, b, center, cap) {
  const live = C.liveOf(insts);
  const res = [];
  for (const it of insts) {
-  const v = live.get(it.key), x = C.delayOf(it, v), dl = x && x.d > 0 ? x.d : 0;
+  const v = live.get(it.key); if (!v && it.wide) continue;
+  const x = C.delayOf(it, v), dl = x && x.d > 0 ? x.d : 0;
   const pos = D.tripPos(it.p, it.prof, it.m - it.start - dl);
   const lat = v && isFinite(v.lat) ? v.lat : pos.lat, lon = v && isFinite(v.lon) ? v.lon : pos.lng != null ? pos.lng : pos.lon;
   if (lat < b[0] || lat > b[2] || lon < b[1] || lon > b[3]) continue;

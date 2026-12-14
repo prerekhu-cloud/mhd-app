@@ -19,15 +19,21 @@ ani oznámení). Proto je potřeba je nahrát znovu.
    Bez ní hlásí `errors` u `odis` chybu `HTTP 404`: worker na stejném účtu nedosáhne na jiný worker přes adresu `…workers.dev`.
 3. Ostatní zdroje jsou zapnuté. Volitelně v **Settings → Variables and Secrets**:
    - `GOLEMIO_TOKEN` (Secret): Praha přes Golemio API místo veřejné mapy PID. Token je zdarma po registraci na api.golemio.cz.
-   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `DPMHK`, `ODIS`, `VDV`, `IDPK`, `DUK`, `ALERTS`, `CD`, `DUK_ALERTS`.
+   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `IDSOK`, `DPMHK`, `ODIS`, `VDV`, `IDPK`, `DUK`, `ALERTS`, `CD`, `DUK_ALERTS`.
 4. **Ověření**: otevři `https://mhdgo-live.prerekhu.workers.dev/?bbox=17.8,49.85,18.0,50.0` (Opava).
    Ve `vehicles` mají být autobusy se `src: "CHAPS"`. Ve `stats` má být `jdf` kolem 2000, `rail` kolem 400
    a ve dne `vdv`, `idpk` a `duk` po desítkách až stovkách (`merged` = vozy DÚK/VDV/IDPK, které jen doplnily zpoždění).
    Výluky: `https://mhdgo-live.prerekhu.workers.dev/?alerts=1`. Ve `stats` jsou počty `pid`, `cd` a `duk`,
    v `errors` případné chyby jednotlivých zdrojů (ostatní tím nejsou dotčené). Výluky se obnovují nejvýš jednou za 5 minut.
 
+**Stabilita:** worker vrací poslední polohy hned (nejvýš 9 s staré) a nové sbírá na pozadí; když některý zdroj
+jednou neodpoví, použije jeho poslední data (nejvýš 3 minuty stará, v `errors` je u něj poznámka „použita data … s stará“).
+Polohy tak z mapy nezmizí jen proto, že jeden zdroj (typicky mapa SŽ) zrovna neodpověděl.
+
 **Zdroje:**
 - **Oběhy (celostátní data JDF)**: IDS JMK (Brno a kraj), ODIS (Ostrava, Opava…), IDOL, JIKORD, IDZK (Zlín), IDSOK, DÚK, DČÚK, IREDO, DPMD, Arriva Express.
+- **IDSOK – Olomoucký kraj včetně MHD Olomouc**: veřejná mapa spojů CestujOK (cestujok.cz, stejný systém jako IREDO).
+  Ve `stats` je jako `idsok`; kdyby služba změnila formát, objeví se chyba v `errors.idsok` a ostatní zdroje běží dál.
 - **PID**: Praha a Středočeský kraj.
 - **Veřejné mapy krajů**: Kraj Vysočina (mapavdv.kr-vysocina.cz), Plzeňský kraj (pvvd.idpk.cz) – autobusy i vlaky se zpožděním,
   Ústecký kraj (provoz.kr-ustecky.cz) – zpoždění autobusů DÚK.

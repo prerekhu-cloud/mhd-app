@@ -30,6 +30,7 @@
  *  - vlaky z celostátních dat (záloha, když SŽ neodpoví)  RAIL=1  motis.obehy.cz/get-feeds/cz-czptt-gtfs-rt.pb (Oběhy)
  *  - IREDO (autobusy a vlaky Královéhradeckého a Pardubického kraje) IREDO=1   veřejná mapa iredo.online
  *  - MHD Hradec Králové                            DPMHK=1  veřejná mapa dpmhk.qrbus.me
+ *  - IDSOK (Olomoucký kraj včetně MHD Olomouc)      IDSOK=1  veřejná mapa spojů CestujOK (cestujok.cz, stejný systém jako IREDO)
  *  (Brno a Jihomoravský kraj: aplikace se připojuje přímo k otevřenému streamu poloh na data.brno.cz.)
  *
  * AI rádce: POST /ai/v1/messages – proxy na Claude API. Zapne se tajemstvím ANTHROPIC_API_KEY (bez AI_CODE pro všechny
@@ -43,6 +44,8 @@ const CZ = {w: 12.0, s: 48.5, e: 18.95, n: 51.1};
 /* rozsahy veřejných map poloh CHAPS (mpvnet.cz/<portál>/map) */
 /* paměť v rámci instance workeru (Cache API na *.workers.dev nefunguje) */
 let MEM = null, MEM_AT = 0, PENDING = null;
+/* poslední úspěšná odpověď každého zdroje: když zdroj jednou neodpoví, použije se ta (nejvýš 3 minuty stará) */
+const LAST = {};
 let AL = null, AL_AT = 0, AL_PEND = null;
 
 export default {
@@ -60,11 +63,15 @@ export default {
    return new Response(JSON.stringify({updated: al.updated, alerts: al.alerts, stats: al.stats, errors: al.errors}), {headers: {...cors(), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}});
   }
   const bbox = parseBbox(url.searchParams.get('bbox')) || CZ;
-  let all = null;
-  if (MEM && Date.now() - MEM_AT < 9000) all = MEM;
-  else {
-   if (!PENDING) PENDING = collect(env).then(r => { MEM = r; MEM_AT = Date.now(); PENDING = null; return r; }).catch(e => { PENDING = null; throw e; });
-   all = await PENDING;
+  /* polohy nejvýš 9 s staré; starší se vrátí hned a obnoví na pozadí (sběr ze všech zdrojů trvá i několik sekund –
+     aplikace by jinak čekala, a když jeden zdroj nestihne odpovědět, vozy by z mapy zmizely) */
+  const refresh = () => PENDING || (PENDING = collect(env).then(r => { MEM = r; MEM_AT = Date.now(); PENDING = null; return r; }).catch(e => { PENDING = null; throw e; }));
+  let all = MEM;
+  if (!all) all = await refresh();
+  else if (Date.now() - MEM_AT > 9000) {
+   const p = refresh();
+   if (Date.now() - MEM_AT > 90000) all = await p.catch(() => MEM);
+   else if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(() => {}));
   }
   const inB = v => v.lat >= bbox.s && v.lat <= bbox.n && v.lon >= bbox.w && v.lon <= bbox.e;
   const out = {updated: all.updated, vehicles: all.vehicles.filter(inB), trains: url.searchParams.get('trains') === '0' ? [] : all.trains.filter(inB), stats: all.stats, errors: all.errors};
@@ -146,6 +153,7 @@ async function collect(env) {
  if (on(env, 'SZ', true)) jobs.push(run('sz', () => sz(), r => { const have = new Set(trains.map(t => t.num)); for (const t of r) if (!have.has(t.num)) trains.push(t); return r.length; }));
  const extraTrains = [];
  if (on(env, 'IREDO', true)) jobs.push(run('iredo', () => iredo(), r => { vehicles.push(...r.vehicles); extraTrains.push(...r.trains); return r.vehicles.length + r.trains.length; }));
+ if (on(env, 'IDSOK', true)) jobs.push(run('idsok', () => cestujok(), r => { vehicles.push(...r.vehicles); extraTrains.push(...r.trains); return r.vehicles.length + r.trains.length; }));
  if (on(env, 'DPMHK', true)) jobs.push(run('dpmhk', () => dpmhk(), r => { vehicles.push(...r); return r.length; }));
  if (on(env, 'RAIL', true)) jobs.push(run('rail', () => railRT(), r => { extraTrains.push(...r); return r.length; }));
  for (const [k, host, src] of [['VDV', 'mapavdv.kr-vysocina.cz', 'VDV'], ['IDPK', 'pvvd.idpk.cz', 'IDPK']])
@@ -168,8 +176,12 @@ async function collect(env) {
  if (uniq.length < vehicles.length) stats.dupes = vehicles.length - uniq.length;
  return {updated: Date.now(), vehicles: uniq, trains, stats, errors};
  async function run(name, f, put) {
-  try { const r = await withTimeout(f(), 9000); stats[name] = put(r); }
-  catch (e) { errors[name] = String(e && e.message || e); }
+  try { const r = await withTimeout(f(), name === 'sz' ? 6000 : 8000); LAST[name] = {r, at: Date.now()}; stats[name] = put(r); }
+  catch (e) {
+   errors[name] = String(e && e.message || e);
+   const l = LAST[name];
+   if (l && Date.now() - l.at < 180000) { try { stats[name] = put(l.r); errors[name] += ' (použita data ' + Math.round((Date.now() - l.at) / 1000) + ' s stará)'; } catch (_) {} }
+  }
  }
 }
 /* vozy ze zdrojů bez čísla spoje: je-li do 700 m vůz téže linky se spojem, jen se mu doplní zpoždění a cíl; ostatní se přidají */
@@ -215,16 +227,38 @@ function pragueClockAge(hms) { if (!/^\d{1,2}:\d{2}/.test(hms || '')) return 0; 
 async function iredo() {
  const r = await fetch('https://iredo.online/map/mapData', {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: JSON.stringify(Object.assign({zoom: 12}, KHPA))});
  if (!r.ok) throw new Error('HTTP ' + r.status);
- const j = await r.json(), vehicles = [], trains = [];
- for (const c of (j.connections || [])) {
-  if (!c || !isFinite(c.lat) || !isFinite(c.lon)) continue;
+ return idsConnections((await r.json()).connections || [], 'IREDO');
+}
+/* spoje z map systému „IDS public services“ (IREDO, CestujOK): id „S-<linka CIS>-<spoj>“, vlaky „K-<číslo>“ */
+function idsConnections(list, src) {
+ const vehicles = [], trains = [];
+ for (const c of list) {
+  if (!c) continue;
+  const lat = +(c.lat ?? c.latitude ?? c.y), lon = +(c.lon ?? c.lng ?? c.longitude ?? c.x);
+  if (!isFinite(lat) || !isFinite(lon) || !lat || !lon) continue;
   if (pragueClockAge(c.time) > 10) continue; /* spoj už dojel – poloha stará */
-  const delay = isFinite(c.delay) ? +c.delay : null;
-  const m = /^S-(\d{6})-(\d+)$/.exec(String(c.id || ''));
-  if (c.vehicleType === 'V' || /^K-/.test(c.id || '')) { const num = String(c.trainNumber || String(c.id || '').replace(/^K-/, '')).replace(/\D/g, ''); if (num) trains.push({src: 'IREDO', num, cat: '', lat: c.lat, lon: c.lon, delay, head: String(c.dest || '').split(',').filter(Boolean).join(', '), carrier: c.operator || ''}); continue; }
-  vehicles.push({src: 'IREDO', cis: m ? m[1] : '', line: c.extLineName || (c.lineNumber != null ? String(c.lineNumber) : (m ? String(+m[1].slice(3)) : '')), spoj: m ? +m[2] : 0, lat: c.lat, lon: c.lon, delay, head: String(c.dest || '').split(',').filter(Boolean).join(', '), bearing: isFinite(c.angle) ? c.angle : null, carrier: c.operator || '', ts: Date.now()});
+  const delay = isFinite(c.delay) && c.delay !== null && c.delay !== '' ? +c.delay : null;
+  const id = String(c.id ?? c.connectionId ?? '');
+  const m = /^S-(\d{6})-(\d+)$/.exec(id);
+  const head = String(c.dest ?? c.destination ?? c.finalStop ?? '').split(',').filter(Boolean).join(', ');
+  if (c.vehicleType === 'V' || /^K-/.test(id)) { const num = String(c.trainNumber || id.replace(/^K-/, '')).replace(/\D/g, ''); if (num) trains.push({src, num, cat: '', lat, lon, delay, head, carrier: c.operator || ''}); continue; }
+  const cis = m ? m[1] : (/^\d{6}$/.test(String(c.lineId ?? '')) ? String(c.lineId) : '');
+  vehicles.push({src, cis, line: c.extLineName || (c.lineNumber != null ? String(c.lineNumber) : (cis ? String(+cis.slice(3)) : '')), spoj: m ? +m[2] : (+(c.connectionNumber ?? c.tripNumber) || 0), lat, lon, delay, head, bearing: isFinite(c.angle) ? +c.angle : null, carrier: c.operator || '', ts: Date.now()});
  }
  return {vehicles, trains};
+}
+/* ---------- IDSOK – Olomoucký kraj včetně MHD Olomouc: veřejná mapa spojů CestujOK ----------
+ stejný systém jako IREDO (idspublicservices); nejdřív GET, kdyby služba chtěla výřez jako IREDO, tak POST s výřezem kraje */
+const OLK = {w: 16.6, s: 49.2, e: 17.95, n: 50.45};
+async function cestujok() {
+ const u = 'https://cestujok.cz/idspublicservices/api/service/position';
+ let r = await fetch(u, {headers: {'Accept': 'application/json'}});
+ if (r.status === 404 || r.status === 405 || r.status === 415) r = await fetch(u, {method: 'POST', headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: JSON.stringify(Object.assign({zoom: 12}, OLK))});
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const j = await r.json();
+ const list = Array.isArray(j) ? j : (j.connections || j.positions || j.vehicles || j.data || []);
+ if (!Array.isArray(list)) throw new Error('neznámý formát');
+ return idsConnections(list, 'IDSOK');
 }
 /* ---------- MHD Hradec Králové (DPmHK): veřejná mapa dpmhk.qrbus.me ----------
  ln = linka, tn = číslo spoje, la/lo = souřadnice × 1e5, d = zpoždění v sekundách, l = čas poslední komunikace (místní). */
