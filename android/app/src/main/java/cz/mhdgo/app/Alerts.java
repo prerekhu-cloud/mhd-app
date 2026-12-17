@@ -25,7 +25,7 @@ final class Alerts {
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences("mhdgo-alerts", 0); }
 
     static void set(Context c, String id, String json) {
-        cancel(c, id);
+        unschedule(c, id);          /* přeplánování (např. změna zpoždění) – zobrazené oznámení zůstává */
         SharedPreferences.Editor e = sp(c).edit();
         Set<String> ids = new HashSet<>(sp(c).getStringSet("ids", new HashSet<>()));
         ids.add(id);
@@ -33,7 +33,16 @@ final class Alerts {
         schedule(c, id, json);
     }
 
+    /** uživatel upozornění zrušil: budíky pryč, zobrazené oznámení taky */
     static void cancel(Context c, String id) {
+        unschedule(c, id);
+        try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(("mhdgo-" + id).hashCode()); } catch (Exception ignored) {}
+        Set<String> ids = new HashSet<>(sp(c).getStringSet("ids", new HashSet<>()));
+        ids.remove(id);
+        sp(c).edit().putStringSet("ids", ids).remove("a:" + id).remove("loud:" + id).apply();
+    }
+
+    private static void unschedule(Context c, String id) {
         String json = sp(c).getString("a:" + id, null);
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (json != null) {
@@ -45,11 +54,10 @@ final class Alerts {
                 }
             } catch (Exception ignored) {}
         }
-        try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(("mhdgo-" + id).hashCode()); } catch (Exception ignored) {}
-        Set<String> ids = new HashSet<>(sp(c).getStringSet("ids", new HashSet<>()));
-        ids.remove(id);
-        sp(c).edit().putStringSet("ids", ids).remove("a:" + id).apply();
     }
+
+    /** je upozornění v aplikaci zapnuté? (zprávy ze serveru ke zrušeným upozorněním se zahodí) */
+    static boolean known(Context c, String id) { return sp(c).getStringSet("ids", new HashSet<>()).contains(id); }
 
     static void rescheduleAll(Context c) {
         for (String id : new HashSet<>(sp(c).getStringSet("ids", new HashSet<>()))) {
@@ -110,6 +118,11 @@ final class Alerts {
     static void show(Context c, String id, String title, String body, boolean loud, long when, long until) {
         long now = System.currentTimeMillis();
         if (until > 0 && until < now) return;          /* budík přišel pozdě – zastaralé oznámení už neukazovat */
+        /* budík z aplikace a zpráva ze serveru můžou přijít skoro zároveň – zvuk jen jednou */
+        if (loud && id != null) {
+            long last = sp(c).getLong("loud:" + id, 0);
+            if (now - last < 70000) loud = false; else sp(c).edit().putLong("loud:" + id, now).apply();
+        }
         channels(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         Intent open = new Intent(c, MainActivity.class).setAction("cz.mhdgo.GO.alerts").putExtra("go", "upozorneni")

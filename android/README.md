@@ -33,3 +33,33 @@ v telefonu – jinak si data nepředají. Bez obchodu Play se do hodinek instalu
 
 Podpisový klíč se **necommituje** (repozitář je veřejný). Aktualizace aplikace musí být podepsané stejným klíčem,
 jinak ji Android nenainstaluje přes starou verzi.
+
+## Firebase (projekt mhdgo-94411)
+
+**App Distribution** – nové APK se testerům rozešle samo: workflow `.github/workflows/android.yml` při každé změně
+ve složce `android/` sestaví APK pro telefon i hodinky (artefakt běhu *mhdgo-apk*) a telefonní nahraje do Firebase.
+
+**Oznámení přes Firebase Cloud Messaging** – aplikace dál plánuje oznámení sama (přesné budíky, fungují i bez sítě)
+a k tomu je server `mhdgo-linka` každou minutu obnovuje přes FCM se živým zpožděním. Každá zpráva nese čas, kdy má
+oznámení zmizet, takže když další zprávy nepřijdou, nezůstane „odjezd za 5 minut“ viset. Zvuk zazní jen jednou,
+i když budík a zpráva ze serveru přijdou zároveň.
+
+Nastavení (jednorázově):
+
+1. Konzole Firebase → projekt *mhdgo-94411* → *Přidat aplikaci* → Android, balíček `cz.mhdgo.app`
+   → stáhnout `google-services.json` (do repozitáře ho **nedávat**, je v `.gitignore`).
+2. *App Distribution* → Začít → *Testeři a skupiny* → skupina např. `testeri` s e-maily testerů.
+3. *Nastavení projektu → Servisní účty → Vygenerovat nový soukromý klíč* (JSON). V Google Cloud Console → IAM
+   tomuto účtu přidat roli **Firebase App Distribution Admin** (role pro FCM už má).
+4. GitHub → *Settings → Secrets and variables → Actions*:
+   - `MHDGO_KEYSTORE_B64` = `base64 -w0 mhdgo.jks`, `MHDGO_KEYSTORE_PASS` = heslo
+   - `GOOGLE_SERVICES_JSON` = obsah `google-services.json`
+   - `FIREBASE_APP_ID` = *ID aplikace* z nastavení projektu (`1:…:android:…`)
+   - `FIREBASE_SERVICE_ACCOUNT` = obsah JSON klíče z bodu 3
+   - v záložce *Variables*: `FIREBASE_GROUPS` = `testeri`
+5. Worker oznámení: Cloudflare → *Workers & Pages → mhdgo-linka* → nasadit aktuální `worker/linka-worker.js`
+   a v *Settings → Variables and Secrets* přidat tajemství (Secret) `FCM_SA` = stejný JSON klíč. Kontrola:
+   `https://mhdgo-linka.prerekhu.workers.dev/push/stav` → `"fcm": true`.
+
+Místní sestavení s FCM: položit `google-services.json` do `android/app/` a spustit `gradle assembleRelease`.
+Bez něj se FCM v aplikaci vypne a oznámení chodí jen z budíků v telefonu.

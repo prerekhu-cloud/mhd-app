@@ -1,5 +1,21 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id 'com.android.application'
+}
+
+/* Firebase Cloud Messaging (upozornění ze serveru): jen když je vedle tohoto souboru google-services.json
+   (stáhne se z konzole Firebase; necommituje se – v GitHub Actions se zapíše z tajemství). Bez něj se FCM vypne
+   a oznámení plánuje jen aplikace sama (přesné budíky). */
+def fcm = [app: '', key: '', project: '', sender: '']
+def gs = file('google-services.json')
+if (gs.exists()) {
+    def j = new JsonSlurper().parse(gs)
+    def cl = j.client.find { it.client_info?.android_client_info?.package_name == 'cz.mhdgo.app' } ?: j.client[0]
+    fcm.app = cl.client_info.mobilesdk_app_id ?: ''
+    fcm.key = (cl.api_key && cl.api_key[0]) ? cl.api_key[0].current_key : ''
+    fcm.project = j.project_info.project_id ?: ''
+    fcm.sender = j.project_info.project_number ?: ''
 }
 
 /* podpis: klíč se nikdy necommituje – cesta a hesla jdou z proměnných prostředí
@@ -16,7 +32,13 @@ android {
         targetSdk 34
         versionCode 2
         versionName '2026.12.17'
+        buildConfigField 'String', 'FCM_APP', "\"${fcm.app}\""
+        buildConfigField 'String', 'FCM_KEY', "\"${fcm.key}\""
+        buildConfigField 'String', 'FCM_PROJECT', "\"${fcm.project}\""
+        buildConfigField 'String', 'FCM_SENDER', "\"${fcm.sender}\""
     }
+
+    buildFeatures { buildConfig true }
 
     signingConfigs {
         if (ks) {
@@ -45,4 +67,6 @@ android {
 dependencies {
     /* předávání dat do hodinek (Wear OS) */
     implementation 'com.google.android.gms:play-services-wearable:18.2.0'
+    /* oznámení ze serveru přes Firebase Cloud Messaging */
+    implementation 'com.google.firebase:firebase-messaging:24.1.0'
 }

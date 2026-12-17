@@ -5,7 +5,7 @@
    • když server nejde (nebo prohlížeč push neumí), posílá oznámení sama otevřená aplikace.
    Počítá se v celých minutách hodin (stejně jako ukazují hodiny), proto oznámení nejsou o minutu pozadu. */
 import {MG, D, C, LV} from './core.js';
-import {nativeAlerts, nativeAlertSet, nativeAlertCancel} from './native.js';
+import {nativeAlerts, nativeAlertSet, nativeAlertCancel, nativeFcm} from './native.js';
 
 const KEY = 'upozorneni';
 const KIND = {metro: 'Metro', tram: 'Tram', trol: 'Trol', mhd: 'Bus', regio: 'Bus', mezi: 'Bus', vlak: 'Vlak', lan: 'Lanovka', lod: 'Loď'};
@@ -182,7 +182,13 @@ export const ALERTS = {
  async sync(a) {
   let srv = false, why = '';
   /* aplikace pro Android: oznámení naplánuje systém (přijdou i při zavřené aplikaci) */
-  if (nativeAlerts()) { try { nativeAlertSet(a, alertText, this.delays(a)); srv = true; } catch (e) { why = String(e.message || e); } const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); } return srv; }
+  if (nativeAlerts()) {
+   try { nativeAlertSet(a, alertText, this.delays(a)); srv = true; } catch (e) { why = String(e.message || e); }
+   /* + přes Firebase ze serveru: text se každou minutu obnoví se živým zpožděním (budíky v telefonu zůstávají jako záloha) */
+   let fcm = false; const tok = nativeFcm();
+   if (tok && W()) { try { await post('push/cesta', {sub: {fcm: tok}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g))}); fcm = true; } catch (e) { MG.err && MG.err('fcm', e); } }
+   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm; x.why = why; this.save(L); } return srv;
+  }
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
    const sub = await pushSub();
@@ -194,6 +200,7 @@ export const ALERTS = {
  async remove(id) {
   this.save(this.list().filter(a => a.id !== id));
   try { nativeAlertCancel(id); } catch (_) {}
+  try { const tok = nativeFcm(); if (tok && W()) await post('push/zrusit', {endpoint: 'fcm:' + tok, id}); } catch (_) {}
   try { const reg = await swReg(); const s = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (s) await post('push/zrusit', {endpoint: s.endpoint, id}); } catch (_) {}
   try { const reg = await swReg(); const ns = reg ? await reg.getNotifications({tag: 'mhdgo-' + id}) : []; ns.forEach(n => n.close()); } catch (_) {}
  },

@@ -4,3 +4,8 @@ node_modules/
 work/
 dist/
 app/.mapbox-token
+
+# Firebase – konfigurace a servisní účet se necommitují
+google-services.json
+*firebase-adminsdk*.json
+*service-account*.json

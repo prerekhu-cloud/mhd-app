@@ -171,6 +171,9 @@ public class MainActivity extends Activity {
             a.askNotifications();
         }
 
+        /** token Firebase Cloud Messaging pro server oznámení ("" = vypnuté) */
+        @JavascriptInterface public String fcmToken() { return Push.token(a.getApplicationContext()); }
+
         @JavascriptInterface public void alertCancel(String id) { Alerts.cancel(a.getApplicationContext(), id); }
 
         /** "ok" / "no" – přesné budíky (bez nich chodí oznámení pozdě) */

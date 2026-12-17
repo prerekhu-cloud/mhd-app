@@ -1,0 +1,98 @@
+name: Aplikace pro Android → Firebase App Distribution
+
+# Při změně ve složce android/ (nebo ručně) sestaví podepsané APK pro telefon i hodinky,
+# uloží je jako artefakt běhu a telefonní APK nahraje do Firebase App Distribution (projekt mhdgo-94411).
+# Tajemství (Settings → Secrets and variables → Actions) – návod v android/README.md:
+#   MHDGO_KEYSTORE_B64   podpisový klíč mhdgo.jks v base64 (bez něj se nic nesestaví)
+#   MHDGO_KEYSTORE_PASS  heslo ke klíči  (MHDGO_KEY_ALIAS / MHDGO_KEY_PASS jen když se liší od výchozích)
+#   GOOGLE_SERVICES_JSON obsah google-services.json – zapne oznámení přes Firebase Cloud Messaging
+#   FIREBASE_APP_ID      ID aplikace z konzole Firebase (1:…:android:…)
+#   FIREBASE_SERVICE_ACCOUNT  JSON servisního účtu s rolí Firebase App Distribution Admin
+# Proměnná (Variables) FIREBASE_GROUPS: skupiny testerů oddělené čárkou (např. testeri).
+on:
+  push:
+    branches: [claude/mhdgo-ceska-republika-c1uwdw]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Poznámky k vydání (jinak název posledního commitu)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mhdgo-android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HAS_KEY: ${{ secrets.MHDGO_KEYSTORE_B64 != '' }}
+      HAS_FAD: ${{ secrets.FIREBASE_APP_ID != '' && secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - name: Chybí podpisový klíč
+        if: env.HAS_KEY != 'true'
+        run: echo "::warning::Chybí tajemství MHDGO_KEYSTORE_B64 – APK se nesestaví (návod v android/README.md)."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-java@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        if: env.HAS_KEY == 'true'
+      - uses: gradle/actions/setup-gradle@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          gradle-version: "8.14.3"
+      - name: Podpisový klíč a konfigurace Firebase
+        if: env.HAS_KEY == 'true'
+        env:
+          KS: ${{ secrets.MHDGO_KEYSTORE_B64 }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/mhdgo.jks"
+          if [ -n "$GS" ]; then printf '%s' "$GS" > android/app/google-services.json; else echo "::notice::Bez GOOGLE_SERVICES_JSON – oznámení jen z budíků v telefonu (bez FCM)."; fi
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+      - name: Sestavení (telefon + hodinky)
+        if: env.HAS_KEY == 'true'
+        working-directory: android
+        env:
+          MHDGO_KEYSTORE: ${{ runner.temp }}/mhdgo.jks
+          MHDGO_KEYSTORE_PASS: ${{ secrets.MHDGO_KEYSTORE_PASS }}
+          MHDGO_KEY_ALIAS: ${{ secrets.MHDGO_KEY_ALIAS }}
+          MHDGO_KEY_PASS: ${{ secrets.MHDGO_KEY_PASS }}
+        run: gradle --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          name: mhdgo-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/wear/build/outputs/apk/release/wear-release.apk
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true' && env.HAS_FAD == 'true'
+        with:
+          node-version: "20"
+      - name: Firebase App Distribution
+        if: env.HAS_KEY == 'true' && env.HAS_FAD == 'true'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APP: ${{ secrets.FIREBASE_APP_ID }}
+          GROUPS: ${{ vars.FIREBASE_GROUPS }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          N="${NOTES:-$(git log -1 --pretty=%s)}"
+          npx --yes firebase-tools@13 appdistribution:distribute android/app/build/outputs/apk/release/app-release.apk \
+            --app "$APP" --release-notes "$N" ${GROUPS:+--groups "$GROUPS"}
+      - name: Úklid
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mhdgo.jks" "$RUNNER_TEMP/sa.json" android/app/google-services.json

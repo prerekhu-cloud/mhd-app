@@ -133,4 +133,6 @@ export function nativeAlertSet(a, alertText, delays) {
 /* přesné budíky (Android 12+): když je systém nepovolí, oznámení můžou chodit pozdě */
 export const nativeExactOk = () => { try { return !A() || !A().exactAlarms || A().exactAlarms() !== 'no'; } catch (_) { return true; } };
 export const nativeExactAsk = () => { try { A() && A().exactAlarmsAsk && A().exactAlarmsAsk(); } catch (_) {} };
+/* token Firebase Cloud Messaging – aplikace pak dostává i oznámení ze serveru (každou minutu se živým zpožděním) */
+export const nativeFcm = () => { try { return (A() && A().fcmToken && A().fcmToken()) || ''; } catch (_) { return ''; } };
 export function nativeAlertCancel(id) { if (A() && A().alertCancel) A().alertCancel(id); }

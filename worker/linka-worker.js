@@ -44,6 +44,9 @@
  *  GET  /push/klic                → {klic}  (veřejný klíč VAPID, vytvoří se sám při prvním použití)
  *  POST /push/cesta {sub,id,lead,exit,dark,legs} – živé upozornění na spojení
  *  POST /push/zrusit {endpoint,id}  POST /push/test {sub}  GET /push/stav
+ *  Aplikace pro Android posílá místo odběru Web Push sub = {fcm: token} – oznámení pak jdou přes
+ *  Firebase Cloud Messaging (HTTP v1). Potřebuje tajemství FCM_SA = JSON servisního účtu Firebase
+ *  (wrangler secret put FCM_SA < mhdgo-firebase-adminsdk.json); bez něj se FCM odběry odmítnou.
  */
 const CF_MODEL = '@cf/zai-org/glm-4.7-flash';
 const AI_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
@@ -361,14 +364,52 @@ export async function encryptPush(sub, payload) {
  const head = new Uint8Array(21); head.set(salt, 0); new DataView(head.buffer).setUint32(16, 4096); head[20] = 65;
  return cat(head, asPub, ct);
 }
+/* ---------- Firebase Cloud Messaging (aplikace pro Android) ---------- */
+let FCM_AUTH = null;
+const pemDer = pem => Uint8Array.from(atob(String(pem).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+export async function fcmAuth(env, fetchFn) {
+ if (FCM_AUTH && FCM_AUTH.exp - Date.now() > 300e3) return FCM_AUTH;
+ const sa = JSON.parse(env.FCM_SA), now = Math.floor(Date.now() / 1000), aud = sa.token_uri || 'https://oauth2.googleapis.com/token';
+ const head = b64u(enc.encode(JSON.stringify({alg: 'RS256', typ: 'JWT'})));
+ const claims = b64u(enc.encode(JSON.stringify({iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud, iat: now, exp: now + 3600})));
+ const key = await crypto.subtle.importKey('pkcs8', pemDer(sa.private_key), {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256'}, false, ['sign']);
+ const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(head + '.' + claims));
+ const r = await (fetchFn || fetch)(aud, {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'},
+  body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + head + '.' + claims + '.' + b64u(sig)});
+ const j = await r.json().catch(() => ({}));
+ if (!r.ok || !j.access_token) throw Error('FCM přihlášení ' + r.status + ' ' + String(j.error_description || j.error || '').slice(0, 80));
+ FCM_AUTH = {t: j.access_token, exp: Date.now() + (+j.expires_in || 3600) * 1000, project: env.FCM_PROJECT || sa.project_id};
+ return FCM_AUTH;
+}
+/* datová zpráva (vždy ji zpracuje aplikace – i když běží na pozadí); until = kdy má oznámení samo zmizet */
+export function fcmBody(token, msg, opt) {
+ const data = {title: String(msg.title || ''), body: String(msg.body || ''), tag: String(msg.tag || 'mhdgo'), loud: msg.silent ? '0' : '1',
+  phase: String(msg.phase || ''), ts: String(msg.ts || Date.now()), until: String(msg.until || Date.now() + 5 * 60e3)};
+ const android = {priority: 'HIGH', ttl: ((opt && opt.ttl) || 90) + 's'};
+ if (opt && opt.topic) android.collapse_key = String(opt.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+ return {message: {token, data, android}};
+}
+export async function sendFcm(env, token, msg, opt, fetchFn) {
+ const a = await fcmAuth(env, fetchFn);
+ const r = await (fetchFn || fetch)('https://fcm.googleapis.com/v1/projects/' + encodeURIComponent(a.project) + '/messages:send',
+  {method: 'POST', headers: {authorization: 'Bearer ' + a.t, 'content-type': 'application/json'}, body: JSON.stringify(fcmBody(token, msg, opt))});
+ if (r.status === 401) FCM_AUTH = null;
+ if (r.status === 404) return 410;                                  /* UNREGISTERED – aplikace odinstalovaná, token neplatí */
+ if (r.status === 400) { const t = await r.text().catch(() => ''); if (/registration token|UNREGISTERED/i.test(t)) return 410; }
+ return r.status;
+}
+const epOf = sub => sub && sub.fcm ? 'fcm:' + sub.fcm : sub && sub.endpoint;
+
 async function sendPush(env, sub, msg, opt) {
+ if (sub.fcm) return sendFcm(env, sub.fcm, msg, opt);
  const body = await encryptPush(sub, JSON.stringify(msg));
  const hd = {'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String((opt && opt.ttl) || 90), Urgency: 'high', Authorization: await vapidAuth(env, sub.endpoint)};
  if (opt && opt.topic) hd.Topic = String(opt.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
  const r = await fetch(sub.endpoint, {method: 'POST', headers: hd, body});
  return r.status;
 }
-function validSub(s) {
+function validSub(s, env) {
+ if (s && typeof s.fcm === 'string') return !!(env && env.FCM_SA) && /^[A-Za-z0-9_:\-]{60,600}$/.test(s.fcm);
  try {
   if (!s || typeof s.endpoint !== 'string' || !s.keys || !s.keys.p256dh || !s.keys.auth) return false;
   const u = new URL(s.endpoint); if (u.protocol !== 'https:' || !PUSH_HOSTS.test(u.hostname)) return false;
@@ -395,7 +436,7 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
  if (p === '/push/stav') {
   const st = JSON.parse(await kvGet(env, 'stav') || '{}'), n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts').first();
   let v = false; try { v = !!(await vapid(env)).pub; } catch (_) {}
-  return json({db: true, vapid: v, cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
+  return json({db: true, vapid: v, fcm: !!env.FCM_SA, cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
  }
  if (req.method !== 'POST') return fail(405, 'Použij POST.');
  const lim = limit(AUTH_HITS, req, 60, false, env); if (lim) return fail(429, 'Příliš mnoho požadavků.');
@@ -405,9 +446,10 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
   await env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(b.endpoint, String(b.id || '')).run();
   return json({ok: true});
  }
- if (!validSub(b.sub)) return fail(400, 'Neplatný odběr oznámení.');
+ if (!validSub(b.sub, env)) return fail(400, b.sub && b.sub.fcm ? 'Server nemá nastavený Firebase (tajemství FCM_SA).' : 'Neplatný odběr oznámení.');
+ const ep = epOf(b.sub);
  if (p === '/push/test') {
-  const st = await sendPush(env, b.sub, {title: 'Oznámení mhdGO fungují', body: 'Upozornění na odjezd přijde i po zavření aplikace.', tag: 'mhdgo-test', dark: !!b.dark}, {ttl: 300});
+  const st = await sendPush(env, b.sub, {title: 'Oznámení mhdGO fungují', body: 'Upozornění na odjezd přijde i po zavření aplikace.', tag: 'mhdgo-test', dark: !!b.dark, until: Date.now() + 10 * 60e3}, {ttl: 300});
   return st >= 200 && st < 300 ? json({ok: true}) : fail(502, 'Push služba odpověděla ' + st);
  }
  if (p === '/push/cesta') {
@@ -417,11 +459,11 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
   const last = legs[legs.length - 1];
   if (last.arr < Date.now() - 300e3) return fail(400, 'Spojení už proběhlo.');
   const cfg = {lead, exit: !!b.exit, dark: !!b.dark, legs, dl: Array.isArray(b.dl) ? b.dl.slice(0, 8).map(x => num(x)) : []};
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts WHERE ep = ?').bind(b.sub.endpoint).first();
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts WHERE ep = ?').bind(ep).first();
   if (n && n.n >= 20) return fail(429, 'Příliš mnoho upozornění najednou.');
-  const old = await env.DB.prepare('SELECT f FROM alerts WHERE ep = ? AND id = ?').bind(b.sub.endpoint, id).first();
+  const old = await env.DB.prepare('SELECT f FROM alerts WHERE ep = ? AND id = ?').bind(ep, id).first();
   await env.DB.prepare('INSERT INTO alerts (ep, id, sub, cfg, f, t0, t1) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ep, id) DO UPDATE SET sub = excluded.sub, cfg = excluded.cfg, t0 = excluded.t0, t1 = excluded.t1')
-   .bind(b.sub.endpoint, id, JSON.stringify(b.sub), JSON.stringify(cfg), old ? old.f : '{}', legs[0].dep - (lead + 1) * 60e3, last.arr + 120 * 60e3).run();
+   .bind(ep, id, JSON.stringify(b.sub), JSON.stringify(cfg), old ? old.f : '{}', legs[0].dep - (lead + 1) * 60e3, last.arr + 120 * 60e3).run();
   return json({ok: true, id});
  }
  return fail(404, 'Not found');
@@ -574,7 +616,8 @@ export async function pushTick(env, nowArg) {
    if (f.cil) { writes.push(env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(j.r.ep, j.r.id)); continue; }
    f.cil = 1; loud = !!cfg.exit;
   }
-  const msg = {title: s.title, body: s.body, tag: 'mhdgo-' + j.r.id, silent: !loud, renotify: loud, dark: !!cfg.dark, ts: now, phase: s.phase};
+  /* until: když další zpráva nepřijde (server, síť), oznámení v aplikaci pro Android samo zmizí a nezůstane viset */
+  const msg = {title: s.title, body: s.body, tag: 'mhdgo-' + j.r.id, silent: !loud, renotify: loud, dark: !!cfg.dark, ts: now, phase: s.phase, until: now + (s.phase === 'cil' ? 3 : 5) * 60e3};
   sends.push(sendPush(env, sub, msg, {topic: 'mg' + j.r.id, ttl: 75}).then(st => {
    stat.sent++;
    if (st === 404 || st === 410) writes.push(env.DB.prepare('DELETE FROM alerts WHERE ep = ?').bind(j.r.ep));

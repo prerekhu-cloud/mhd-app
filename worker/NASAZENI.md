@@ -61,6 +61,9 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
    - `MAPBOX_TOKEN`: Mapbox token `pk.…`. 3D mapa pak funguje i ve verzi z GitHubu a z Cloudflare Pages. Token nikdy nedávej do repozitáře.
    - `ANTHROPIC_API_KEY` (Secret): pan Linka pak používá Claude místo Workers AI. Klíč patří jen sem, nikdy do aplikace.
    - `AI_CODE` (Secret): přístupový kód k rádci.
+   - `FCM_SA` (Secret): JSON klíč servisního účtu Firebase (projekt mhdgo-94411 → Nastavení projektu → Servisní účty →
+     Vygenerovat nový soukromý klíč). Aplikace pro Android pak dostává oznámení i přes Firebase Cloud Messaging,
+     každou minutu s živým zpožděním. `/push/stav` pak ukáže `"fcm":true`.
 7. **Ověření**:
    - `https://mhdgo-linka.prerekhu.workers.dev/ai/status` vrátí `"enabled":true` a `"accounts":true`.
    - `https://mhdgo-linka.prerekhu.workers.dev/push/stav` vrátí `"db":true` a `"vapid":true`. Za minutu tam má být i `"cronOk":true`.
