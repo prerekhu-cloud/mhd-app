@@ -820,3 +820,20 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
  .mapscr.riding .zoom3d { top: auto; bottom: calc(var(--nav-h) + 146px + var(--safe-b)); }
 }
 .mapscr.riding .map3d .mapboxgl-ctrl-bottom-left, .mapscr.riding .map3d .mapboxgl-ctrl-bottom-right { opacity: .75; }
+
+/* ---------- offline režim (Nastavení) ---------- */
+.off-card .off-note { color: var(--mut); font-size: 13px; line-height: 1.45; margin: 2px 0 10px; }
+.off-card .off-pick { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: 36px; padding: 8px 12px; gap: 8px; }
+.off-card .off-pick .fa-chevron-down, .off-card .off-pick .fa-chevron-up { margin-left: auto; }
+.off-list { max-height: 46vh; overflow: auto; margin: 8px 0; border-radius: 14px; background: var(--card3); padding: 4px 10px; overscroll-behavior: contain; }
+.off-kt { font-size: 12px; font-weight: 600; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; padding: 10px 0 4px; }
+.off-ok { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+.off-ok:last-child { border: 0; }
+.off-ok input { width: 18px; height: 18px; accent-color: var(--acc); flex: none; }
+.off-ok span { flex: 1; } .off-ok em { color: var(--acc); font-style: normal; font-size: 12px; }
+.off-ok small { color: var(--mut); font-size: 12px; white-space: nowrap; }
+.off-acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.off-prog { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--mut); }
+.off-prog .rd-bar { flex: 1; margin: 0; } .off-prog .rd-bar i { background: var(--acc); }
+.off-err { color: var(--bad, #e5484d); font-size: 13px; margin: 8px 0 0; }
+.offline-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); white-space: nowrap; z-index: 60; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; background: var(--card); color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.18); display: flex; gap: 6px; align-items: center; pointer-events: none; }

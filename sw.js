@@ -1,16 +1,15 @@
-/* mhdGO – service worker: aplikace a knihovny z mezipaměti, data jízdních řádů nejdřív ze sítě */
-const SHELL = 'mhdgo-shell-v19', DATA = 'mhdgo-data-v1';
+/* mhdGO – service worker: aplikace a knihovny z mezipaměti, data jízdních řádů nejdřív ze sítě.
+   Offline režim (Nastavení): stažená data leží v mezipaměti OFF; bez připojení (nebo když síť neodpoví do 6 s)
+   se vrátí odtud – odjezdy a hledání spojení pak fungují i bez internetu. */
+const SHELL = 'mhdgo-shell-v20', DATA = 'mhdgo-data-v1', OFF = 'mhdgo-offline-v1';
 const CORE = ['./', './mhdgo.html', './index.html', './mhdgo-lite.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './icons/notif-s-white.png', './icons/notif-s-black.png', './icons/badge-s.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE).catch(() => {})).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA && k.startsWith('mhdgo-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== DATA && k !== OFF && k.startsWith('mhdgo-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const LIB = /unpkg\.com\/leaflet|cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome|api\.mapbox\.com\/mapbox-gl-js|fonts\.(googleapis|gstatic)\.com/;
 self.addEventListener('fetch', e => {
  const req = e.request; if (req.method !== 'GET') return;
  const u = req.url;
- if (/\/data\/.*\.json/.test(u)) { /* data: síť, při výpadku mezipaměť */
-  e.respondWith(fetch(req).then(r => { if (r.ok) { const c = r.clone(); caches.open(DATA).then(x => x.put(req, c)); } return r; }).catch(() => caches.match(req)));
-  return;
- }
+ if (/\/data\/.*\.json/.test(u)) { e.respondWith(dataFetch(req)); return; }
  const same = new URL(u).origin === self.location.origin, page = same && (req.mode === 'navigate' || /\.html$|\/$/.test(new URL(u).pathname));
  if (page) { /* stránka aplikace: nejdřív síť (nová verze hned), bez sítě z mezipaměti */
   e.respondWith(fetch(req).then(r => { if (r.ok) { const c = r.clone(); caches.open(SHELL).then(x => x.put(req, c)); } return r; }).catch(() => caches.match(req).then(h => h || caches.match('./index.html'))));
@@ -20,6 +19,28 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.match(req).then(hit => { const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(SHELL).then(x => x.put(req, c)); } return r; }).catch(() => hit); return hit || net; }));
  }
 });
+
+/* ---------- data jízdních řádů ---------- */
+const dataPath = u => { const p = new URL(u).pathname, i = p.lastIndexOf('/data/'); return i < 0 ? null : p.slice(i + 6); };
+/* stažená offline kopie: stejná adresa bez ?v=…, případně stejný soubor z jiného zdroje dat (GitHub místo webu) */
+async function offMatch(req) {
+ const c = await caches.open(OFF); let hit = await c.match(req, {ignoreSearch: true});
+ if (hit) return hit;
+ const p = dataPath(req.url); if (!p) return null;
+ for (const k of await c.keys()) if (dataPath(k.url) === p) return c.match(k);
+ return null;
+}
+async function dataFetch(req) {
+ const off = await offMatch(req).catch(() => null);
+ if (off && self.navigator && self.navigator.onLine === false) return off;
+ const net = fetch(req).then(r => {
+  if (r.ok) { const c = r.clone(); if (off) caches.open(OFF).then(x => x.put((off.url || req.url).split('?')[0], c)); else caches.open(DATA).then(x => x.put(req, c)); }
+  else if (off) return off;
+  return r;
+ });
+ if (!off) return net.catch(() => caches.match(req).then(h => h || caches.match(req, {ignoreSearch: true})).then(h => h || Response.error()));
+ return Promise.race([net.catch(() => off), new Promise(res => setTimeout(() => res(off), 6000))]);
+}
 
 /* ---------- oznámení (Web Push z workeru pana Linky, každou minutu) ----------
    ikona = jen písmeno S bez pozadí: bílé, když má zařízení tmavý vzhled, jinak černé; malá ikonka v liště = bílé S */

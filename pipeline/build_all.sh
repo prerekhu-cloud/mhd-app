@@ -56,5 +56,6 @@ cp "$W/out/okres/"*.json "$ROOT/data/okres/"
 rm -rf "$ROOT/data/shp" && cp -r "$W/out/shp" "$ROOT/data/shp"
 rm -rf "$ROOT/data/mista" && cp -r "$W/out/mista" "$ROOT/data/mista"
 rm -rf "$ROOT/data/adresy" && cp -r "$W/out/adresy" "$ROOT/data/adresy"
+python3 "$P/offline.py" "$ROOT/data"   # seznam souborů pro offline režim
 python3 "$ROOT/app/build.py"
 echo "hotovo"

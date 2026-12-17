@@ -21,6 +21,7 @@ import Account from './screens/Account.jsx';
 import Board from './screens/Board.jsx';
 import {favConns} from './screens/FavExtra.jsx';
 import {startWidgetSync} from './native.js';
+import {offAutoUpdate, offState} from './offline.js';
 import {ALERTS} from './alerts.js';
 import {parseShare, openShared, parseSearchShare, openSearchShared} from './share.js';
 import {ACCT} from './account.js';
@@ -171,6 +172,14 @@ function TopBar({onSettings, onWx, onAlerts}) {
  </header>;
 }
 
+/* bez připojení: jízdní řády (stažené nebo z mezipaměti) bez živých dat */
+function OfflinePill() {
+ const [off, setOff] = useState(() => navigator.onLine === false);
+ useEffect(() => { const f = () => setOff(navigator.onLine === false); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []);
+ if (!off) return null;
+ return <div className="offline-pill" role="status"><Ic n="fa-cloud" /> Offline{offState().base ? ' · bez zpoždění' : ' · jen uložená data'}</div>;
+}
+
 export default function App() {
  const [ready, setReady] = useState(false), [stage, setStage] = useState(['Spouštím…', .05]), [err, setErr] = useState(false);
  const [tab, setTab] = useState(() => { const t = MG.store.get('v2-tab', 'home'); return TABS.some(x => x[0] === t) && t !== 'map' ? t : 'home'; });
@@ -187,7 +196,7 @@ export default function App() {
 
  /* start: data celé ČR, poloha, počasí */
  useEffect(() => {
-  boot((t, p) => setStage([t, p])).then(() => { setReady(true); setTimeout(() => setStage(['', 1]), 0); ALERTS.start(); ACCT.start(); }).catch(e => { MG.err('boot', e); setErr(true); });
+  boot((t, p) => setStage([t, p])).then(() => { setReady(true); setTimeout(() => setStage(['', 1]), 0); ALERTS.start(); ACCT.start(); offAutoUpdate(); }).catch(e => { MG.err('boot', e); setErr(true); });
   (async () => { try { if (navigator.permissions) { const p = await navigator.permissions.query({name: 'geolocation'}); geo.perm = p.state; } } catch (_) {} if (geo.perm !== 'denied') geo.locate(); })();
  }, []);
  /* počasí do hlavičky (sdílené jádro) */
@@ -284,6 +293,7 @@ export default function App() {
  useEffect(() => { const h = document.documentElement; h.classList.toggle('home-lock', homeLock); if (homeLock) scrollTo(0, 0); return () => h.classList.remove('home-lock'); }, [homeLock]);
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} />
+   <OfflinePill />
    <div className={'app' + (isMap ? ' is-map' : '') + (homeLock ? ' is-lock' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
