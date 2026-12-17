@@ -45,6 +45,7 @@ final class Alerts {
                 }
             } catch (Exception ignored) {}
         }
+        try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(("mhdgo-" + id).hashCode()); } catch (Exception ignored) {}
         Set<String> ids = new HashSet<>(sp(c).getStringSet("ids", new HashSet<>()));
         ids.remove(id);
         sp(c).edit().putStringSet("ids", ids).remove("a:" + id).apply();
@@ -68,12 +69,13 @@ final class Alerts {
             JSONArray a = new JSONArray(json);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                long at = o.optLong("at");
-                if (at < now - 60000) continue;
+                long at = o.optLong("at"), until = o.optLong("until", 0);
+                if (at < now - 60000 || (until > 0 && until < now)) continue;
                 Intent it = intent(c, id, i).putExtra("id", id).putExtra("title", o.optString("title"))
-                        .putExtra("body", o.optString("body")).putExtra("loud", o.optBoolean("loud", true));
+                        .putExtra("body", o.optString("body")).putExtra("loud", o.optBoolean("loud", true))
+                        .putExtra("when", o.optLong("when", 0)).putExtra("until", until);
                 PendingIntent pi = PendingIntent.getBroadcast(c, 0, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+                boolean exact = exactOk(c);
                 try {
                     if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
                     else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
@@ -82,6 +84,13 @@ final class Alerts {
                 }
             }
         } catch (Exception ignored) {}
+    }
+
+    /** smí aplikace přesné budíky? (Android 12+; bez nich systém oznámení odkládá i o desítky minut) */
+    static boolean exactOk(Context c) {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        return am.canScheduleExactAlarms();
     }
 
     static void channels(Context c) {
@@ -95,7 +104,12 @@ final class Alerts {
     }
 
     @SuppressWarnings("deprecation")
-    static void show(Context c, String id, String title, String body, boolean loud) {
+    static void show(Context c, String id, String title, String body, boolean loud) { show(c, id, title, body, loud, 0, 0); }
+
+    /** when = čas odjezdu / výstupu (odpočet v oznámení), until = kdy oznámení samo zmizí */
+    static void show(Context c, String id, String title, String body, boolean loud, long when, long until) {
+        long now = System.currentTimeMillis();
+        if (until > 0 && until < now) return;          /* budík přišel pozdě – zastaralé oznámení už neukazovat */
         channels(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         Intent open = new Intent(c, MainActivity.class).setAction("cz.mhdgo.GO.alerts").putExtra("go", "upozorneni")
@@ -111,8 +125,10 @@ final class Alerts {
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .setShowWhen(true)
-                .setWhen(System.currentTimeMillis())
+                .setWhen(when > now ? when : now)
                 .setCategory(Notification.CATEGORY_REMINDER);
+        if (when > now + 15000 && Build.VERSION.SDK_INT >= 24) nb.setUsesChronometer(true).setChronometerCountDown(true);
+        if (until > now && Build.VERSION.SDK_INT >= 26) nb.setTimeoutAfter(until - now);
         if (Build.VERSION.SDK_INT < 26) { nb.setPriority(loud ? Notification.PRIORITY_HIGH : Notification.PRIORITY_LOW); if (loud) nb.setDefaults(Notification.DEFAULT_ALL); }
         try { nm.notify(("mhdgo-" + id).hashCode(), nb.build()); } catch (SecurityException ignored) {}
     }

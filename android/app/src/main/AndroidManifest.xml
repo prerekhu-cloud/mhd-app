@@ -8,7 +8,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- přesné budíky pro upozornění: Android 13+ USE_EXACT_ALARM (udělí se sám), starší SCHEDULE_EXACT_ALARM -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:label="mhdGO"
@@ -49,6 +51,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_trips" />
         </receiver>
 
+        <service android:name=".WService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <receiver android:name=".TickReceiver" android:exported="false" />
         <receiver android:name=".AlertReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
@@ -57,6 +60,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

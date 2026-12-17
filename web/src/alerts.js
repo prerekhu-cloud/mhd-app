@@ -52,6 +52,7 @@ export const buildLegs = (R, c) => c.legs.filter(l => !l.walk).map((l, i, rs) =>
 /* ---------- texty oznámení (stejné jako na serveru) ---------- */
 const minOf = ms => Math.floor(ms / 60000);
 const stavTxt = d => d == null ? '' : d <= 0 ? 'včas' : 'zpoždění ' + d + ' min';
+const nativeDl = new Map();
 const za = m => m <= 0 ? 'teď' : 'za ' + m + ' min';
 const tm = (ms, d) => hmOf(ms) + (d > 0 ? ' (+' + d + ')' : '');
 /* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
@@ -181,7 +182,7 @@ export const ALERTS = {
  async sync(a) {
   let srv = false, why = '';
   /* aplikace pro Android: oznámení naplánuje systém (přijdou i při zavřené aplikaci) */
-  if (nativeAlerts()) { try { nativeAlertSet(a, alertText); srv = true; } catch (e) { why = String(e.message || e); } const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); } return srv; }
+  if (nativeAlerts()) { try { nativeAlertSet(a, alertText, this.delays(a)); srv = true; } catch (e) { why = String(e.message || e); } const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); } return srv; }
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
    const sub = await pushSub();
@@ -215,6 +216,8 @@ export const ALERTS = {
    const now = Date.now(), L = this.list(), keep = L.filter(a => a.legs && a.legs.length && a.legs[a.legs.length - 1].arr + 10 * 6e4 > now);
    if (keep.length !== L.length) this.save(keep);
    for (const a of keep) {
+    /* aplikace pro Android: při změně živého zpoždění přeplánovat systémová oznámení */
+    if (nativeAlerts()) { const k = JSON.stringify(this.delays(a)); if (nativeDl.get(a.id) !== k) { nativeDl.set(a.id, k); try { nativeAlertSet(a, alertText, this.delays(a)); } catch (_) {} } continue; }
     if (!a.srv && (!a._retry || now - a._retry > 5 * 6e4)) { a._retry = now; if (await this.sync(a)) continue; }
     if (a.srv || !('Notification' in window) || Notification.permission !== 'granted') continue;
     const s = this.state(a, now), f = a.f || (a.f = {}), g0 = a.legs[0];

@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+/* aplikace pro hodinky Wear OS: stejné applicationId a stejný podpis jako telefon (jinak si nevymění data) */
+def ks = System.getenv('MHDGO_KEYSTORE')
+
+android {
+    namespace 'cz.mhdgo.wear'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'cz.mhdgo.app'
+        minSdk 30
+        targetSdk 34
+        versionCode 2
+        versionName '2026.12.17'
+    }
+
+    signingConfigs {
+        if (ks) {
+            release {
+                storeFile file(ks)
+                storePassword System.getenv('MHDGO_KEYSTORE_PASS')
+                keyAlias System.getenv('MHDGO_KEY_ALIAS') ?: 'mhdgo'
+                keyPassword System.getenv('MHDGO_KEY_PASS') ?: System.getenv('MHDGO_KEYSTORE_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-wearable:18.2.0'
+}

@@ -163,6 +163,7 @@ public class MainActivity extends Activity {
             Context c = a.getApplicationContext();
             W.save(c, json);
             W.updateAll(c);
+            WearSync.send(c, json);
         }
 
         @JavascriptInterface public void alertSet(String id, String json) {
@@ -171,6 +172,14 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void alertCancel(String id) { Alerts.cancel(a.getApplicationContext(), id); }
+
+        /** "ok" / "no" – přesné budíky (bez nich chodí oznámení pozdě) */
+        @JavascriptInterface public String exactAlarms() { return Alerts.exactOk(a.getApplicationContext()) ? "ok" : "no"; }
+
+        @JavascriptInterface public void exactAlarmsAsk() {
+            if (android.os.Build.VERSION.SDK_INT < 31 || Alerts.exactOk(a)) return;
+            try { a.startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + a.getPackageName()))); } catch (Exception ignored) {}
+        }
 
         @JavascriptInterface public void alertTest(String title, String body) {
             a.askNotifications();

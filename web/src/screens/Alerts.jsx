@@ -5,6 +5,7 @@ import {Ic, Info, PageHead, Empty, Sheet, Chip, Brand} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 import {ALERTS, LEADS, alertId} from '../alerts.js';
+import {nativeAlerts, nativeExactOk, nativeExactAsk} from '../native.js';
 
 /* stav povolení oznámení: v aplikaci pro Android je řeší systém (oznámení naplánuje aplikace) */
 const notifPerm = () => 'Notification' in window ? Notification.permission : ALERTS.supported() ? 'granted' : 'unsupported';
@@ -76,6 +77,7 @@ export default function Alerts() {
   <div className="card">
    <div className="set-row"><span><b>Povolení</b><small>{perm === 'granted' ? 'povoleno' : perm === 'denied' ? 'zakázáno – povolte v nastavení prohlížeče u tohoto webu' : perm === 'unsupported' ? 'tento prohlížeč oznámení neumí' : 'zatím nepovoleno'}</small></span>
     {perm === 'default' ? <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Povolit</button> : null}</div>
+   {nativeAlerts() && !nativeExactOk() ? <div className="set-row"><span><b>Přesné časy</b><small>Telefon teď může oznámení odkládat. Povolte aplikaci „Budíky a připomenutí“, ať chodí přesně.</small></span><button className="btn sm" onClick={nativeExactAsk}>Povolit</button></div> : null}
    <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(notifPerm()); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
   </div>
  </div>;

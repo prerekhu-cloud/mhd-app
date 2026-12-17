@@ -48,10 +48,13 @@ function linesData() {
 
 async function stopsData() {
  const me = geo.me; if (!me) return [];
- const near = await C.nearestStops(me.lat, me.lon, 6, 1500), out = [];
+ /* víc zastávek (widget se posouvá; hodinky si z nich vyberou ty nejbližší ke své poloze) */
+ const near = await C.nearestStops(me.lat, me.lon, 12, 2000), out = [];
  for (const [dist, s] of near) {
-  const items = depsLong(s.g, null, 150);
-  out.push({name: s.name, dist: Math.round(dist), deps: items.map(x => ({...badge(x.d.L), h: D.shortName(D.headsign(x.d.p, x.d.j), x.d.L.city || ''), t: x.at}))});
+  const items = depsLong(s.g, null, 120);
+  /* živé zpoždění nejbližších odjezdů (v okamžiku synchronizace) – pro hodinky */
+  const live = new Map(); try { for (const y of C.depItems(s.g, {limit: 25})) if (y.x && y.x.d != null) live.set(y.d.p.i + ':' + y.d.j + ':' + y.d.day, Math.round(y.x.d)); } catch (_) {}
+  out.push({name: s.name, dist: Math.round(dist), lat: +s.lat.toFixed(5), lon: +s.lon.toFixed(5), deps: items.map(x => { const k = x.d.p.i + ':' + x.d.j + ':' + x.d.day, o = {...badge(x.d.L), h: D.shortName(D.headsign(x.d.p, x.d.j), x.d.L.city || ''), t: x.at}; if (live.has(k)) o.dl = live.get(k); return o; })});
  }
  return out;
 }
@@ -103,16 +106,31 @@ export function startWidgetSync() {
  window.mhdgoWidgetSync = () => syncWidgets('native');
 }
 
-/* upozornění na spojení v aplikaci pro Android: časy oznámení se naplánují v systému */
+/* upozornění na spojení v aplikaci pro Android: časy oznámení se naplánují v systému (přesné budíky).
+   Každé oznámení má čas události (systém ukazuje odpočet „za 4:32“ místo strnulého „za 5 min“)
+   a čas, kdy samo zmizí – po odjezdu / výstupu už nezůstane viset. Se živým zpožděním se plán posune. */
 export const nativeAlerts = () => !!(A() && A().alertSet);
-export function nativeAlertSet(a, alertText) {
- const nul = a.legs.map(() => null), out = [], now = Date.now();
- const add = (at, loud) => { if (at > now + 5000 && !out.some(o => Math.abs(o.at - at) < 30000)) { const s = alertText(a, at + 1000, nul); out.push({at, title: s.title, body: s.body, loud: !!loud}); } };
+const hmP = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
+export function nativeAlertSet(a, alertText, delays) {
+ const dl = delays || a.legs.map(() => null), out = [], now = Date.now(), sh = i => Math.max(0, Math.round(dl[i] || 0)) * 6e4;
+ const add = (at, when, until, loud, leg, kind) => {
+  if (!(at > now + 5000) || until < now || out.some(o => Math.abs(o.at - at) < 30000)) return;
+  const s = alertText(a, at + 1000, dl), d = dl[leg] != null ? Math.round(dl[leg]) : null, st = d == null ? '' : d <= 0 ? ' · včas' : ' · zpoždění ' + d + ' min';
+  const title = (kind === 'dep' ? (leg ? 'Přestup – odjezd ' : 'Odjezd ') : leg < a.legs.length - 1 ? 'Přestup ' : 'Výstup ') + hmP(when) + st;
+  out.push({at, when, until, title, body: s.body, loud: !!loud});
+ };
  const g0 = a.legs[0];
- add(g0.dep - (a.lead || 0) * 6e4, true);
- a.legs.forEach((g, i) => { if (!g.cont && (i || a.lead > 2)) add(g.dep - 6e4, true); if (a.exit) add(g.arr - 2 * 6e4, true); });
+ add(g0.dep + sh(0) - (a.lead || 0) * 6e4, g0.dep + sh(0), g0.dep + sh(0) + 9e4, true, 0, 'dep');
+ a.legs.forEach((g, i) => {
+  const dep = g.dep + sh(i), arr = g.arr + sh(i);
+  if (!g.cont && (i || a.lead > 2)) add(dep - 6e4, dep, dep + 9e4, true, i, 'dep');
+  if (a.exit) add(arr - 2 * 6e4, arr, arr + 3 * 6e4, true, i, 'arr');
+ });
  out.sort((x, y) => x.at - y.at);
  A().alertSet(a.id, JSON.stringify(out));
  return out.length;
 }
+/* přesné budíky (Android 12+): když je systém nepovolí, oznámení můžou chodit pozdě */
+export const nativeExactOk = () => { try { return !A() || !A().exactAlarms || A().exactAlarms() !== 'no'; } catch (_) { return true; } };
+export const nativeExactAsk = () => { try { A() && A().exactAlarmsAsk && A().exactAlarmsAsk(); } catch (_) {} };
 export function nativeAlertCancel(id) { if (A() && A().alertCancel) A().alertCancel(id); }
