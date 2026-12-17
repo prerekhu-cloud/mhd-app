@@ -31,11 +31,12 @@ async function offMatch(req) {
  return null;
 }
 async function dataFetch(req) {
+ if (req.cache === 'no-store') return fetch(req);           /* stahování pro offline režim: vždy ze sítě */
  const off = await offMatch(req).catch(() => null);
  if (off && self.navigator && self.navigator.onLine === false) return off;
  const net = fetch(req).then(r => {
   if (r.ok) { const c = r.clone(); if (off) caches.open(OFF).then(x => x.put((off.url || req.url).split('?')[0], c)); else caches.open(DATA).then(x => x.put(req, c)); }
-  else if (off) return off;
+  else if (off && r.status >= 500) return off;              /* 404 = soubor je jinde (aplikace zkusí další zdroj dat) */
   return r;
  });
  if (!off) return net.catch(() => caches.match(req).then(h => h || caches.match(req, {ignoreSearch: true})).then(h => h || Response.error()));

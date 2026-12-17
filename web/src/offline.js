@@ -20,7 +20,18 @@ export async function manifest(force) {
  man = await MG.fetchJSON('offline.json?v=' + Date.now().toString(36).slice(0, -5));
  return man;
 }
-const dataBase = () => MG._goodBase || MG.cfg.DATA[0];
+/* soubor z prvního zdroje dat, který ho má (web, jinak GitHub) – 404 = zkusit další zdroj */
+async function getFile(path) {
+ const order = MG._goodBase ? [MG._goodBase, ...MG.cfg.DATA.filter(b => b !== MG._goodBase)] : MG.cfg.DATA;
+ let err = null;
+ for (const b of order) {
+  try { const r = await fetch(b + path, {cache: 'no-store'}); if (r.ok) return {url: b + path, r}; if (r.status !== 404) err = Error('HTTP ' + r.status); }
+  catch (e) { err = e; }
+ }
+ if (err) throw err;
+ return null;   /* soubor neexistuje (např. adresy na některé písmeno) */
+}
+const sameFile = (u, p) => { const q = new URL(u).pathname, i = q.lastIndexOf('/data/'); return i >= 0 && q.slice(i + 6) === p; };
 
 /* doporučené oblasti: okres, kde uživatel je, a okresy oblíbených míst */
 export function suggestAreas() {
@@ -52,10 +63,8 @@ export async function offDownload(areas, opt) {
    while (i < todo.length) {
     const t = todo[i++];
     if (job.stop) return;
-    try {
-     const url = dataBase() + t.p, r = await fetch(url, {cache: 'no-store'});
-     if (r.ok) await c.put(url, r); else if (r.status !== 404) throw Error('HTTP ' + r.status);
-    } catch (e) { failed.add(t.a); job.err = String(e.message || e); }
+    try { const f = await getFile(t.p); if (f) await c.put(f.url, f.r); else if (t.a === 'base') throw Error('chybí ' + t.p); }
+    catch (e) { failed.add(t.a); job.err = String(e.message || e); }
     job.done += t.s; MG.emit('offline');
    }
   };
@@ -64,7 +73,8 @@ export async function offDownload(areas, opt) {
   if (!failed.has('base') && todo.some(t => t.a === 'base')) n.base = {built: m.built, d0: m.d0, nd: m.nd, at: Date.now()};
   for (const a of areas) if (!failed.has(a) && m.ok[a]) n.got[a] = m.built;
   /* oblasti, které uživatel odebral */
-  for (const a of n.areas) if (!areas.includes(a)) { const o = m.ok[a]; if (o) for (const f of o.f) await c.delete(dataBase() + f, {ignoreSearch: true}).catch(() => {}); delete n.got[a]; }
+  const gone = new Set(); for (const a of n.areas) if (!areas.includes(a)) { const o = m.ok[a]; if (o) o.f.forEach(f => gone.add(f)); delete n.got[a]; }
+  if (gone.size) for (const k of await c.keys()) if ([...gone].some(f => sameFile(k.url, f))) await c.delete(k).catch(() => {});
   /* stejné soubory z běžné mezipaměti dat pryč (zbytečně by zabíraly místo dvakrát) */
   try {
    const dc = await caches.open('mhdgo-data-v1'), mine = new Set(todo.map(t => t.p)), dp = u => { const q = new URL(u).pathname, i = q.lastIndexOf('/data/'); return i < 0 ? '' : q.slice(i + 6); };

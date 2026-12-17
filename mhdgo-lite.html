@@ -1041,9 +1041,8 @@ MG.jtsk = function(ex, ny, H){
   const stPats = Array.from({length: stArr.length}, () => []);
   pats.forEach((q, qi) => { for (let k = 0; k < q.seq.length; k++) stPats[q.seq[k]].push(qi * 1024 + k); });
   /* obec stanice (část názvu před čárkou) a jestli stanicí jede MHD – regionální linky se uvnitř města s MHD nepoužívají */
-  const cityOf = new Int32Array(stArr.length).fill(-1), mhdAt = new Uint8Array(stArr.length), cities = new Map();
+  const cityOf = new Int32Array(stArr.length).fill(-1), cities = new Map();
   stArr.forEach((g, i) => { const nm = (D.st.get(g) || {}).name || '', c = nm.indexOf(','); if (c > 0) { const k = nm.slice(0, c).trim(); let id = cities.get(k); if (id == null) cities.set(k, id = cities.size); cityOf[i] = id; } });
-  pats.forEach(q => { if (q.mhd) for (let k = 0; k < q.seq.length; k++) mhdAt[q.seq[k]] = 1; });
   /* pěší přesuny mezi blízkými stanicemi (mřížka ~400 m) */
   const lat = new Float64Array(stArr.length), lon = new Float64Array(stArr.length);
   stArr.forEach((g, i) => { const s = D.st.get(g); lat[i] = s.lat; lon[i] = s.lon; });
@@ -1056,14 +1055,29 @@ MG.jtsk = function(ex, ny, H){
     if (j === i) continue; const d = MG.dist(lat[i], lon[i], lat[j], lon[j]); if (d < 450) foot[i].push([j, Math.max(1, Math.ceil(d / WALK) + 1), d]);
    }
   }
-  net = {stIdx, stArr, pats, stPats, foot, lat, lon, cityOf, mhdAt, ver: D.pt.size};
+  net = {stIdx, stArr, pats, stPats, foot, lat, lon, cityOf, mhdDay: new Map(), mhdAt: null, ver: D.pt.size};
   return net;
  }
  R.net = () => (net && net.ver === D.pt.size) ? net : build();
  /* regionální (a dálková) linka jen mezi obcemi: nastoupit i vystoupit ve stejném městě, kde obě zastávky obsluhuje MHD,
     nedává smysl (Opava, Nemocnice → Východní nádraží linkou 241 místo trolejbusu) */
  let regRule = true;
- const regBad = (n, q, a, b) => regRule && q.reg && n.cityOf[a] >= 0 && n.cityOf[a] === n.cityOf[b] && n.mhdAt[a] && n.mhdAt[b];
+ /* zastávka „v MHD“ = v daný den z ní jede aspoň 16 spojů MHD (okrajové části měst s občasnou MHD jako Suché Lazce
+    nebo Milostovice obsluhují hlavně regionální linky – tam je regionální linka správná volba) */
+ const MHD_MIN = 16;
+ const mhdFor = (n, qday) => {
+  if (n.mhdDay.has(qday)) return n.mhdDay.get(qday);
+  const cnt = new Uint16Array(n.stArr.length);
+  for (const q of n.pats) {
+   if (!q.mhd) continue;
+   const T = q.p.T, nt = q.p.nt; let c = 0;
+   for (let j = 0; j < nt; j++) if (D.svcOn(T[3 * j + 2], qday)) c++;
+   if (c) for (let k = 0; k < q.seq.length; k++) cnt[q.seq[k]] = Math.min(65000, cnt[q.seq[k]] + c);
+  }
+  if (n.mhdDay.size > 4) n.mhdDay.clear();
+  n.mhdDay.set(qday, cnt); return cnt;
+ };
+ const regBad = (n, q, a, b) => regRule && q.reg && a !== b && n.cityOf[a] >= 0 && n.cityOf[a] === n.cityOf[b] && n.mhdAt && (n.mhdAt[a] >= MHD_MIN || n.mhdAt[b] >= MHD_MIN);
  R.regBad = (n, p, a, b) => { const q = n.pats.find(x => x.p === p); return !!q && regBad(n, q, a, b); };
  R.nearStations = (lat, lon, maxD) => {
   const n = R.net(), out = [];
@@ -1094,8 +1108,8 @@ MG.jtsk = function(ex, ny, H){
      const s = seq[i];
      if (trip) {
       const at = trip.base + p.arr[trip.prof][i];
-      if (D.canAlight(p, i) && at < Math.min(best[s], tgt) && !regBad(n, q, trip.bs, s)) {
-       tau[k][s] = at; best[s] = at; lab[k][s] = {p, j: trip.j, day: trip.d, prof: trip.prof, bi: trip.bi, ai: i, from: trip.bs}; newMarked.add(s);
+      if (D.canAlight(p, i) && at < Math.min(best[s], tgt) && !regBad(n, q, trip.bs, s) && !(trip.cs !== trip.bs && regBad(n, q, trip.cs, s))) {
+       tau[k][s] = at; best[s] = at; lab[k][s] = {p, j: trip.j, day: trip.d, prof: trip.prof, bi: trip.bi, ai: i, from: trip.bs, cs: trip.cs, reg: q.reg}; newMarked.add(s);
       }
      }
      const prev = tau[k - 1][s];
@@ -1125,7 +1139,14 @@ MG.jtsk = function(ex, ny, H){
         }
        }
       }
-      if (bestTrip && bestTrip !== trip) trip = bestTrip;
+      if (bestTrip && bestTrip !== trip) {
+       /* přestup z regionální linky na regionální (i s krátkou chůzí): pravidlo „ne regionálkou uvnitř města“ platí
+          od místa, kde cestující do regionálek nastoupil – jinak by ho obešlo rozdělení jízdy na dvě nebo výlet
+          regionálkou ven z města a stejnou linkou zpět (248 Stará silnice → Stěbořice → Zlatníky) */
+       let rl = lab0; if (rl && rl.walk && rl.from >= 0) rl = lab[k - 1][rl.from];
+       bestTrip.cs = q.reg && rl && rl.p && rl.reg ? (rl.cs != null ? rl.cs : rl.from) : s;
+       trip = bestTrip;
+      }
      }
     }
    }
@@ -1165,12 +1186,13 @@ MG.jtsk = function(ex, ny, H){
   return res;
  }
  /* veřejné API: hledání více spojení od času t */
- R.search = async (from, to, ymd, t, opt) => {
+ const searchOnce = async (from, to, ymd, t, opt) => {
   opt = opt || {};
   const oks = new Set([D.okresAt(from.lat, from.lon), D.okresAt(to.lat, to.lon)].filter(x => x >= 0));
   await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {}), D.loadNav()]));
   const n = R.net();
-  regRule = !opt.noReg;   /* výpočet níž běží bez přerušení (bez await), takže pravidlo platí jen pro toto hledání */
+  regRule = !opt.noReg;
+  n.mhdAt = mhdFor(n, D.dayIdx(ymd));   /* výpočet níž běží bez přerušení (bez await), takže pravidlo platí jen pro toto hledání */
   const qday = D.dayIdx(ymd);
   /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */
   const dFrom = new Map(), dTo = new Map();
@@ -1435,9 +1457,67 @@ MG.jtsk = function(ex, ny, H){
    if (results[0].dep - e0.dep > 8 && w0 <= 120 && (e0.arr < results[0].arr || (e0.arr <= results[0].arr + 30 && w0 <= 15))) { e0.early = true; results.unshift(e0); }
   }
   const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
-  /* bez regionálních linek uvnitř města nic nejede (MHD v noci nejezdí apod.) → hledat znovu i s nimi */
-  if (!results.length && !opt.noReg) return R.search(from, to, ymd, t, Object.assign({}, opt, {noReg: true}));
-  return {results: results.slice(0, want), n, src, dst, walkOnly, qday};
+  return {results: results.slice(0, want), n, src, dst, walkOnly, qday, want};
+ };
+
+ /* regionální linky uvnitř města: hledá se dvakrát – bez omezení (A) a bez regionálních jízd uvnitř města, kde aspoň na jednom
+    konci jezdí MHD (B). Spojení z A s takovou jízdou zůstane jen tam, kde MHD (B) kolem stejného odjezdu přijede
+    o víc než 15 minut později nebo nejede vůbec (v noci) – jinak má přednost MHD (Opava, Nemocnice → Východní nádraží trolejbusem,
+    ne linkou 241). Tvrdý zákaz by vedl k nesmyslům: přejet cíl regionálkou a vracet se MHD (Suché Lazce → Východní nádraží). */
+ const ridesN = c => c.legs.filter(l => !l.walk).length;
+ const isReg = l => { const k = (D.ln.get(l.p.l) || {}).k; return k === 'regio' || k === 'mezi'; };
+ /* regionální jízda začíná a končí ve stejném městě – sama, nebo jako výlet ven z města a zpět dalšími jízdami
+    (732 Chomutov → Jirkov a MHD zpět do Chomutova);
+    mhd = jen tam, kde aspoň na jednom konci jezdí MHD */
+ const regLoop = (n, c, mhd) => {
+  const L = c.legs.filter(l => !l.walk);
+  for (let i = 0; i < L.length; i++) {
+   if (!isReg(L[i])) continue;
+   const a = L[i].from, ca = n.cityOf[a]; if (ca < 0) continue;
+   for (let j = i; j < L.length; j++) {
+    const b = L[j].to;
+    if (b !== a && n.cityOf[b] === ca && (!mhd || (n.mhdAt && (n.mhdAt[a] >= MHD_MIN || n.mhdAt[b] >= MHD_MIN)))) return true;
+   }
+  }
+  return false;
+ };
+ const regIn = (n, c) => regLoop(n, c, true);
+ R.regIn = regIn;
+ R.search = async (from, to, ymd, t, opt) => {
+  opt = opt || {};
+  const oA = Object.assign({}, opt, {noReg: true});
+  const A = await searchOnce(from, to, ymd, t, oA);
+  if (opt.noReg || !A.results.some(c => regIn(A.n, c))) return A;
+  const B = await searchOnce(from, to, ymd, t, Object.assign({}, opt, {noReg: false}));
+  const n = A.n, want = A.want || 5, regCity = c => regLoop(n, c, false);
+  let As = A.results.slice();
+  const merge = () => {
+   const all = []; for (const c of B.results.concat(As)) if (!all.some(x => x.key === c.key)) all.push(c);
+   /* „MHD varianta“ = bez regionální jízdy uvnitř jednoho města (ani na okraji, kde MHD jezdí málo) */
+   const mhdAlt = all.filter(b => !regCity(b));
+   /* regionálka uvnitř města s MHD jen tam, kde MHD do 20 minut od jejího odjezdu nejede
+      nebo přijede o víc než 15 minut později (v noci, okrajové části) */
+   let out = all.filter(c => !regIn(n, c) || !mhdAlt.some(b => Math.abs(b.dep - c.dep) <= 20 && b.arr <= c.arr + 15));
+   /* z hledání bez regionálek uvnitř města vyřadit nesmysly typu „přejet cíl regionálkou a vrátit se MHD“,
+      když existuje jiná rozumná varianta */
+   if (out.some(x => !regCity(x))) out = out.filter(b => !regCity(b) || As.some(a => a.key === b.key));
+   /* bez spojení, která jiné přebije (odjede stejně nebo později, přijede stejně nebo dřív, ne víc přestupů) */
+   const keep = out.filter(x => x.early || !out.some(y => y !== x && y.dep >= x.dep && y.arr <= x.arr && ridesN(y) <= ridesN(x) && (y.dep > x.dep || y.arr < x.arr || ridesN(y) < ridesN(x))));
+   keep.sort((a, b) => (a.early ? -1 : 0) - (b.early ? -1 : 0) || a.dep - b.dep || a.arr - b.arr);
+   return keep;
+  };
+  let keep = merge();
+  /* MHD nahradila víc regionálek, než kolik spojů zbylo (průmyslová zóna, kam MHD jezdí jen na směny):
+     dohledat další spoje za posledním odjezdem, ať nabídka nemá několikahodinovou díru */
+  for (let r = 0; r < 2 && keep.length < want && As.length >= want; r++) {
+   const t2 = Math.max(...As.map(c => c.dep)) + 1;
+   if (t2 >= 1440) break;
+   const A2 = await searchOnce(from, to, ymd, t2, oA);
+   const add = A2.results.filter(c => !c.early && c.dep >= t2 - .01 && !As.some(a => a.key === c.key));
+   if (!add.length) break;
+   As = As.concat(add); keep = merge();
+  }
+  return Object.assign({}, A, {results: keep.slice(0, want)});
  };
 })();
 
