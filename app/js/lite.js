@@ -383,7 +383,7 @@
    prev = l;
   }
   if (c.egress > 0) h += '<div class="st walk"><span class="st-rail"></span><div class="st-b"><i class="fa-solid fa-flag-checkered"></i> Pěšky ' + c.egress + ' min do cíle ' + H(r.to.name) + '</div></div>';
-  h += '<div class="pl-note">Podle jízdního řádu CIS JŘ' + (LV.on ? '; zpoždění ze živých poloh vozidel (~ = odhad z polohy)' : '') + '.</div></div>';
+  h += '<div class="pl-note">Podle jízdního řádu CIS JŘ' + (LV.on ? '; zpoždění ze živých poloh vozidel („asi“ = odhad z polohy)' : '') + '.</div></div>';
   return h;
  }
 

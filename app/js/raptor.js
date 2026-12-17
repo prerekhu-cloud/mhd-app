@@ -16,10 +16,15 @@
    if (!ok) continue;
    /* maximální odjezdový posun na každé zastávce (pro hledání spoje) */
    const mx = new Int16Array(p.s.length); for (const dp of p.dep) for (let k = 0; k < dp.length; k++) if (dp[k] > mx[k]) mx[k] = dp[k];
-   pats.push({p, seq, mx, train: (D.ln.get(p.l) || {}).k === 'vlak'});
+   const lk = (D.ln.get(p.l) || {}).k;
+   pats.push({p, seq, mx, train: lk === 'vlak', reg: lk === 'regio' || lk === 'mezi', mhd: lk === 'mhd' || lk === 'trol' || lk === 'tram' || lk === 'metro'});
   }
   const stPats = Array.from({length: stArr.length}, () => []);
   pats.forEach((q, qi) => { for (let k = 0; k < q.seq.length; k++) stPats[q.seq[k]].push(qi * 1024 + k); });
+  /* obec stanice (část názvu před čárkou) a jestli stanicí jede MHD – regionální linky se uvnitř města s MHD nepoužívají */
+  const cityOf = new Int32Array(stArr.length).fill(-1), mhdAt = new Uint8Array(stArr.length), cities = new Map();
+  stArr.forEach((g, i) => { const nm = (D.st.get(g) || {}).name || '', c = nm.indexOf(','); if (c > 0) { const k = nm.slice(0, c).trim(); let id = cities.get(k); if (id == null) cities.set(k, id = cities.size); cityOf[i] = id; } });
+  pats.forEach(q => { if (q.mhd) for (let k = 0; k < q.seq.length; k++) mhdAt[q.seq[k]] = 1; });
   /* pěší přesuny mezi blízkými stanicemi (mřížka ~400 m) */
   const lat = new Float64Array(stArr.length), lon = new Float64Array(stArr.length);
   stArr.forEach((g, i) => { const s = D.st.get(g); lat[i] = s.lat; lon[i] = s.lon; });
@@ -32,10 +37,15 @@
     if (j === i) continue; const d = MG.dist(lat[i], lon[i], lat[j], lon[j]); if (d < 450) foot[i].push([j, Math.max(1, Math.ceil(d / WALK) + 1), d]);
    }
   }
-  net = {stIdx, stArr, pats, stPats, foot, lat, lon, ver: D.pt.size};
+  net = {stIdx, stArr, pats, stPats, foot, lat, lon, cityOf, mhdAt, ver: D.pt.size};
   return net;
  }
  R.net = () => (net && net.ver === D.pt.size) ? net : build();
+ /* regionální (a dálková) linka jen mezi obcemi: nastoupit i vystoupit ve stejném městě, kde obě zastávky obsluhuje MHD,
+    nedává smysl (Opava, Nemocnice → Východní nádraží linkou 241 místo trolejbusu) */
+ let regRule = true;
+ const regBad = (n, q, a, b) => regRule && q.reg && n.cityOf[a] >= 0 && n.cityOf[a] === n.cityOf[b] && n.mhdAt[a] && n.mhdAt[b];
+ R.regBad = (n, p, a, b) => { const q = n.pats.find(x => x.p === p); return !!q && regBad(n, q, a, b); };
  R.nearStations = (lat, lon, maxD) => {
   const n = R.net(), out = [];
   for (let i = 0; i < n.stArr.length; i++) { const dy = Math.abs(n.lat[i] - lat) * 111000; if (dy > maxD) continue; const d = MG.dist(lat, lon, n.lat[i], n.lon[i]); if (d < maxD) out.push([i, d]); }
@@ -65,7 +75,7 @@
      const s = seq[i];
      if (trip) {
       const at = trip.base + p.arr[trip.prof][i];
-      if (D.canAlight(p, i) && at < Math.min(best[s], tgt)) {
+      if (D.canAlight(p, i) && at < Math.min(best[s], tgt) && !regBad(n, q, trip.bs, s)) {
        tau[k][s] = at; best[s] = at; lab[k][s] = {p, j: trip.j, day: trip.d, prof: trip.prof, bi: trip.bi, ai: i, from: trip.bs}; newMarked.add(s);
       }
      }
@@ -141,6 +151,7 @@
   const oks = new Set([D.okresAt(from.lat, from.lon), D.okresAt(to.lat, to.lon)].filter(x => x >= 0));
   await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {}), D.loadNav()]));
   const n = R.net();
+  regRule = !opt.noReg;   /* výpočet níž běží bez přerušení (bez await), takže pravidlo platí jen pro toto hledání */
   const qday = D.dayIdx(ymd);
   /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */
   const dFrom = new Map(), dTo = new Map();
@@ -200,7 +211,7 @@
    let best = null;
    for (const code of n.stPats[fromS]) {
     const q = n.pats[(code / 1024) | 0], i = code % 1024, p = q.p, T = p.T;
-    if (!D.canBoard(p, i)) continue;
+    if (!D.canBoard(p, i) || regBad(n, q, fromS, toS)) continue;
     let k = -1; for (let x = i + 1; x < q.seq.length; x++) if (q.seq[x] === toS && D.canAlight(p, x)) { k = x; break; }
     if (k < 0) continue;
     const lim = q.train ? limT : limB;
@@ -297,8 +308,15 @@
      – s menším počtem přestupů přijede nejvýš o 3 minuty později,
      – s více přestupy ušetří (pozdější odjezd + dřívější příjezd) víc než 5 minut za každý přestup navíc */
   const rides = c => c.legs.filter(l => !l.walk).length;
+  /* chůze celkem (k první zastávce, přestupy, od poslední zastávky do cíle) */
+  const walkT = c => (c.legs[0].walk ? 0 : (c.acc && c.acc[1]) || 0) + c.legs.reduce((x, l) => x + (l.walk ? l.dur || 0 : 0), 0) + (c.egress || 0);
+  /* spojení, které odjíždí nejvýš o 3 minuty dřív, se stejně nebo méně přestupy a stejně nebo méně chůze,
+     a přijede výrazně dřív (o 1 min + 2 min za každou minutu dřívějšího odjezdu), je lepší
+     (201 ze Zem. tech. školy 5:42 → 6:01 proti 202 z Purkyňovy 5:44 → 6:07 s delší chůzí na obou koncích) */
+  const softDom = (b, a) => { const dd = a.dep - b.dep; return b !== a && dd > 0 && dd <= 3 && rides(b) <= rides(a) && walkT(b) <= walkT(a) + 1 && b.arr <= a.arr - 1 - 2 * dd; };
   const dom = (b, a) => {
-   if (b === a || b.dep < a.dep) return false;
+   if (b === a) return false;
+   if (b.dep < a.dep) return softDom(b, a);
    const rb = rides(b), ra = rides(a);
    if (rb < ra) return b.arr <= a.arr + 3;
    if (rb === ra) return b.arr <= a.arr && (b.dep > a.dep || b.arr < a.arr);
@@ -374,7 +392,7 @@
       (např. každých 15 minut přímá 201 ze Zem. tech. školy vedle 204 z bližší Englišovy) */
    for (const c of alt) {
     if (results.some(x => x.key === c.key)) continue;
-    if (!results.some(b => b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c)) && !alt.some(b => b !== c && b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c) && (b.dep > c.dep || b.arr < c.arr || rides(b) < rides(c)))) results.push(c);
+    if (!results.some(b => (b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c)) || softDom(b, c)) && !alt.some(b => b !== c && b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c) && (b.dep > c.dep || b.arr < c.arr || rides(b) < rides(c)))) results.push(c);
    }
   } else { results = collect(src); early0 = early; }
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
@@ -398,6 +416,8 @@
    if (results[0].dep - e0.dep > 8 && w0 <= 120 && (e0.arr < results[0].arr || (e0.arr <= results[0].arr + 30 && w0 <= 15))) { e0.early = true; results.unshift(e0); }
   }
   const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
+  /* bez regionálních linek uvnitř města nic nejede (MHD v noci nejezdí apod.) → hledat znovu i s nimi */
+  if (!results.length && !opt.noReg) return R.search(from, to, ymd, t, Object.assign({}, opt, {noReg: true}));
   return {results: results.slice(0, want), n, src, dst, walkOnly, qday};
  };
 })();

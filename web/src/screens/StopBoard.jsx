@@ -124,6 +124,6 @@ export default function StopBoard({g, near: nearMode}) {
      {op ? <TripStops d={d} dl={dl} ymd={day} /> : null}
     </div>; })}
   </div>}
-  <Info label="Odkud jsou data">Jízdní řády CIS JŘ. Zpoždění ze živých poloh vozidel (~ = odhad z polohy). <a href={'https://idos.cz/vlakyautobusymhdvse/odjezdy/?f=' + encodeURIComponent(s.name)} target="_blank" rel="noopener">Ověřit v IDOS</a></Info>
+  <Info label="Odkud jsou data">Jízdní řády CIS JŘ. Zpoždění ze živých poloh vozidel („asi“ = odhad z polohy).</Info>
  </div>;
 }

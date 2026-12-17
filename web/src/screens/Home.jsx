@@ -8,21 +8,38 @@ import {useMGEvent, useNow, useStored} from '../hooks.js';
 import Counter from '../bits/Counter.jsx';
 import SplitText from '../bits/SplitText.jsx';
 import SpotlightCard from '../bits/SpotlightCard.jsx';
+import {townAt} from '../towns.js';
 import {favLines, favConns, FavLineCard, FavConnCard, StopDepRows} from './FavExtra.jsx';
 
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 const DOW = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
 export const Arrow = ({className}) => <svg className={'arrow ' + (className || '')} viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 17.5 17.5 6.5M8.5 6.5h9v9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
+/* obec (město nebo vesnice), ve které uživatel je – podle nejbližších zastávek, bez internetu */
+let townMemo = null;
+function useMyTown() {
+ useMGEvent('me');
+ const [t, setT] = useState(() => townMemo && townMemo.city);
+ const me = geo.me;
+ useEffect(() => {
+  if (!me) return;
+  if (townMemo && MG.dist(me.lat, me.lon, townMemo.lat, townMemo.lon) < 300) { setT(townMemo.city); return; }
+  let live = true;
+  townAt(me.lat, me.lon).then(r => { if (!r || !r.city) return; townMemo = {lat: me.lat, lon: me.lon, city: r.city}; if (live) setT(r.city); }).catch(() => {});
+  return () => { live = false; };
+ }, [me && Math.round(me.lat * 300), me && Math.round(me.lon * 200)]);
+ return me ? t : null;
+}
+
 /* hlavička úvodu (podle přiloženého obrázku): velké tenké verzálky „Kam jedete?“; na telefonu na výšku jen malá, aby bylo hned vidět hledání a zastávky */
 function Hero() {
  const nav = useNav(); useNow(1000); useMGEvent('wx');
- const p = MG.pragueParts(MG.now()), w = MG.app.wx;
+ const p = MG.pragueParts(MG.now()), w = MG.app.wx, town = useMyTown();
  const dow = DOW[new Date(p.ymd + 'T12:00:00Z').getUTCDay()];
  return <section className="hero" aria-label="Kam jedete?">
-  <div className="hero-mini"><span>{dow} {p.d}. {p.mo}.</span><b>{p.h}:{MG.pad(p.mi)}</b>{w ? <button onClick={() => nav.open('wx')} style={{color: 'inherit', letterSpacing: 'inherit', fontSize: 'inherit'}}><Ic n={w.ic} /> {w.t} °C</button> : null}</div>
+  <div className="hero-mini"><span>{dow} {p.d}. {p.mo}.</span><b>{p.h}:{MG.pad(p.mi)}</b>{town ? <span className="hero-town"><Ic n="fa-location-dot" /> {town}</span> : null}{w ? <button onClick={() => nav.open('wx')} style={{color: 'inherit', letterSpacing: 'inherit', fontSize: 'inherit'}}><Ic n={w.ic} /> {w.t} °C</button> : null}</div>
   <div className="hero-top">
-   <span>{dow} {p.d}. {p.mo}.</span>
+   <span>{dow} {p.d}. {p.mo}.</span>{town ? <span className="hero-town"><Ic n="fa-location-dot" /> {town}</span> : null}
    <button className="hero-arrow" onClick={() => nav.setTab('search')} aria-label="Hledat spojení" title="Hledat spojení"><Arrow /></button>
   </div>
   <SplitText text={greet()} tag="div" className="hero-hi" delay={35} duration={.7} effect="rise" textAlign="left" trigger="load" />

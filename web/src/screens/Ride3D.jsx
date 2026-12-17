@@ -1,0 +1,175 @@
+/* Jízda vozidlem ve 3D mapě (jako v OpavaGO): vozidlo jede po skutečné trase spoje od místa, kde právě je,
+   kamera ho sleduje zezadu (joystick otáčí pohledem kolem vozidla), u zastávek zpomalí a chvíli stojí.
+   Panel: příští zastávka, vzdálenost, průběh, seznam zastávek s přestupy, trolejbus ukáže stav sběračů. */
+import React, {useEffect, useRef, useState} from 'react';
+import {MG, D, fmtDist, shortName} from '../core.js';
+import {Ic, LineBadge} from '../ui.jsx';
+import {rideGeometry} from '../routes.js';
+import {modelOf} from './Map3D.jsx';
+import {loadWires} from '../trolej.js';
+
+export const RIDE_V = 11.5;                         /* m/s, asi 41 km/h jako v OpavaGO */
+export const RIDE_VIEW = {pitch: 66, zoom: 19.1};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let actx = null;
+function chime() {
+ try {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const c = actx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+  o.type = 'sine'; o.frequency.setValueAtTime(880, t); o.frequency.exponentialRampToValueAtTime(660, t + .18);
+  g.gain.setValueAtTime(1e-4, t); g.gain.exponentialRampToValueAtTime(.18, t + .02); g.gain.exponentialRampToValueAtTime(1e-4, t + .32);
+  o.connect(g); g.connect(c.destination); o.start(); o.stop(t + .34);
+ } catch (_) {}
+}
+const say = (t) => { try { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'cs-CZ'; u.rate = 1; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} };
+
+/* trasa s kumulovanými délkami: bod v libovolné vzdálenosti od začátku */
+function track(pts) {
+ const cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+ return {pts, cd, total: cd[cd.length - 1] || 0, i: 0};
+}
+function pointAt(T, d) {
+ const n = T.pts.length; if (n < 2) return T.pts[0];
+ d = clamp(d, 0, T.total); let i = Math.min(T.i, n - 2);
+ while (i > 0 && T.cd[i] > d) i--; while (i < n - 2 && T.cd[i + 1] < d) i++; T.i = i;
+ const a = T.pts[i], b = T.pts[i + 1], L = T.cd[i + 1] - T.cd[i], f = L ? (d - T.cd[i]) / L : 0;
+ return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+/* kde na trase vozidlo je: průmět jeho polohy na úsek mezi poslední a příští zastávkou (jinak na celou trasu) */
+function startDist(T, stops, it) {
+ const pos = it.pos; if (!pos || pos.end || !isFinite(it.lat)) return stops[0] ? stops[0].dist : 0;
+ const i0 = stops.findIndex(s => s.k === pos.k), a = i0 >= 0 ? stops[i0].x : 0, b = i0 >= 0 && stops[i0 + 1] ? stops[i0 + 1].x : T.pts.length - 1;
+ const kx = Math.cos(it.lat * Math.PI / 180) * 111320, ky = 110540;
+ let bd = 1e12, best = i0 >= 0 ? stops[i0].dist : 0;
+ for (let i = Math.max(0, a); i < Math.min(b, T.pts.length - 1); i++) {
+  const p = T.pts[i], q = T.pts[i + 1], ax = (p[1] - it.lon) * kx, ay = (p[0] - it.lat) * ky, dx = (q[1] - p[1]) * kx, dy = (q[0] - p[0]) * ky, L2 = dx * dx + dy * dy;
+  const t = L2 ? clamp(-(ax * dx + ay * dy) / L2, 0, 1) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+  if (d < bd) { bd = d; best = T.cd[i] + t * (T.cd[i + 1] - T.cd[i]); }
+ }
+ return pos.at && i0 >= 0 ? stops[i0].dist : best;
+}
+const nextIdx = (stops, d) => { const i = stops.findIndex(s => s.dist > d + .5); return i < 0 ? stops.length - 1 : i; };
+
+export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}) {
+ const R = useRef(null), listRef = useRef(null);
+ const [, setT] = useState(0), [ready, setReady] = useState(false), [err, setErr] = useState(''), [open, setOpen] = useState(() => (typeof innerWidth === 'number' ? innerWidth >= 760 : true));
+ const L_ = it.L, p = it.p, trol = L_ && L_.k === 'trol';
+ useEffect(() => {
+  let alive = true, raf = 0, iv = 0, m = null; const offs = [];
+  const on = (ev, f) => { m.on(ev, f); offs.push([ev, f]); };
+  (async () => {
+   const gm = await rideGeometry(p, 0, p.s.length - 1, 1500); if (!alive) return;
+   const T = track(gm.pts); if (T.total < 20 || gm.stops.length < 2) throw Error('Trasa spoje není k dispozici.');
+   const stops = gm.stops.map(s => ({...s, dist: T.cd[clamp(s.x, 0, T.cd.length - 1)]}));
+   for (let i = 1; i < stops.length; i++) if (stops[i].dist < stops[i - 1].dist) stops[i].dist = stops[i - 1].dist;
+   if (trol) loadWires().catch(() => {});
+   /* počkat na 3D mapu (po přepnutí z 2D se teprve načítá) */
+   for (let k = 0; alive && k < 200; k++) { m = getMap(); if (m && m.getSource && m.getSource('vr')) break; m = null; await new Promise(ok => setTimeout(ok, 150)); }
+   if (!alive) return; if (!m) throw Error('3D mapa se nenačetla.');
+   const d0 = startDist(T, stops, it), p0 = pointAt(T, d0), pa = pointAt(T, d0 - 8), pb = pointAt(T, d0 + 12), hd0 = MG.bearing(pa[0], pa[1], pb[0], pb[1]);
+   const r = R.current = {T, stops, d: d0, next: nextIdx(stops, d0), mult: 1, paused: false, follow: true, yaw: 0, pitch: RIDE_VIEW.pitch, zoom: RIDE_VIEW.zoom, sb: hd0,
+    dwell: 0, done: false, sound: false, up: true, hold: performance.now() + 1700, t: 0, lastTrim: 0, pos: p0, model: ''};
+   m._riding = true; m._hide = it.key; m._tick && m._tick();
+   const fromK = (i) => Math.max(0, stops[Math.max(0, i - 1)].k);
+   r.route = () => { const q = pointAt(r.T, r.d + 14); setRoute(fromK(r.next), q[0], q[1]); };
+   r.route();
+   m.flyTo({center: [p0[1], p0[0]], zoom: r.zoom, pitch: r.pitch, bearing: hd0, duration: 1600, essential: true});
+   /* ruční posun mapy = volný pohled; otočení / náklon / přiblížení prsty se přenese do pohledu za vozidlem */
+   on('dragstart', e => { if (e.originalEvent && r.follow) { r.follow = false; setT(x => x + 1); } });
+   on('zoom', e => { if (e.originalEvent) r.zoom = clamp(m.getZoom(), 15.5, 20.8); });
+   on('pitch', e => { if (e.originalEvent) r.pitch = clamp(m.getPitch(), 20, 84); });
+   on('rotate', e => { if (e.originalEvent) r.yaw = (m.getBearing() - r.sb + 360) % 360; });
+   ctl.current = {
+    turn(x, y) { if (!r.follow) return false; r.yaw = (r.yaw + x * 2.6 + 360) % 360; r.pitch = clamp(r.pitch - y * 1.6, 20, 84); return true; },
+    zoom(dz) { if (!r.follow) return false; r.zoom = clamp(r.zoom + dz * .8, 15.5, 20.8); return true; },
+   };
+   const announce = () => {
+    if (!r.sound) return; const s = r.stops[r.next]; if (!s) return;
+    say((r.next === r.stops.length - 1 ? 'Příští zastávka, konečná: ' : 'Příští zastávka: ') + shortName(s.name, L_.city) + (s.req && r.next < r.stops.length - 1 ? ', na znamení.' : '.'));
+   };
+   r.announce = announce;
+   const loop = (now) => {
+    if (!alive) return;
+    const dt = Math.min(.25, r.t ? (now - r.t) / 1000 : 0); r.t = now;
+    if (now > r.hold && !r.paused && !r.done) {
+     if (r.dwell > 0) { r.dwell -= dt * r.mult; if (r.dwell <= 0) announce(); }
+     else {
+      const nx = r.stops[r.next], pv = r.stops[r.next - 1];
+      const toN = nx ? nx.dist - r.d : 1e9, fromP = pv ? r.d - pv.dist : 1e9;
+      /* rozjezd a brzdění u zastávek */
+      const slow = clamp(Math.min(toN, fromP) / 38, .22, 1);
+      r.d += RIDE_V * r.mult * slow * dt;
+      if (nx && r.d >= nx.dist - .3) {
+       r.d = nx.dist; if (r.sound) chime();
+       if (r.next >= r.stops.length - 1) { r.done = true; if (r.sound) say('Konečná zastávka. Prosíme, vystupte.'); }
+       else { r.next++; r.dwell = 2.4; }
+       setT(x => x + 1);
+      }
+      if (r.d >= r.T.total) { r.d = r.T.total; r.done = true; }
+     }
+    }
+    const q = pointAt(r.T, r.d), a = pointAt(r.T, r.d - 8), b = pointAt(r.T, r.d + 12);
+    const hd = MG.dist(a[0], a[1], b[0], b[1]) > 1 ? MG.bearing(a[0], a[1], b[0], b[1]) : r.hd || hd0; r.hd = hd; r.pos = q;
+    const mid = modelOf(L_, p, {id: '__ride', lat: q[0], lon: q[1]});
+    r.up = !!mid && /-up$/.test(mid); if (mid !== r.model) { r.model = mid; setT(x => x + 1); }
+    if (mid) m._rideSet({m: mid, lat: q[0], lon: q[1], hd});
+    if (r.follow && now > r.hold) {
+     const diff = ((hd - r.sb + 540) % 360) - 180; r.sb = (r.sb + diff * Math.min(1, dt * 3.2) + 360) % 360;
+     try { m.jumpTo({center: [q[1], q[0]], bearing: (r.sb + r.yaw) % 360, pitch: r.pitch, zoom: r.zoom}); } catch (_) {}
+    }
+    /* trasa před vozidlem se zkracuje */
+    if (now - r.lastTrim > 500) { r.lastTrim = now; const tr = trim.current, f = pointAt(r.T, r.d + 14); if (tr && tr.key === '__ride') tr.upd({lat: f[0], lon: f[1]}); }
+    raf = requestAnimationFrame(loop);
+   };
+   raf = requestAnimationFrame(loop);
+   iv = setInterval(() => setT(x => x + 1), 400);
+   setReady(true);
+  })().catch(e => { if (alive) setErr(e.message || String(e)); });
+  return () => {
+   alive = false; cancelAnimationFrame(raf); clearInterval(iv); ctl.current = null;
+   try { speechSynthesis.cancel(); } catch (_) {}
+   const mm = m || getMap(); if (mm) { offs.forEach(([ev, f]) => mm.off(ev, f)); mm._riding = false; mm._hide = null; mm._rideSet && mm._rideSet(null); mm._tick && mm._tick(); }
+  };
+ }, [it.key]);
+ const r = R.current;
+ /* aktuální zastávka v seznamu */
+ useEffect(() => { const e = listRef.current && listRef.current.querySelector('.ta.next'); if (e) e.scrollIntoView({block: 'center', behavior: 'smooth'}); }, [r && r.next, open, ready]);
+ const head = D.headsign(p, it.j);
+ const stopEv = e => e.stopPropagation();
+ if (err) return <div className="rdp glass" onPointerDown={stopEv}><div className="rd-h"><LineBadge L={L_} p={p} j={it.j} big icon /><div className="vp-t"><small>Jízda vozidlem</small><b>{err}</b></div><button className="ib sm" onClick={onEnd} aria-label="Ukončit jízdu"><Ic n="fa-xmark" /></button></div></div>;
+ if (!r || !ready) return <div className="rdp glass" onPointerDown={stopEv}><div className="rd-h"><LineBadge L={L_} p={p} j={it.j} big icon /><div className="vp-t"><small>Jízda vozidlem</small><b><span className="spin" /> Připravuji trasu…</b></div><button className="ib sm" onClick={onEnd} aria-label="Ukončit jízdu"><Ic n="fa-xmark" /></button></div></div>;
+ const last = r.stops.length - 1, nx = r.stops[r.next], rem = Math.max(0, (nx ? nx.dist : 0) - r.d), pct = clamp(r.d / Math.max(1, r.stops[last].dist) * 100, 0, 100);
+ const label = r.done ? 'Cíl' : r.dwell > 0 ? 'Stojí v zastávce' : r.next === last ? 'Konečná zastávka' : 'Příští zastávka';
+ const curName = r.dwell > 0 && r.stops[r.next - 1] ? r.stops[r.next - 1].name : r.done ? r.stops[last].name : nx && nx.name;
+ const jump = (i) => { r.d = Math.max(0, r.stops[i].dist - (i ? 60 : 0)); r.next = nextIdx(r.stops, r.d); r.done = false; r.dwell = 0; r.T.i = 0; r.follow = true; r.route(); setT(x => x + 1); };
+ return <div className={'rdp glass' + (open ? ' open' : '')} onPointerDown={stopEv} onClick={stopEv} onWheel={stopEv}>
+  <div className="rd-h">
+   <LineBadge L={L_} p={p} j={it.j} big icon />
+   <div className="vp-t"><small>Jízda vozidlem</small><b>→ {head}</b></div>
+   <button className="ib sm" onClick={() => setOpen(v => !v)} aria-label={open ? 'Skrýt zastávky' : 'Zobrazit zastávky'} aria-expanded={open}><Ic n={open ? 'fa-chevron-up' : 'fa-list-ul'} /></button>
+   <button className="ib sm" onClick={onEnd} aria-label="Ukončit jízdu" title="Ukončit jízdu"><Ic n="fa-xmark" /></button>
+  </div>
+  <div className="rd-next">
+   <small>{label}</small>
+   <b>{shortName(curName || '', L_.city)}{(r.dwell > 0 ? r.stops[r.next - 1] : nx) && (r.dwell > 0 ? r.stops[r.next - 1] : nx).req && !r.done ? <Ic n="fa-hand" s="regular" className="rd-req" /> : null}</b>
+   {!r.done && r.dwell <= 0 ? <span className="num">{fmtDist(rem)}</span> : null}
+  </div>
+  <div className="rd-bar" style={{'--lc': L_.c}}><i style={{width: pct.toFixed(1) + '%'}} /></div>
+  {trol ? <div className={'rd-wire' + (r.up ? ' up' : '')}><Ic n="fa-bolt" /> {r.up ? 'Pod trolejí – sběrače nahoře' : 'Úsek bez trolejí – sběrače dole, jede na baterie'}</div> : null}
+  {open ? <div className="vt-list trip-all rd-list" ref={listRef} data-lenis-prevent>{r.stops.map((s, i) => {
+   const past = i < r.next - (r.dwell > 0 ? 1 : 0) || r.done, cur = !r.done && (r.dwell > 0 ? i === r.next - 1 : i === r.next);
+   const tl = D.stLines(s.st).filter(x => x.i !== L_.i).slice(0, 6);
+   return <button key={i} className={'ta ride' + (past && !cur ? ' past' : '') + (i === 0 ? ' on' : '') + (i === last ? ' off' : '') + (cur ? ' next' : '')} style={{'--lc': L_.c}} onClick={() => jump(i)} title="Jet od této zastávky">
+    <span className="ta-dot" /><span className="ta-n">{shortName(s.name, L_.city)}{s.req && i < last ? <Ic n="fa-hand" s="regular" className="rd-req" /> : null}{tl.length ? <span className="rd-tl">{tl.map(x => <LineBadge key={x.i} L={x} />)}</span> : null}</span>
+    {i === last ? <Ic n="fa-flag-checkered" /> : null}
+   </button>;
+  })}</div> : null}
+  <div className="rd-ctl">
+   <button className={r.paused ? 'on' : ''} onClick={() => { r.paused = !r.paused; setT(x => x + 1); }} aria-label={r.paused ? 'Pokračovat' : 'Pauza'} title={r.paused ? 'Pokračovat' : 'Pauza'}><Ic n={r.paused ? 'fa-play' : 'fa-pause'} /></button>
+   <button className={r.mult === 2 ? 'on' : ''} onClick={() => { r.mult = r.mult === 2 ? 1 : 2; setT(x => x + 1); }} title={r.mult === 2 ? 'Zpomalit na 1×' : '2× rychleji'} aria-label="Rychlost jízdy"><b>{r.mult === 2 ? '2×' : '1×'}</b></button>
+   <button className={r.follow ? 'on' : ''} onClick={() => { r.follow = !r.follow; if (r.follow) { r.yaw = 0; r.pitch = RIDE_VIEW.pitch; r.zoom = RIDE_VIEW.zoom; } setT(x => x + 1); }} title={r.follow ? 'Kamera sleduje vozidlo' : 'Volný pohled – klepnutím sledovat'} aria-label="Sledovat vozidlo"><Ic n="fa-location-crosshairs" /></button>
+   <button className={r.sound ? 'on' : ''} onClick={() => { r.sound = !r.sound; if (r.sound) { chime(); r.announce && r.announce(); } else { try { speechSynthesis.cancel(); } catch (_) {} } setT(x => x + 1); }} title="Hlášení zastávek" aria-label="Hlášení zastávek"><Ic n={r.sound ? 'fa-volume-high' : 'fa-volume-xmark'} /></button>
+   <button onClick={() => jump(0)} title="Od začátku" aria-label="Od začátku"><Ic n="fa-rotate-left" /></button>
+   {onOther ? <button onClick={onOther} title="Jiné vozidlo" aria-label="Jiné vozidlo"><Ic n="fa-shuffle" /></button> : null}
+  </div>
+ </div>;
+}

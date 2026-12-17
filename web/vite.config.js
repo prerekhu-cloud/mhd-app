@@ -10,8 +10,8 @@ import {viteSingleFile} from 'vite-plugin-singlefile';
 const tokFile = new URL('../app/.mapbox-token', import.meta.url);
 const TOKEN = process.env.MHDGO_WITH_TOKEN ? (process.env.MAPBOX_TOKEN || (fs.existsSync(tokFile) ? fs.readFileSync(tokFile, 'utf8').trim() : '')) : '';
 if (process.env.MHDGO_WITH_TOKEN && !/^pk\./.test(TOKEN)) throw new Error('Chybí Mapbox token (MAPBOX_TOKEN nebo app/.mapbox-token)');
-/* čas sestavení (Praha) – v Nastavení → O aplikaci, aby šlo poznat, jestli běží nová verze */
-const BUILD = new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'}).format(new Date());
+/* datum sestavení (Praha) – v Nastavení → O aplikaci, aby šlo poznat, jestli běží nová verze */
+const BUILD = new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', year: 'numeric'}).format(new Date());
 const mapbox = {name: 'mhdgo-mapbox-token', transform: (code, id) => id.includes('/app/js/util.js') ? code.replace("'@MAPBOX@'", JSON.stringify(TOKEN)) : null};
 export default defineConfig({
  plugins: [react(), mapbox, viteSingleFile()],

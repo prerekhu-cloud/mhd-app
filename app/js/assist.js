@@ -6,7 +6,8 @@
  const C = MG.core = {me: () => null, locate: async () => null, ctx: () => ({})};
  C.clk = () => { const P = MG.pragueParts(MG.now()); return {P, ymd: P.ymd, day: D.dayIdx(P.ymd), m: P.h * 60 + P.mi + P.s / 60, s: (P.h * 60 + P.mi) * 60 + P.s}; };
  C.fmtDur = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
- C.walkMin = d => Math.max(1, Math.round(d * 1.25 / 75));
+ /* doba chůze stejně jako ve vyhledávání spojení (vzdušná čára × 1,3, 1,1 m/s, nahoru) – všude stejné číslo */
+ C.walkMin = d => Math.max(1, Math.ceil(d * 1.3 / 66));
  C.mePoint = async () => { const me = C.me() || await C.locate(); return me ? {kind: 'me', name: 'Moje poloha', lat: me.lat, lon: me.lon} : null; };
  C.refPt = () => { const m = C.me(); if (m) return m; const c = C.ctx().center; return c || {lat: 49.8, lon: 15.5}; };
 
@@ -370,7 +371,7 @@
  C.dlBadge = (x) => {
   if (!x) return '';
   if (x.d == null) return '<span class="dl on" title="vozidlo je na trase, zpoždění zdroj nehlásí"><i class="fa-solid fa-tower-broadcast"></i> živě</span>';
-  const d = x.d, t = x.est ? '~' : '', ti = x.est ? ' title="odhad podle polohy vozidla"' : ' title="hlášené zpoždění (' + MG.h(x.v.src || 'živě') + ')"';
+  const d = x.d, t = x.est ? 'asi ' : '', ti = x.est ? ' title="odhad podle polohy vozidla"' : ' title="hlášené zpoždění (' + MG.h(x.v.src || 'živě') + ')"';
   if (d < -1.5) return '<span class="dl ok"' + ti + '>' + t + Math.round(d) + ' min</span>';
   return d <= .5 ? '<span class="dl ok"' + ti + '>' + t + 'včas</span>' : '<span class="dl ' + (d <= 3 ? 'mid' : 'bad') + '"' + ti + '>' + t + '+' + Math.round(d) + ' min</span>';
  };
@@ -475,6 +476,28 @@
   const key = [a.lat, a.lon, b.lat, b.lon].map(x => (+x).toFixed(5)).join(',');
   if (walkCache.has(key)) return walkCache.get(key);
   let out = null;
+  /* s tokenem Mapbox: pěší trasa a pokyny z Mapbox Directions (česky, aktuální síť chodníků);
+     když neodpoví, Valhalla a OSRM nad OpenStreetMap jako dřív */
+  const tok = /^pk\./.test((MG.cfg && MG.cfg.MAPBOX) || '') ? MG.cfg.MAPBOX : '';
+  if (tok) try {
+   const ctl = typeof AbortController === 'function' ? new AbortController() : null, to = ctl && setTimeout(() => ctl.abort(), 8000);
+   const r = await fetch('https://api.mapbox.com/directions/v5/mapbox/walking/' + (+a.lon).toFixed(6) + ',' + (+a.lat).toFixed(6) + ';' + (+b.lon).toFixed(6) + ',' + (+b.lat).toFixed(6) + '?alternatives=false&geometries=geojson&overview=full&steps=true&language=cs&walkway_bias=0.5&access_token=' + tok, ctl ? {signal: ctl.signal} : {});
+   if (to) clearTimeout(to);
+   if (!r.ok) throw Error('HTTP ' + r.status);
+   const j = await r.json(), rt = j.routes && j.routes[0]; if (!rt) throw Error('bez trasy');
+   const pts = rt.geometry.coordinates.map(c => [c[1], c[0]]), cd = [0]; for (let i = 1; i < pts.length; i++) cd.push(cd[i - 1] + MG.dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+   const man = []; let si = 0;
+   for (const st of rt.legs[0].steps) {
+    const loc = st.maneuver.location; let bi = si, bd = 1e9;
+    for (let q = si; q < pts.length; q++) { const d = MG.dist(pts[q][0], pts[q][1], loc[1], loc[0]); if (d < bd) { bd = d; bi = q; } if (bd < 2) break; }
+    si = bi;
+    /* hlasové pokyny Mapboxu ohlašují až další manévr i se vzdáleností – navigace si je skládá sama z textu manévru */
+    const t = st.maneuver.instruction || '';
+    man.push({t, v: t, i: si, len: st.distance, type: st.maneuver.type === 'arrive' ? 4 : 0});
+   }
+   out = {pts, cd, len: rt.distance, time: walkMin(rt.distance, rt.duration / 60), src: 'mapbox', man};
+   walkCache.set(key, out); return out;
+  } catch (_) { /* dál Valhalla */ }
   try {
    const q = {locations: [{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}], costing: 'pedestrian', costing_options: {pedestrian: {walking_speed: C.WALK_V * 3.6}}, directions_options: {language: 'cs-CZ', units: 'kilometers'}};
    const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));

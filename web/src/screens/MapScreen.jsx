@@ -10,7 +10,8 @@ import {walkMin} from '../core.js';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useStored} from '../hooks.js';
 import {LP_DAWN, LP_DAY, LP_DUSK, LP_NIGHT} from '../lp3d.js';
-import Map3D, {lightPreset} from './Map3D.jsx';
+import Map3D, {lightPreset, hasModel} from './Map3D.jsx';
+import Ride3D from './Ride3D.jsx';
 import {rideGeometry, walkGeometry} from '../routes.js';
 import {vehiclesIn} from '../vehicles.js';
 
@@ -148,10 +149,75 @@ function WalkNav({info, nav, map, dest}) {
  </div>;
 }
 
+/* trasa od místa, kde je vozidlo teď: průmět polohy na začátek trasy (jen prvních maxAlong metrů – trasa
+   může jet stejnou ulicí dvakrát) a od něj zbytek trasy */
+function cutRoute(pts, lat, lon, maxAlong) {
+ if (!pts || pts.length < 2 || !isFinite(lat)) return pts;
+ const kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540;
+ let bi = -1, bd = 1e12, bq = null, along = 0;
+ for (let i = 0; i < pts.length - 1; i++) {
+  const a = pts[i], b = pts[i + 1], ax = (a[1] - lon) * kx, ay = (a[0] - lat) * ky, dx = (b[1] - a[1]) * kx, dy = (b[0] - a[0]) * ky, L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+  if (d < bd) { bd = d; bi = i; bq = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+  along += Math.sqrt(L2); if (along > (maxAlong || 3000)) break;
+ }
+ if (bi < 0 || bd > 400) return pts;
+ return [bq].concat(pts.slice(bi + 1));
+}
+
+/* ---------- okénko u vozidla (skleněné, jako v OpavaGO): linka s ikonou druhu, směr, zpoždění, nejbližší zastávky ---------- */
+const etaRows = (it, n) => {
+ const t = D.tripTimes(it), off = (it.day - C.clk().day) * 1440, d = it.x && it.x.d > 0 ? it.x.d : it.dl || 0, k0 = it.pos ? (it.pos.at ? it.pos.k : it.pos.k + 1) : 0, out = [];
+ for (let k = Math.max(0, k0); k < it.p.s.length && out.length < n; k++) {
+  const pl = D.pl.get(it.p.s[k]), pt = (k === 0 ? t.dep[k] : t.arr[k]) + off;
+  out.push({k, name: shortName(pl ? D.stName(pl.st) : '?', it.L.city), plan: pt, exp: pt + d, late: d >= 1});
+ }
+ return out;
+};
+function VehPop({it, pt, onClose, onFull, onRide}) {
+ const head = it.head || (it.p ? D.headsign(it.p, it.j) : '');
+ const rows = it.extra || !it.p ? [] : etaRows(it, 2), src = it.live && (it.live.src || '');
+ const stop = e => e.stopPropagation();
+ return <div className={'vpop glass' + (pt.below ? ' below' : '')} style={{left: pt.x, top: pt.y, '--tx': pt.tx + 'px'}} data-lenis-prevent onPointerDown={stop} onClick={stop} onWheel={stop}>
+  <div className="vp-h">
+   <LineBadge L={it.L} p={it.p} j={it.j} big icon />
+   <div className="vp-t">{head ? <><small>směr</small><b>{head}</b></> : <b>Linka {it.L.n}</b>}</div>
+   <DelayPill x={it.x} plan />
+   <button className="ib sm" onClick={onClose} aria-label="Zavřít"><Ic n="fa-xmark" /></button>
+  </div>
+  {rows.length ? <div className="vp-st">{rows.map((r, i) => <div key={r.k} className={i ? '' : 'nx'}><span className="vp-d" /><span className="vp-n">{r.name}</span>{r.late ? <s>{hm(r.plan)}</s> : null}<b>{hm(r.exp)}</b></div>)}</div> : null}
+  {it.extra ? <div className="vp-src">{it.live && it.live.next ? 'Další zastávka ' + it.live.next + '. ' : ''}Jen živá poloha, jízdní řád spoje chybí.</div> : null}
+  {src && !it.extra ? <div className="vp-src"><i className="vp-live" /> Živě · {src}</div> : null}
+  {!it.extra && it.p ? <div className="vp-acts"><button className="btn pink sm vp-full" onClick={onFull}><Ic n="fa-list-ul" /> Celý spoj</button>
+   {onRide && hasModel(it.L) ? <button className="btn sm vp-full" onClick={onRide} title="Jízda vozidlem ve 3D mapě"><Ic n="fa-video" /> Jízda 3D</button> : null}</div> : null}
+ </div>;
+}
+/* ---------- celý spoj vybraného vozidla: na tabletu vlevo, na mobilu dole, s časy jako ve vyhledávání ---------- */
+function VehTrip({it, onClose, nav}) {
+ const listRef = useRef(null);
+ const p = it.p, L_ = it.L, t = D.tripTimes(it), off = (it.day - C.clk().day) * 1440, d = it.x && it.x.d > 0 ? it.x.d : it.dl || 0;
+ const pos = it.pos || {k: -1}, at = pos.k, moving = !pos.at && !pos.end && at >= 0;
+ useEffect(() => { const e = listRef.current && listRef.current.querySelector('.ta.veh, .ta.next'); if (e) e.scrollIntoView({block: 'center'}); }, [it.key]);
+ const stop = e => e.stopPropagation();
+ return <div className="vtrip glass" onPointerDown={stop} onClick={stop} onWheel={stop}>
+  <div className="vt-h"><LineBadge L={L_} p={p} j={it.j} big icon /><div className="vp-t"><small>celý spoj</small><b>→ {D.headsign(p, it.j)}</b></div><DelayPill x={it.x} plan /><button className="ib sm" onClick={onClose} aria-label="Zavřít"><Ic n="fa-xmark" /></button></div>
+  <div className="vt-list trip-all" ref={listRef} data-lenis-prevent>{p.s.map((pg, k) => {
+   const pl = D.pl.get(pg), pt = (k === 0 ? t.dep[k] : t.arr[k]) + off, past = pos.end ? true : k < at || (k === at && moving), nx = !pos.end && (moving ? k === at + 1 : k === at);
+   return <React.Fragment key={k}>
+    <button className={'ta ride' + (past ? ' past' : '') + (k === 0 ? ' on' : '') + (k === p.s.length - 1 ? ' off' : '') + (nx ? ' next' : '')} style={{'--lc': L_.c}} onClick={() => pl && nav.openStop(pl.st)}>
+     <span className="ta-dot" /><span className="ta-n">{pl ? D.stName(pl.st) : '?'}</span>
+     <b className="num">{d >= 1 && !past ? <><s>{hm(pt)}</s> {hm(pt + d)}</> : hm(pt)}</b>
+    </button>
+    {moving && k === at ? <div className="ta ride veh" style={{'--lc': L_.c}}><span className="ta-dot" /><span className="ta-n">vozidlo je teď tady</span></div> : null}
+   </React.Fragment>;
+  })}</div>
+ </div>;
+}
+
 /* ---------- 3D: joystick (doleva/doprava = otáčení dokola, nahoru/dolů = náklon) a přiblížení ---------- */
-function Joystick({get}) {
+function Joystick({get, ctl}) {
  const ref = useRef(null), knob = useRef(null), v = useRef([0, 0]), raf = useRef(0);
- const loop = () => { const m = get(); const [x, y] = v.current; if (m && (x || y)) m.jumpTo({bearing: m.getBearing() + x * 2.6, pitch: Math.max(0, Math.min(85, m.getPitch() - y * 1.6))}); raf.current = requestAnimationFrame(loop); };
+ const loop = () => { const m = get(); const [x, y] = v.current; if (m && (x || y) && !(ctl && ctl.current && ctl.current.turn(x, y))) m.jumpTo({bearing: m.getBearing() + x * 2.6, pitch: Math.max(0, Math.min(85, m.getPitch() - y * 1.6))}); raf.current = requestAnimationFrame(loop); };
  const move = e => { const r = ref.current.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = e.clientX - cx, dy = e.clientY - cy; const R = r.width / 2 - 21, d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; } knob.current.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; v.current = [dx / R, dy / R]; };
  const end = () => { v.current = [0, 0]; if (knob.current) knob.current.style.transform = ''; cancelAnimationFrame(raf.current); };
  useEffect(() => () => cancelAnimationFrame(raf.current), []);
@@ -168,12 +234,18 @@ export default function MapScreen({overlay}) {
  const [is3d, setIs3d] = useState(false), [err3d, setErr3d] = useState(''), [dv, setDv] = useState(0), view = useRef({c: [49.8, 15.5], z: 7});
  const [light3d, setLight3d] = useStored('v2-3d-light', '');
  const [pop, setPop] = useState(null), [min, setMin] = useState(false), [note, setNote] = useState(false);
+ /* vybrané vozidlo: okénko přímo u něj (2D i 3D) a panel Celý spoj */
+ const itsRef = useRef(new Map()), trim = useRef(null), ovR = useRef(ov), [full, setFull] = useState(false), [, setVt] = useState(0);
+ ovR.current = ov;
+ /* jízda vozidlem ve 3D */
+ const [ride, setRide] = useState(null), rideRef = useRef(null), rideCtl = useRef(null);
+ rideRef.current = ride;
  useEffect(() => { setOv(overlay); setMin(false); }, [overlay && overlay.at]);
  /* při zobrazené trase jen vozidla jejích linek */
  const routeLines = useRef(null);
  routeLines.current = (() => {
   if (ov && ov.conn) { const S = nav.search, c = S.res && S.res.results[S.sel || 0]; return c ? new Set(c.legs.filter(l => !l.walk).map(l => l.p.l)) : null; }
-  if (ov && ov.trip) { const p = D.pt.get(ov.trip.pi); return p ? new Set([p.l]) : null; }
+  if (ov && ov.trip && !ov.auto) { const p = D.pt.get(ov.trip.pi); return p ? new Set([p.l]) : null; }
   return null;
  })();
  useMGEvent('me'); const thv = useMGEvent(['theme', 'mapbox']);
@@ -193,7 +265,9 @@ export default function MapScreen({overlay}) {
   layers.current = {stops: L.layerGroup().addTo(m), route: L.layerGroup().addTo(m), veh: L.layerGroup().addTo(m), me: L.layerGroup().addTo(m), rsvg: L.svg({pane: 'route', padding: .5})};
   const upd = () => { const b = m.getBounds().pad(.2); ctx.mapBounds = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]; const c = m.getCenter(); view.current = {c: [c.lat, c.lng], z: m.getZoom()}; drawStops(); };
   m.on('moveend', upd); upd();
-  m.on('dragstart', () => { moved.current = true; }); m.on('click', () => setPop(null));
+  m.on('dragstart', () => { moved.current = true; }); m.on('click', () => { setPop(null); closeVeh(); });
+  /* „běžící“ trasy se při posouvání mapy zastaví (plynulejší posun) */
+  m.on('movestart', () => el.current && el.current.classList.add('moving')); m.on('moveend', () => el.current && el.current.classList.remove('moving'));
   setTimeout(() => m.invalidateSize(), 60);
   const ro = new ResizeObserver(() => m.invalidateSize({pan: false})); ro.observe(el.current);
   if (!geo.me && geo.perm !== 'denied') geo.locate();
@@ -212,7 +286,7 @@ export default function MapScreen({overlay}) {
   for (const s of stopsIn(b.getSouth(), b.getWest(), b.getNorth(), b.getEast())) {
    const c = L.circleMarker([s.lat, s.lon], {radius: z < 15 ? 4.5 : 5.5, color: stopCol(), weight: z < 15 ? 2 : 2.5, fillColor: '#fff', fillOpacity: 1, pane: 'stops'});
    c.bindTooltip(MG.h(s.name), {direction: 'top', offset: [0, -6], className: 'mtip'});
-   c.on('click', e => { L.DomEvent.stop(e); setVeh(null); setPop({g: s.g}); }); c.addTo(g);
+   c.on('click', e => { L.DomEvent.stop(e); closeVeh(); setPop({g: s.g}); }); c.addTo(g);
   }
  }
  /* vozidla ve výřezu: všechna živá + spoje podle jízdního řádu */
@@ -228,30 +302,37 @@ export default function MapScreen({overlay}) {
    const keep = new Set();
    for (const it of its) {
     keep.add(it.key); const h = vehHtml(it); let x = mk.get(it.key);
-    if (!x) { x = L.marker([it.lat, it.lon], {icon: L.divIcon({className: 'mveh-ic', html: h, iconSize: [0, 0]}), pane: 'veh'}); x._h = h; x._it = it; x.on('click', e => { L.DomEvent.stop(e); setPop(null); setVeh(x._it); }); x.addTo(g); mk.set(it.key, x); }
+    if (!x) { x = L.marker([it.lat, it.lon], {icon: L.divIcon({className: 'mveh-ic', html: h, iconSize: [0, 0]}), pane: 'veh'}); x._h = h; x._it = it; x.on('click', e => { L.DomEvent.stop(e); pickVeh(x._it); }); x.addTo(g); mk.set(it.key, x); }
     else { x.setLatLng([it.lat, it.lon]); x._it = it; if (x._h !== h) { x._h = h; const e = x.getElement(); if (e) e.innerHTML = h; } }
    }
    for (const [k, x] of mk) if (!keep.has(k)) { g.removeLayer(x); mk.delete(k); }
+   const M2 = new Map(); for (const it of its) M2.set(it.key, it); itsRef.current = M2;
+   if (trim.current) trim.current.upd(M2.get(trim.current.key));
   };
   tick(); const t = setInterval(tick, 2500); const onLive = () => tick(); MG.on('live', onLive); map.current && map.current.on('moveend', tick);
   return () => { clearInterval(t); MG.off('live', onLive); map.current && map.current.off('moveend', tick); layers.current.veh && layers.current.veh.clearLayers(); };
- }, [showVeh, ov && ov.at]);
+ }, [showVeh, ov ? (ov.auto ? 'auto' : ov.at) : 0]);
  /* překryv: spojení, spoj, zastávka, pěší cesta */
  useEffect(() => {
   const m = map.current; if (!m) return; const g = layers.current.route, R = layers.current.rsvg; g.clearLayers(); setInfo(null);
   const dr = drawn.current = {v: Date.now(), lines: [], stops: [], pins: [], fit: []}; setDv(dr.v);
   if (!ov) return;
-  moved.current = true;
+  if (!ov.auto) moved.current = true;
   let alive = true; setLoading(true);
   const offL = [];
-  const reoff = () => { for (const x of offL) { const ll = offsetLL(m, x.pts, x.off); x.a.setLatLngs(ll); x.b.setLatLngs(ll); } };
+  const reoff = () => { for (const x of offL) { const ll = offsetLL(m, x.pts, x.off); x.a.setLatLngs(ll); x.b.setLatLngs(ll); if (x.f) x.f.setLatLngs(ll); } };
   m.on('zoomend', reoff);
   const line = (pts0, color, opt) => {
    if (opt && opt.off) runsOf(pts0, opt.raw).forEach(r => dr.lines.push({pts: r.pts, color, w: opt.w, o: -r.o})); else dr.lines.push({pts: pts0, color, walk: !!(opt && opt.walk), w: opt && opt.w});
    setDv(dr.v = Date.now());
    const pts = opt && opt.off ? offsetLL(m, pts0, opt.off) : pts0;
-   const a = L.polyline(pts, {renderer: R, color: '#fff', weight: (opt && opt.w || 6) + 4, opacity: .95, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: opt && opt.walk ? '1 10' : null}).addTo(g); const b = L.polyline(pts, {renderer: R, color, weight: opt && opt.w || 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: opt && opt.walk ? '1 10' : null}).addTo(g); if (!(opt && opt.walk)) { drawIn(a, opt && opt.dur); drawIn(b, opt && opt.dur); } if (opt && opt.off) offL.push({a, b, pts: pts0, off: opt.off}); return b; };
-  const stopDot = (s, color, big) => { dr.stops.push({lat: s.lat, lon: s.lon, name: s.name, t: s.t, st: s.st, color, big}); const c = L.circleMarker([s.lat, s.lon], {renderer: R, radius: big ? 7 : 4.5, color, weight: 3, fillColor: big ? color : '#fff', fillOpacity: 1}).addTo(g); c.bindTooltip(MG.h(s.name) + (s.t ? ' · ' + s.t : ''), {direction: 'top', offset: [0, -6], className: 'mtip', permanent: !!big}); if (s.st != null) c.on('click', e => { L.DomEvent.stop(e); setVeh(null); setPop({g: s.st}); }); return c; };
+   const walk = !!(opt && opt.walk);
+   const a = L.polyline(pts, {renderer: R, color: '#fff', weight: (opt && opt.w || 6) + 4, opacity: .95, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: walk ? '1 10' : null}).addTo(g); const b = L.polyline(pts, {renderer: R, color, weight: opt && opt.w || 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false, dashArray: walk ? '1 10' : null, className: walk ? 'flow walk' : ''}).addTo(g);
+   /* „běžící“ trasa jako v OpavaGO: bílé čárky plynou ve směru jízdy (až po dokreslení čáry) */
+   let f = null;
+   if (!walk) { drawIn(a, opt && opt.dur); drawIn(b, opt && opt.dur); f = L.polyline(pts, {renderer: R, color: '#fff', weight: 3, opacity: 0, dashArray: '10 14', lineCap: 'butt', lineJoin: 'round', interactive: false, className: 'flow'}).addTo(g); setTimeout(() => { try { f.setStyle({opacity: .95}); } catch (_) {} }, ((opt && opt.dur) || 1.1) * 1000); }
+   if (opt && opt.off) offL.push({a, b, f, pts: pts0, off: opt.off}); b._flow = f; b._case = a; return b; };
+  const stopDot = (s, color, big) => { dr.stops.push({lat: s.lat, lon: s.lon, name: s.name, t: s.t, st: s.st, color, big}); const c = L.circleMarker([s.lat, s.lon], {renderer: R, radius: big ? 7 : 4.5, color, weight: 3, fillColor: big ? color : '#fff', fillOpacity: 1}).addTo(g); c.bindTooltip(MG.h(s.name) + (s.t ? ' · ' + s.t : ''), {direction: 'top', offset: [0, -6], className: 'mtip', permanent: !!big}); if (s.st != null) c.on('click', e => { L.DomEvent.stop(e); closeVeh(); setPop({g: s.st}); }); return c; };
   const pin = (p, t) => (dr.pins.push({lat: p.lat, lon: p.lon, t}), L.marker([p.lat, p.lon], {icon: L.divIcon({className: '', html: '<span class="mpin' + (t === 'B' ? ' b' : '') + '">' + t + '</span>', iconSize: [0, 0]}), pane: 'veh', interactive: false}).addTo(g));
   const fit = (pts) => { dr.fit = pts.slice(); if (pts.length) m.flyToBounds(L.latLngBounds(pts), {paddingTopLeft: [30, 90], paddingBottomRight: [30, 260], maxZoom: 17, duration: .8}); };
   (async () => {
@@ -283,7 +364,18 @@ export default function MapScreen({overlay}) {
     const p = D.pt.get(ov.trip.pi); if (!p) { setLoading(false); return; }
     const Ln = D.ln.get(p.l), from = ov.trip.from || 0, gm = await rideGeometry(p, from, p.s.length - 1);
     if (!alive) return;
-    line(gm.pts, Ln.c); gm.stops.forEach((s, i) => stopDot(s, Ln.c, i === 0 || i === gm.stops.length - 1)); all.push(...gm.pts); fit(all);
+    /* vybrané vozidlo: trasa začíná tam, kde vozidlo právě je, a s jízdou se zkracuje */
+    const vk = ov.trip.vkey, v0 = vk && (itsRef.current.get(vk) || ov.trip.v);
+    const pts0 = v0 ? cutRoute(gm.pts, v0.lat, v0.lon, 3000) : gm.pts;
+    const ln = line(pts0, Ln.c, {dur: vk ? .7 : 1.1}), lnIdx = dr.lines.length - 1;
+    gm.stops.forEach((s, i) => { if (!vk || i > 0) stopDot(s, Ln.c, i === gm.stops.length - 1 || (!vk && i === 0)); });
+    if (vk) trim.current = {key: vk, pts: pts0, upd(it) {
+     if (!it || !isFinite(it.lat)) return; const np = cutRoute(this.pts, it.lat, it.lon, 1500); if (np === this.pts || np.length < 2) return;
+     this.pts = np; try { ln.setLatLngs(np); ln._case && ln._case.setLatLngs(np); ln._flow && ln._flow.setLatLngs(np); } catch (_) {}
+     if (dr.lines[lnIdx]) { dr.lines[lnIdx].pts = np; setDv(dr.v = Date.now()); }
+    }};
+    if (ov.auto) { setLoading(false); return; }
+    all.push(...gm.pts); fit(all);
     setInfo({kind: 'trip', title: lineLabel(Ln, p, ov.trip.j) + ' → ' + D.headsign(p, ov.trip.j), steps: [{L: Ln, p, j: ov.trip.j, from: gm.stops[0] && gm.stops[0].name, to: gm.stops[gm.stops.length - 1] && gm.stops[gm.stops.length - 1].name, src: gm.src}]});
    } else if (ov.stop != null) {
     const s = D.st.get(ov.stop); if (!s) { setLoading(false); return; }
@@ -297,19 +389,70 @@ export default function MapScreen({overlay}) {
     line(w.pts, '#2e8b57', {w: 6}); pin(a, 'A'); pin(b, 'B'); fit(w.pts);
     setInfo({kind: 'walk', title: 'Pěšky na ' + (b.name || 'cíl'), pts: w.pts, len: w.len, time: w.time, man: w.man || [], dest: b});
    }
-   setLoading(false);
+   if (alive) setLoading(false);
   })();
-  return () => { alive = false; m.off('zoomend', reoff); };
+  return () => { alive = false; m.off('zoomend', reoff); trim.current = null; };
  }, [ov && ov.at]);
- /* trasa vybraného vozidla */
- const vehRoute = () => { if (!veh || veh.extra) return; setOv({trip: {pi: veh.p.i, j: veh.j, day: veh.day, from: Math.max(0, veh.pos.k || 0)}, at: Date.now()}); setVeh(null); };
+ /* klepnutí na vozidlo: okénko u vozidla a jeho trasa od místa, kde právě je (když není zobrazené hledané spojení) */
+ function pickVeh(it) {
+  if (rideRef.current) return;
+  setPop(null); setFull(false); setVeh({key: it.key, it});
+  const o = ovR.current;
+  if (!it.extra && it.p && (!o || o.auto)) setOv({trip: {pi: it.p.i, j: it.j, day: it.day, from: Math.max(0, (it.pos && it.pos.k) || 0), vkey: it.key, v: {lat: it.lat, lon: it.lon}}, auto: true, at: Date.now()});
+  else if (o && o.auto) setOv(null);
+ }
+ function closeVeh() { if (rideRef.current) return; setVeh(null); setFull(false); if (ovR.current && ovR.current.auto) setOv(null); }
+ function startRide(it) {
+  if (!it || !it.p || it.extra || !mbToken()) return;
+  setVeh(null); setFull(false); setPop(null); setLpick(false); setErr3d('');
+  if (!is3d) setIs3d(true);
+  setRide({it, at: Date.now()});
+ }
+ function endRide() {
+  setRide(null); rideCtl.current = null; if (ovR.current && ovR.current.auto) setOv(null);
+  const m = m3.current; if (m) try { m.easeTo({pitch: 60, zoom: Math.min(m.getZoom(), 17), duration: 900}); } catch (_) {}
+ }
+ /* jiné / náhodné vozidlo v okolí, které má trasu a 3D model */
+ function otherRide() {
+  const m = m3.current; const c = m ? m.getCenter() : {lat: view.current.c[0], lng: view.current.c[1]};
+  const cand = vehiclesIn([c.lat - .06, c.lng - .09, c.lat + .06, c.lng + .09], [c.lat, c.lng], 200, {}).filter(x => x.p && !x.extra && hasModel(x.L) && !(x.pos && x.pos.end) && (!ride || x.key !== ride.it.key) && x.p.s.length >= 4);
+  if (!cand.length) { MG.toast && MG.toast('V okolí teď nejede žádné vozidlo'); return; }
+  startRide(cand[Math.floor(Math.random() * cand.length)]);
+ }
+ useEffect(() => { if (!is3d && rideRef.current) endRide(); }, [is3d]);
+ /* okénko jede s mapou i s vozidlem */
+ useEffect(() => {
+  if (!veh) return; let raf = 0, m2 = null, mm3 = null, t = 0; const bump = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setVt(x => x + 1)); };
+  const attach = () => { if (is3d) { if (m3.current) { mm3 = m3.current; mm3.on('move', bump); } else t = setTimeout(attach, 300); } else if (map.current) { m2 = map.current; m2.on('move zoom', bump); } };
+  attach(); const iv = setInterval(bump, 2500);
+  return () => { cancelAnimationFrame(raf); clearTimeout(t); clearInterval(iv); if (m2) m2.off('move zoom', bump); if (mm3) mm3.off('move', bump); };
+ }, [veh && veh.key, is3d]);
+ /* po otevření celého spoje posunout mapu tak, aby vozidlo zůstalo vidět vedle panelu / nad ním */
+ useEffect(() => {
+  if (!full || !veh) return;
+  const t = setTimeout(() => {
+   const pn = document.querySelector('.vtrip'), it = curRef.current; if (!pn || !it || !el.current) return;
+   const r = pn.getBoundingClientRect(), W = el.current.clientWidth, wide = W >= 760;
+   const q = is3d ? m3.current && m3.current.project([it.lon, it.lat]) : map.current && map.current.latLngToContainerPoint([it.lat, it.lon]); if (!q) return;
+   const tx = wide ? r.right + (W - r.right) / 2 : W / 2, ty = wide ? el.current.clientHeight * .45 : Math.max(90, r.top / 2 + 20);
+   const dx = q.x - tx, dy = q.y - ty; if (Math.abs(dx) < 30 && Math.abs(dy) < 30) return;
+   if (is3d && m3.current) m3.current.panBy([dx, dy], {duration: 500}); else if (map.current) map.current.panBy([dx, dy], {duration: .5});
+  }, 80);
+  return () => clearTimeout(t);
+ }, [full]);
+ const curRef = useRef(null);
+ const curVeh = veh ? (((is3d ? m3.current && m3.current._its : itsRef.current) || new Map()).get(veh.key) || veh.it) : null;
+ curRef.current = curVeh;
+ let vpt = null;
+ if (curVeh && !full) {
+  try {
+   const box = el.current && el.current.getBoundingClientRect(), W = box && box.width || 400;
+   const q = is3d ? (m3.current ? m3.current.project([curVeh.lon, curVeh.lat]) : null) : map.current ? map.current.latLngToContainerPoint([curVeh.lat, curVeh.lon]) : null;
+   if (q && isFinite(q.x)) { const w = Math.min(300, W - 24), x = Math.max(w / 2 + 12, Math.min(W - w / 2 - 12, q.x)); vpt = {x, y: q.y, tx: Math.max(-w / 2 + 22, Math.min(w / 2 - 22, q.x - x)), below: q.y < 260}; }
+  } catch (_) {}
+ }
  const ps = pop && D.st.get(pop.g);
- const card = veh ? <div className="map-card glass" data-lenis-prevent>
-   <div className="mc-h"><LineBadge L={veh.L} p={veh.p} j={veh.j} big /><b>{veh.head ? '→ ' + veh.head : ''}</b><DelayPill x={veh.x} plan /><button className="ib sm" onClick={() => setVeh(null)} aria-label="Zavřít"><Ic n="fa-xmark" /></button></div>
-   {veh.extra ? <div className="mc-note"><Ic n="fa-tower-broadcast" /> Živá poloha ({(veh.live && veh.live.src) || 'živě'}){veh.live && veh.live.next ? ' · další zastávka ' + veh.live.next : veh.live && veh.live.cur ? ' · ' + veh.live.cur : ''}. Spoj se nepodařilo přiřadit k jízdnímu řádu.</div> :
-   <><div className="mc-st">{(() => { const t = D.tripTimes(veh), k0 = (veh.pos.k || 0) + 1; const out = []; for (let k = k0; k < Math.min(veh.p.s.length, k0 + 4); k++) { const pl = D.pl.get(veh.p.s[k]); out.push(<div key={k}><span>{shortName(pl ? D.stName(pl.st) : '?', veh.L.city)}</span><b>{hm(t.arr[k] + (veh.day - C.clk().day) * 1440 + (veh.dl || 0))}</b></div>); } return out; })()}</div>
-   <button className="btn pink wide" onClick={vehRoute}><Ic n="fa-route" /> Trasa do cíle</button></>}
-  </div> : info ? <div className={'map-card glass has-h' + (min ? ' min' : '')}>
+ const card = info && !(ov && ov.auto) ? <div className={'map-card glass has-h' + (min ? ' min' : '')}>
    <button className="mc-handle" onClick={() => setMin(v => !v)} aria-label={min ? 'Vysunout panel' : 'Zasunout panel'} aria-expanded={!min}><Ic n="fa-chevron-down" /></button>
    <div className="mc-scroll" data-lenis-prevent>
    <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
@@ -318,13 +461,15 @@ export default function MapScreen({overlay}) {
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
    </div>
   </div> : null;
- return <div className={'mapscr' + (ps || card ? ' has-card' : '') + (is3d ? ' is3d' : '')}>
+ const riding = !!(ride && is3d);
+ return <div className={'mapscr' + (ps || card ? ' has-card' : '') + (is3d ? ' is3d' : '') + (full && curVeh ? ' has-trip' : '') + (riding ? ' riding' : '')}>
   <div className="map" ref={el} data-lenis-prevent />
   {!mbToken() ? <div className="map-nob"><Ic n="fa-map" /> Mapový podklad Mapbox není k dispozici</div> : null}
   <div className="map-top">
    {ov && ov.conn && nav.search.res ? <button className="map-back glass" onClick={() => nav.setTab('search')}><Ic n="fa-arrow-left" /> Zpět do hledání</button> : null}
-   {ov && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
+   {ov && !ov.auto && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
    <span className="sp" />
+   {is3d && !riding ? <button className="ib glass" onClick={otherRide} title="Jízda vozidlem – náhodné vozidlo v okolí" aria-label="Jízda vozidlem"><Ic n="fa-video" /></button> : null}
    <button className={'ib glass' + (showVeh ? ' on' : '')} onClick={() => setShowVeh(v => !v)} title="Vozidla" aria-label="Vozidla"><Ic n="fa-bus" /></button>
    <button className="ib glass" onClick={async () => { const me = geo.me || await geo.locate(); if (!me) { MG.toast && MG.toast('Poloha není dostupná'); return; } if (is3d && m3.current) m3.current.flyTo({center: [me.lon, me.lat], zoom: Math.max(16, m3.current.getZoom()), duration: 900}); else if (map.current) map.current.flyTo([me.lat, me.lon], 16, {duration: .8}); }} title="Vycentrovat na moji polohu" aria-label="Moje poloha"><Ic n="fa-location-crosshairs" /></button>
    <button className={'ib glass' + (lpick ? ' on' : '')} onClick={() => setLpick(v => !v)} title="Podklad mapy" aria-label="Podklad mapy"><Ic n="fa-layer-group" /></button>
@@ -334,17 +479,21 @@ export default function MapScreen({overlay}) {
    return <LayerPick value={layer} onPick={k => { setLayer(k); setLpick(false); }} opts={[['basic', 'Základní', thumbUrl('basic', dk, c, z)], ['map', dk ? 'Tmavá' : 'Světlá', thumbUrl('map', dk, c, z)], ['sat', 'Letecká', thumbUrl('sat', dk, c, z)]]} />; })() : null}
   {lpick && is3d ? <LayerPick value={light3d || lightPreset()} onPick={k => { setLight3d(k); setLpick(false); }} opts={LIGHTS}
    foot={<button className={'lp-auto' + (!light3d ? ' on' : '')} onClick={() => { setLight3d(''); setLpick(false); }}><Ic n="fa-sun" /> Podle slunce</button>} /> : null}
-  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} lines={routeLines.current} vehRender={vehHtml} onVeh={v => { setPop(null); setVeh(v); }} onStop={g => { setVeh(null); setPop({g}); }} onReady={m => { m3.current = m; }} light={light3d} me={geo.me}
+  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} lines={routeLines.current} vehRender={vehHtml} onVeh={v => pickVeh(v)} onStop={g => { if (rideRef.current) return; closeVeh(); setPop({g}); }} onMapClick={() => { setPop(null); closeVeh(); }} onTick={its => { if (trim.current) trim.current.upd(its.get(trim.current.key)); }} onReady={m => { m3.current = m; }} light={light3d} me={geo.me}
    onError={e => { setErr3d(e); setIs3d(false); }} onMove={(bb) => { ctx.mapBounds = bb; }} /> : null}
-  {is3d ? <Joystick get={() => m3.current} /> : null}
-  <div className="zoom3d glass"><button aria-label="Přiblížit" title="Přiblížit" onClick={() => { const m = is3d ? m3.current : map.current; m && m.zoomIn(); }}><Ic n="fa-plus" /></button><button aria-label="Oddálit" title="Oddálit" onClick={() => { const m = is3d ? m3.current : map.current; m && m.zoomOut(); }}><Ic n="fa-minus" /></button></div>
+  {is3d ? <Joystick get={() => m3.current} ctl={rideCtl} /> : null}
+  <div className="zoom3d glass"><button aria-label="Přiblížit" title="Přiblížit" onClick={() => { if (is3d && rideCtl.current && rideCtl.current.zoom(1)) return; const m = is3d ? m3.current : map.current; m && m.zoomIn(); }}><Ic n="fa-plus" /></button><button aria-label="Oddálit" title="Oddálit" onClick={() => { if (is3d && rideCtl.current && rideCtl.current.zoom(-1)) return; const m = is3d ? m3.current : map.current; m && m.zoomOut(); }}><Ic n="fa-minus" /></button></div>
+  {riding ? <Ride3D key={ride.at} it={ride.it} getMap={() => m3.current} ctl={rideCtl} trim={trim} onEnd={endRide} onOther={otherRide}
+   setRoute={(from, lat, lon) => { const x = ride.it; setOv({trip: {pi: x.p.i, j: x.j, day: x.day, from, vkey: '__ride', v: {lat, lon}}, auto: true, at: Date.now()}); }} /> : null}
   {err3d ? <div className="map-load glass"><Ic n="fa-triangle-exclamation" /> {err3d}</div> : null}
   {loading ? <div className="map-load glass"><span className="spin" /> Načítám trasu</div> : null}
-  {ps ? <div className="map-pop glass" data-lenis-prevent>
+  {curVeh && vpt && !ps && !riding ? <VehPop it={curVeh} pt={vpt} onClose={closeVeh} onFull={() => setFull(true)} onRide={mbToken() ? () => startRide(curVeh) : null} /> : null}
+  {curVeh && full && curVeh.p && !curVeh.extra && !riding ? <VehTrip it={curVeh} onClose={() => setFull(false)} nav={nav} /> : null}
+  {ps && !riding ? <div className="map-pop glass" data-lenis-prevent>
    <span className="scard-ic"><Ic n="fa-location-dot" /></span>
    <div className="mp-tx"><b>{ps.name}</b><span className="mp-ln">{D.stLines(ps.g).slice(0, 8).map(Ln => <LineBadge key={Ln.i} L={Ln} />)}</span>{geo.me ? <small className="mut">{walkMin(MG.dist(geo.me.lat, geo.me.lon, ps.lat, ps.lon))} min pěšky</small> : null}</div>
    <button className="btn dep65" onClick={() => nav.openStop(ps.g)}>Odjezdy</button>
    <button className="ib sm" onClick={() => setPop(null)} aria-label="Zavřít"><Ic n="fa-xmark" /></button>
-  </div> : card}
+  </div> : riding ? null : card}
  </div>;
 }

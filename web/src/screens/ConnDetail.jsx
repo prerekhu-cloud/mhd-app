@@ -83,6 +83,6 @@ export default function ConnDetail({i}) {
     <button className="btn xs" onClick={() => { const lr = rides[rides.length - 1], pa = D.pl.get(lr.p.s[lr.ai]); nav.openMap({walk: {from: {name: D.stName(pa.st), lat: pa.lat, lon: pa.lon}, to: S.to}}); }}><Ic n="fa-diamond-turn-right" /> Navigovat</button></div></div> : null}
   </div>
   <TripSheet open={!!tripOf} onClose={() => setTripOf(null)} res={R} l={tripOf && tripOf.l} dl={tripOf && tripOf.dl} />
-  <Info label="Odkud jsou data">Podle jízdního řádu CIS JŘ; zpoždění ze živých poloh (~ = odhad z polohy). Chůze podle skutečné trasy po chodnících (asi 4 km/h).</Info>
+  <Info label="Odkud jsou data">Podle jízdního řádu CIS JŘ; zpoždění ze živých poloh („asi“ = odhad z polohy). Chůze podle skutečné trasy po chodnících (asi 4 km/h).</Info>
  </div>;
 }

@@ -5,7 +5,7 @@ import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import {gsap} from 'gsap';
 import {MG, D, C, LV, boot, geo, ctx, setFocus} from './core.js';
-import {Ic, LiveDot, Spinner} from './ui.jsx';
+import {Ic, Spinner} from './ui.jsx';
 import Home from './screens/Home.jsx';
 import Search from './screens/Search.jsx';
 import StopBoard from './screens/StopBoard.jsx';
@@ -124,20 +124,48 @@ function BottomNav({tab, onTab, depth}) {
   if (!b) { gsap.to(ind.current, {opacity: 0, duration: .2}); return; } /* otevřená stránka: žádná záložka není aktivní */
   gsap.to(ind.current, {x: b.offsetLeft, width: b.offsetWidth, opacity: 1, duration: .45, ease: 'power3.out'});
  }, [tab, depth]);
- return <nav className="bnav" ref={ref} aria-label="Hlavní nabídka">
+ /* posunutí prstem po liště do strany přepne záložku (ukazatel jede za prstem, po puštění se záložka otevře) */
+ const drag = useRef(null), [hov, setHov] = useState(-1);
+ const btns = () => ref.current ? [...ref.current.querySelectorAll('button')] : [];
+ const down = e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const B = btns(), cur = B.findIndex(b => b.classList.contains('on'));
+  const at = B.findIndex(b => e.clientX >= b.getBoundingClientRect().left && e.clientX <= b.getBoundingClientRect().right);
+  drag.current = {x0: e.clientX, y0: e.clientY, i0: cur >= 0 ? cur : at, moved: false, id: e.pointerId, to: -1};
+ };
+ const move = e => {
+  const d = drag.current; if (!d || d.id !== e.pointerId) return;
+  const dx = e.clientX - d.x0;
+  if (!d.moved) { if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(e.clientY - d.y0)) return; d.moved = true; try { ref.current.setPointerCapture(e.pointerId); } catch (_) {} }
+  const B = btns(); if (!B.length || d.i0 < 0) return;
+  const w = B[0].offsetWidth, x = Math.max(B[0].offsetLeft, Math.min(B[B.length - 1].offsetLeft, B[d.i0].offsetLeft + dx));
+  const to = Math.max(0, Math.min(B.length - 1, Math.round((x - B[0].offsetLeft) / w)));
+  d.to = to; setHov(to);
+  if (ind.current) { gsap.killTweensOf(ind.current); gsap.set(ind.current, {x, width: w, opacity: 1}); }
+ };
+ const up = e => {
+  const d = drag.current; drag.current = null; setHov(-1);
+  if (!d || !d.moved) return;
+  d.cancelClick = true; lastDrag.current = Date.now();
+  const k = TABS[d.to] && TABS[d.to][0];
+  if (k && (k !== tab || depth)) onTab(k);
+  else { const b = btns()[d.i0]; if (b && ind.current) gsap.to(ind.current, {x: b.offsetLeft, width: b.offsetWidth, duration: .35, ease: 'power3.out'}); }
+ };
+ const lastDrag = useRef(0);
+ return <nav className="bnav" ref={ref} aria-label="Hlavní nabídka" data-lenis-prevent onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
   <span className="bnav-ind" ref={ind} />
-  {TABS.map(([k, label, ic]) => <button key={k} className={tab === k && !depth ? 'on' : ''} onClick={() => onTab(k)} aria-current={tab === k ? 'page' : undefined}><Ic n={ic} /><span>{label}</span></button>)}
+  {TABS.map(([k, label, ic], i) => <button key={k} className={(tab === k && !depth && hov < 0) || hov === i ? 'on' : ''} onClick={() => { if (Date.now() - lastDrag.current < 350) return; onTab(k); }} aria-current={tab === k ? 'page' : undefined}><Ic n={ic} /><span>{label}</span></button>)}
  </nav>;
 }
 
 function TopBar({onSettings, onWx, onAlerts}) {
- useMGEvent(['wx', 'alerts']);
- const w = MG.app.wx, n = ALERTS.active().length;
+ useMGEvent(['wx', 'alerts', 'alerts-tick']);
+ /* číslo u zvonečku jen u upozornění, jejichž čas už nastal (odjezd za nastavený počet minut nebo dřív) */
+ const w = MG.app.wx, act = ALERTS.active(), now = Date.now(), n = act.filter(a => now >= a.legs[0].dep - (a.lead || 0) * 6e4 - 30e3).length;
  return <header className="topbar">
   <button className="brand" onClick={() => window.dispatchEvent(new CustomEvent('mhdgo-home'))} aria-label="mhdGO – domů"><Mark /><span><b>mhd</b><em>GO</em></span></button>
   <span className="sp" />
-  <LiveDot />
-  <button className="ib" onClick={onAlerts} aria-label="Upozornění" title="Upozornění na spojení"><Ic n="fa-bell" s={n ? 'solid' : 'regular'} />{n ? <span className="badge">{n}</span> : null}</button>
+  <button className="ib" onClick={onAlerts} aria-label="Upozornění" title="Upozornění na spojení"><Ic n="fa-bell" s={act.length ? 'solid' : 'regular'} />{n ? <span className="badge">{n}</span> : null}</button>
   {w ? <button className="wxchip" onClick={onWx} title={'Počasí: ' + w.txt}><Ic n={w.ic} />{w.t}°</button> : null}
   <button className="ib hide-sm" onClick={onSettings} aria-label="Nastavení" title="Nastavení"><Ic n="fa-sliders" /></button>
  </header>;

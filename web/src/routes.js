@@ -92,10 +92,11 @@ export function fixedShape(p) {
 const within = (pr, ms) => Promise.race([pr, new Promise(ok => setTimeout(() => ok(null), ms))]);
 
 /* geometrie úseku spoje (vzor p od zastávky bi po ai) */
-export async function rideGeometry(p, bi, ai) {
+export async function rideGeometry(p, bi, ai, wait) {   /* wait: jak dlouho čekat na opravenou trasu (jinak hned základní) */
  const L = D.ln.get(p.l) || {};
- const out = {pts: null, src: 'shape', stops: p.s.slice(bi, ai + 1).map((g, k) => { const pl = D.pl.get(g); return pl ? {lat: pl.lat, lon: pl.lon, name: D.stName(pl.st), st: pl.st, k: bi + k, req: D.isRequest(p, bi + k)} : null; }).filter(Boolean)};
- const g = (await within(fixedShape(p), 7000)) || await D.shapeOf(p);
+ const g = (await within(fixedShape(p), wait || 7000)) || await D.shapeOf(p);
+ /* x = index bodu trasy, kde je zastávka (pro jízdu vozidlem) */
+ const out = {pts: null, src: 'shape', stops: p.s.slice(bi, ai + 1).map((pg, k) => { const pl = D.pl.get(pg); return pl ? {lat: pl.lat, lon: pl.lon, name: D.stName(pl.st), st: pl.st, k: bi + k, req: D.isRequest(p, bi + k), x: g.x[bi + k] - g.x[bi]} : null; }).filter(Boolean)};
  out.pts = g.pts.slice(g.x[bi], g.x[ai] + 1);
  out.src = g.tmp ? 'stops' : p.rel ? 'osm' : (L.k === 'vlak' ? 'rail' : 'shape');
  return out;

@@ -45,6 +45,16 @@ export function nearestOnLine(L, dir, ref) {
  return best == null ? null : {g: best, d: bd};
 }
 
+/* směry oblíbené linky k zobrazení: na konečné zastávce jen ten, který z ní odjíždí */
+export function termDirs(L, g, nd) {
+ const term = L.pats.some(p => { const pl = D.pl.get(p.s[p.s.length - 1]); return pl && pl.st === g; });
+ if (!term) return [0, 1];
+ const from = [0, 1].filter(dir => nd[dir] && nd[dir].g === g);
+ return from.length ? from : [0, 1];
+}
+/* „za 6 min“; čas (16:38) jen u odjezdu za víc než hodinu */
+export const inMin = (t, nowM) => { const x = Math.round(t - nowM); return x <= 0 ? 'teď' : x <= 60 ? 'za ' + x + ' min' : MG.hm2(t); };
+
 /* oblíbená linka: „Linka 219 ze zastávky Městský hřbitov“ a nejbližší odjezd z ní do obou směrů
    (je-li zastávka pro jeden směr konečná, vezme se pro něj jeho nejbližší zastávka) */
 export function FavLineCard({f}) {
@@ -57,7 +67,9 @@ export function FavLineCard({f}) {
   if (!best) return null;
   const depsAt = g => C.depItems(g, {limit: 80, horizon: 300}).filter(x => x.d.L === L);
   const dep0 = depsAt(best.g), rows = [];
-  for (const dir of [0, 1]) {
+  /* nejbližší zastávka je konečná → jen směr, který z ní odjíždí */
+  const dirs = termDirs(L, best.g, nd);
+  for (const dir of dirs) {
    let g = best.g, items = dep0.filter(x => (x.d.p.d ? 1 : 0) === dir);
    if (!items.length && nd[dir] && nd[dir].g !== best.g) { g = nd[dir].g; items = depsAt(g).filter(x => (x.d.p.d ? 1 : 0) === dir); }
    if (!nd[dir] && !items.length) continue;
@@ -82,10 +94,10 @@ export function FavLineCard({f}) {
  </div>;
 }
 
-/* nejbližší odjezd (za kolik minut, od hodiny čas) a vedle čas dalšího odjezdu */
+/* nejbližší a další odjezd v minutách („za 6 min“, „za 18 min“); čas jen u odjezdu za víc než hodinu */
 function DepTimes({x, nx, c}) {
  const m = Math.round(x.exp - c.m);
- return <span className="flc-t"><b className={m <= 1 ? 'now' : x.x && x.x.d > .5 ? 'late' : ''}>{until(x.exp, c.m)}</b>{nx ? <span title="další odjezd">{MG.hm2(nx.exp)}</span> : null}</span>;
+ return <span className="flc-t"><b className={m <= 1 ? 'now' : x.x && x.x.d > .5 ? 'late' : ''}>{inMin(x.exp, c.m)}</b>{nx ? <span title="další odjezd">{inMin(nx.exp, c.m)}</span> : null}</span>;
 }
 
 /* odjezdy z oblíbené zastávky: po lince a směru nejbližší odjezd a další; chybějící data okresu se dočtou */

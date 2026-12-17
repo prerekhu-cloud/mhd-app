@@ -136,7 +136,7 @@
    const p = i.place ? await resolvePlace(i.place) : await A.mePoint(); if (!p) throw Error('Poloha uživatele není dostupná.');
    await D.loadAll().catch(() => {});
    const near = await A.nearestStops(p.lat, p.lon, 5, 1500), nowM = MG.nowMin();
-   return {place: p.name, stops: near.map(([d, x]) => ({name: x.name, distance_m: Math.round(d), walk_min: Math.max(1, Math.round(d * 1.25 / 75)),
+   return {place: p.name, stops: near.map(([d, x]) => ({name: x.name, distance_m: Math.round(d), walk_min: A.walkMin(d),
     next: D.st.has(x.g) ? A.depItems(x.g, {limit: 4, horizon: 60}).map(({d: q, exp, x: lx}) => ({line: lineName(q.L, q.p, q.j), direction: D.headsign(q.p, q.j), in_min: Math.round(exp - nowM), delay_min: lx && lx.d != null ? Math.round(lx.d) : undefined})) : undefined}))};
   },
   async walking_route(i) {
@@ -146,7 +146,8 @@
    if (to.st != null && D.st.has(to.st)) { const s = D.st.get(to.st); tgt = {name: s.name, lat: s.lat, lon: s.lon}; }
    if (MG.dist(from.lat, from.lon, tgt.lat, tgt.lon) > 15000) return {error: 'Cíl je přes 15 km daleko – pěšky to nedává smysl, použij plan_trip.'};
    const r = await A.walkRoute(from, tgt);
-   return {from: from.name, to: tgt.name, distance_m: Math.round(r.len), minutes: Math.round(r.time), steps: r.man.slice(0, 14).map(m => m.t), tip: 'V aplikaci lze spustit pěší navigaci k zastávce.'};
+   /* minuty stejně jako ve vyhledávání spojení a u zastávek (jinak by rádce uváděl jiný čas než aplikace) */
+   return {from: from.name, to: tgt.name, distance_m: Math.round(r.len), minutes: A.walkMin(MG.dist(from.lat, from.lon, tgt.lat, tgt.lon)), steps: r.man.slice(0, 14).map(m => m.t), tip: 'V aplikaci lze spustit pěší navigaci k zastávce.'};
   },
   async get_weather(i) {
    const p = i.place ? await resolvePlace(i.place) : (A.wxPlace ? A.wxPlace() : await A.mePoint()) || {name: 'Praha', lat: 50.0875, lon: 14.4213};
@@ -183,6 +184,7 @@
  const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Jmenuješ se pan Linka (maskot aplikace, zdvořilý pán v čepici průvodčího); když se představuješ, jsi pan Linka a uživateli vykáš. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
   'Zásady:\n' +
   '- Odjezdy, spojení, zpoždění, pěší trasy a počasí nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
+  '- Dobu chůze (na zastávku, při přestupu i do cíle) uváděj přesně tak, jak ji vrátil nástroj (minutes, walk_min), nepřepočítávej ji ani neodhaduj – aplikace ukazuje stejná čísla.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
   '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk. Když má jízda transfer_note, je to návaznost podle jízdního řádu (spoj počká, nebo vůz pokračuje jako další linka) – přestup neoznačuj jako ohrožený ani nenavazující a transfer_note zmiň.\n' +
   '- Jízdné, ceny jízdenek, tarify a nákup jízdenek neřešíš a nemáš o nich údaje. Na takovou otázku jednou větou odpověz, že jízdné mhdGO neuvádí a aktuální ceny a způsob nákupu jsou na webu dopravce nebo integrovaného systému kraje. Ceny nehledej, neodhaduj a neraď, kde nebo jak jízdenku koupit ani jak ji zaplatit.\n' +

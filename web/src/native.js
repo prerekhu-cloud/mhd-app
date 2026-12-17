@@ -3,7 +3,7 @@
      na 30 hodin dopředu (podle jízdního řádu); widget si z nich sám vybírá ty, které ještě neodjely
    - upozornění na spojení: naplánují se jako oznámení systému (WebView neumí web push) */
 import {MG, D, C, geo} from './core.js';
-import {favLines, favConns, resolveLine, nearestOnLine} from './screens/FavExtra.jsx';
+import {favLines, favConns, resolveLine, nearestOnLine, termDirs} from './screens/FavExtra.jsx';
 
 const A = () => (typeof window !== 'undefined' && window.MhdGoAndroid) || null;
 export const isApp = () => !!(A() && A().setWidgetData);
@@ -34,7 +34,7 @@ function linesData() {
   const nd = [nearestOnLine(L, 0, ref), nearestOnLine(L, 1, ref)], best = nd.filter(Boolean).sort((a, b) => a.d - b.d)[0];
   if (!best) continue;
   const sn = g => D.shortName(D.stName(g), L.city || ''), rows = [];
-  for (const dir of [0, 1]) {
+  for (const dir of termDirs(L, best.g, nd)) {
    const on = g => depsLong(g, d => d.L === L && (d.p.d ? 1 : 0) === dir, 80);
    let g = best.g, items = on(g);
    if (!items.length && nd[dir] && nd[dir].g !== best.g) { g = nd[dir].g; items = on(g); }
@@ -48,9 +48,9 @@ function linesData() {
 
 async function stopsData() {
  const me = geo.me; if (!me) return [];
- const near = await C.nearestStops(me.lat, me.lon, 3, 1200), out = [];
+ const near = await C.nearestStops(me.lat, me.lon, 6, 1500), out = [];
  for (const [dist, s] of near) {
-  const items = depsLong(s.g, null, 240);
+  const items = depsLong(s.g, null, 150);
   out.push({name: s.name, dist: Math.round(dist), deps: items.map(x => ({...badge(x.d.L), h: D.shortName(D.headsign(x.d.p, x.d.j), x.d.L.city || ''), t: x.at}))});
  }
  return out;
