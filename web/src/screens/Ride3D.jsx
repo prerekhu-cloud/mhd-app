@@ -9,6 +9,7 @@ import {rideGeometry} from '../routes.js';
 import {specOf, carFeats} from './Map3D.jsx';
 import {loadWires, wiresReady, segUnderWire} from '../trolej.js';
 import {speak as vSpeak, stopSpeak} from '../voice.js';
+import {t as tt} from '../i18n.js';
 
 export const RIDE_V = 11.5;                         /* m/s, asi 41 km/h jako v OpavaGO */
 export const RIDE_VIEW = {pitch: 66, zoom: 19.1};
@@ -22,7 +23,7 @@ function chime() {
   o.connect(g); g.connect(c.destination); o.start(); o.stop(t + .34);
  } catch (_) {}
 }
-const say = (t) => { try { vSpeak(t, 'cs'); } catch (_) {} };
+const say = (s) => { try { vSpeak(s, MG.lang || 'cs'); } catch (_) {} };
 
 /* trasa s kumulovanými délkami: bod v libovolné vzdálenosti od začátku */
 function track(pts) {
@@ -90,7 +91,7 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
    };
    const announce = () => {
     if (!r.sound) return; const s = r.stops[r.next]; if (!s) return;
-    say((r.next === r.stops.length - 1 ? 'Příští zastávka, konečná: ' : 'Příští zastávka: ') + shortName(s.name, L_.city) + (s.req && r.next < r.stops.length - 1 ? ', na znamení.' : '.'));
+    say(tt(r.next === r.stops.length - 1 ? 'Příští zastávka, konečná:' : 'Příští zastávka:') + ' ' + shortName(s.name, L_.city) + (s.req && r.next < r.stops.length - 1 ? ', ' + tt('na znamení') + '.' : '.'));
    };
    r.announce = announce;
    const loop = (now) => {
@@ -106,7 +107,7 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
       r.d += RIDE_V * r.mult * slow * dt;
       if (nx && r.d >= nx.dist - .3) {
        r.d = nx.dist; if (r.sound) chime();
-       if (r.next >= r.stops.length - 1) { r.done = true; if (r.sound) say('Konečná zastávka. Prosíme, vystupte.'); }
+       if (r.next >= r.stops.length - 1) { r.done = true; if (r.sound) say(tt('Konečná zastávka. Prosíme, vystupte.')); }
        else { r.next++; r.dwell = 2.4; r.segUp(r.next - 1); }
        setT(x => x + 1);
       }

@@ -93,6 +93,10 @@ export default {
     return claudeProxy(req, body, env, h, err);
    }
 
+   /* ---------- překlad rozhraní aplikace (jednou za jazyk, uloží se pro všechny) ---------- */
+   if (p === '/tr' && req.method === 'POST') return trPost(req, env, json, fail);
+   if (p.startsWith('/tr/') && req.method === 'GET') return trPack(p.slice(4), req, env, ctx, h, fail);
+
    /* ---------- účty (stejné rozhraní jako OpavaGO) ---------- */
    if (['/registrace', '/prihlaseni', '/data', '/odhlaseni', '/smazat-ucet'].includes(p)) {
     if (!env.DB) return fail(503, 'Účty nejsou na serveru zapnuté.');
@@ -252,6 +256,84 @@ function initDb(env) {
 }
 const kvGet = async (env, k) => { const r = await env.DB.prepare('SELECT v FROM kv WHERE k = ?').bind(k).first(); return r ? r.v : null; };
 const kvSet = (env, k, v) => env.DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v).run();
+
+/* =====================================================================
+   Překlad rozhraní: aplikace pošle české texty, které ještě nemá přeložené; worker je přeloží
+   modelem Workers AI a uloží do D1 (kv „tr:<jazyk>:<hash>“ = [čeština, překlad]), takže každý text
+   se v každém jazyce překládá jen jednou. GET /tr/<jazyk> vrátí vše, co už je přeložené.
+   ===================================================================== */
+const TR_LANGS = {en: 'English', de: 'German', sk: 'Slovak', pl: 'Polish', uk: 'Ukrainian', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese (Portugal)', nl: 'Dutch', hu: 'Hungarian', ro: 'Romanian', hr: 'Croatian', sl: 'Slovenian', sr: 'Serbian (Latin script)', bs: 'Bosnian', mk: 'Macedonian', bg: 'Bulgarian', el: 'Greek', sq: 'Albanian', ru: 'Russian', be: 'Belarusian', lt: 'Lithuanian', lv: 'Latvian', et: 'Estonian', fi: 'Finnish', sv: 'Swedish', da: 'Danish', no: 'Norwegian (Bokmål)', is: 'Icelandic', ga: 'Irish', cy: 'Welsh', mt: 'Maltese', lb: 'Luxembourgish', ca: 'Catalan', eu: 'Basque', gl: 'Galician', tr: 'Turkish'};
+const TR_HITS = new Map();
+const trKey = async (lang, s) => 'tr:' + lang + ':' + (await sha(s)).slice(0, 24);
+async function trPost(req, env, json, fail) {
+ if (!env.DB) return fail(503, 'Překlady nejsou na serveru zapnuté (chybí vazba D1 s názvem DB).');
+ const raw = await req.text();
+ if (raw.length > 40000) return fail(413, 'Příliš mnoho textu.');
+ let b; try { b = JSON.parse(raw); } catch (_) { return fail(400, 'Neplatný JSON.'); }
+ const lang = String(b && b.lang || ''), items = Array.isArray(b && b.items) ? [...new Set(b.items.filter(x => typeof x === 'string' && x.trim() && x.length <= 600))].slice(0, 60) : [];
+ if (!TR_LANGS[lang]) return fail(400, 'Nepodporovaný jazyk.');
+ if (!items.length) return json({tr: {}});
+ await initDb(env);
+ const keys = await Promise.all(items.map(s => trKey(lang, s))), out = {}, have = new Set();
+ for (let i = 0; i < keys.length; i += 50) {
+  const part = keys.slice(i, i + 50);
+  const r = await env.DB.prepare('SELECT v FROM kv WHERE k IN (' + part.map(() => '?').join(',') + ')').bind(...part).all();
+  for (const row of (r.results || [])) { try { const [src, dst] = JSON.parse(row.v); out[src] = dst; have.add(src); } catch (_) {} }
+ }
+ const miss = items.filter(s => !have.has(s));
+ if (!miss.length || !env.AI) return json({tr: out});
+ const lim = limit(TR_HITS, req, +env.TR_IP_LIMIT || 60, false, env);
+ if (lim) return json({tr: out, more: true});
+ const done = await trAI(env, lang, miss);
+ const st = [];
+ for (const [src, dst] of done) { out[src] = dst; st.push(env.DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(await trKey(lang, src), JSON.stringify([src, dst]))); }
+ if (st.length) await env.DB.batch(st);
+ return json({tr: out});
+}
+async function trAI(env, lang, items) {
+ const sys = 'You are a professional software localizer. Translate user-interface strings of mhdGO, a Czech public transport app (departures, connections, stops, lines, live vehicles, maps, weather, alerts), from Czech into ' + TR_LANGS[lang] + '.\n' +
+  'Rules:\n- Keep placeholders such as {0} and {1} exactly as they are, and keep leading or trailing symbols (·, –, ×, brackets, colons, ellipsis).\n' +
+  '- Do not translate brand and system names: mhdGO, Mapbox, Wear OS, Android, iPhone, IDOS, CIS JŘ, PID, ODIS, IDS JMK, GTFS, OpenStreetMap, Open-Meteo, Oběhy.\n' +
+  '- Keep Czech proper names of towns, stops, regions and companies untranslated.\n' +
+  '- "pan Linka" is the name of the app mascot: translate only the title "pan" (Mr), keep "Linka".\n' +
+  '- Many strings are fragments of a longer sentence; translate them so that they still fit together. Use short, natural wording used in transport apps in that language.\n' +
+  '- Reply with only a JSON array of strings: the same number of items in the same order as the input array.';
+ const out = [];
+ const run = async (list) => {
+  const input = {messages: [{role: 'system', content: sys}, {role: 'user', content: JSON.stringify(list)}], max_completion_tokens: 6000, temperature: 0.1};
+  if (!env.CF_THINKING) input.chat_template_kwargs = {enable_thinking: false};
+  let res; try { res = await env.AI.run(env.TR_MODEL || env.CF_MODEL || CF_MODEL, input); } catch (_) { return false; }
+  const ch = res && Array.isArray(res.choices) ? res.choices[0] : null;
+  let txt = ch && ch.message && typeof ch.message.content === 'string' ? ch.message.content : typeof (res && res.response) === 'string' ? res.response : Array.isArray(res && res.response) ? JSON.stringify(res.response) : '';
+  txt = txt.replace(/<think>[\s\S]*?<\/think>/g, '');
+  const a = txt.indexOf('['), z = txt.lastIndexOf(']');
+  let arr; try { arr = JSON.parse(txt.slice(a, z + 1)); } catch (_) { return false; }
+  if (!Array.isArray(arr) || arr.length !== list.length) return false;
+  list.forEach((src, i) => {
+   const dst = typeof arr[i] === 'string' ? arr[i].trim() : '';
+   const ph = s => (s.match(/\{\d+\}/g) || []).sort().join();
+   if (dst && dst.length <= src.length * 4 + 40 && ph(dst) === ph(src)) out.push([src, /^\s/.test(src) && !/^\s/.test(dst) ? ' ' + dst : dst]);
+  });
+  return true;
+ };
+ /* když model nevrátí stejně dlouhé pole, zkusí to po menších dávkách */
+ if (!(await run(items)) && items.length > 1) for (let i = 0; i < items.length; i += 15) await run(items.slice(i, i + 15));
+ return out;
+}
+async function trPack(lang, req, env, ctx, h, fail) {
+ if (!TR_LANGS[lang]) return fail(400, 'Nepodporovaný jazyk.');
+ if (!env.DB) return new Response('{"tr":{}}', {headers: Object.assign({'Content-Type': 'application/json'}, h)});
+ const cache = caches.default, ck = new Request(new URL(req.url).origin + '/tr/' + lang);
+ let hit = await cache.match(ck);
+ if (!hit) {
+  await initDb(env);
+  const r = await env.DB.prepare('SELECT v FROM kv WHERE k >= ? AND k < ?').bind('tr:' + lang + ':', 'tr:' + lang + ';').all(), tr = {};
+  for (const row of (r.results || [])) { try { const [src, dst] = JSON.parse(row.v); tr[src] = dst; } catch (_) {} }
+  hit = new Response(JSON.stringify({tr}), {headers: {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=600'}});
+  ctx.waitUntil(cache.put(ck, hit.clone()));
+ }
+ return new Response(hit.body, {headers: Object.assign({'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=600'}, h)});
+}
 
 /* =====================================================================
    Účty

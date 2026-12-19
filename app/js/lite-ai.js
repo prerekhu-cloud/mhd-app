@@ -232,6 +232,7 @@
   if (cx.stop != null && D.st.get(cx.stop)) out.push('V aplikaci má otevřené odjezdy ze zastávky ' + D.st.get(cx.stop).name + '.');
   if (cx.conn && cx.conn.from && cx.conn.to) out.push('Naposledy hledal spojení ' + cx.conn.from.name + ' → ' + cx.conn.to.name + '.');
   const F = A.favs(); out.push(F.length ? 'Moje místa: ' + F.map(f => f.label + (f.name && f.name !== f.label ? ' (' + f.name + ')' : '')).join('; ') + '.' : 'Moje místa: zatím žádná.');
+  if (MG.lang && MG.lang !== 'cs') out.push('Uživatel má aplikaci v jazyce ' + (MG.langName ? MG.langName(MG.lang) : MG.lang) + ' (' + MG.lang + '). Odpovídej výhradně v tomto jazyce; názvy zastávek, linek a obcí ponech v češtině.');
   if (D.core) out.push('Jízdní řády v aplikaci platí ' + D.core.d0 + ' až ' + MG.ymdAdd(D.core.d0, D.core.nd - 1) + '.');
   return '[Kontext z aplikace, doplněný automaticky]\n' + out.join('\n');
  }

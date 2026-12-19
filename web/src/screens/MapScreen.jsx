@@ -7,6 +7,8 @@ import {gsap} from 'gsap';
 import {MG, D, C, geo, ctx, fmtDist, hm, lineLabel, shortName, mbToken} from '../core.js';
 import {Ic, LineBadge, DelayPill, Spinner, Empty} from '../ui.jsx';
 import {walkMin} from '../core.js';
+import {t as tt} from '../i18n.js';
+import {locOf} from '../voice.js';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useStored, useOffline} from '../hooks.js';
 import {LP_DAWN, LP_DAY, LP_DUSK, LP_NIGHT} from '../lp3d.js';
@@ -95,7 +97,7 @@ function drawIn(layer, dur) {
 
 
 /* ---------- pěší navigace (jako v OpavaGO): poloha na trase, další pokyn, hlas, v cíli odjezdy ---------- */
-const say = (t) => { try { if (!window.speechSynthesis || !t) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'cs-CZ'; u.rate = 1.02; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} };
+const say = (t) => { try { if (!window.speechSynthesis || !t) return; const u = new SpeechSynthesisUtterance(t); u.lang = locOf(MG.lang || 'cs'); u.rate = 1.02; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {} };
 const fmtM = d => d < 950 ? Math.max(5, Math.round(d / 10) * 10) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
 function walkProgress(w, me) {
  const P = w.pts; if (!P || P.length < 2 || !me) return null;
@@ -128,12 +130,12 @@ function WalkNav({info, nav, map, dest}) {
  }, [on, geo.me && geo.me.lat, geo.me && geo.me.lon]);
  useEffect(() => {
   if (!on || !voice || !pr) return;
-  if (pr.arrived) { if (!spoke.current.end) { spoke.current.end = 1; say('Jste v cíli. ' + (dest && dest.name ? dest.name : '')); } return; }
+  if (pr.arrived) { if (!spoke.current.end) { spoke.current.end = 1; say(tt('Jste v cíli.') + ' ' + (dest && dest.name ? dest.name : '')); } return; }
   const m = pr.m; if (!m) return; const k = pr.next;
-  if (pr.toNext > 60 && !spoke.current['f' + k]) { spoke.current['f' + k] = 1; say('Za ' + fmtM(pr.toNext).replace(' m', ' metrů').replace(' km', ' kilometru') + ' ' + (m.v || m.t).replace(/^\p{Lu}(?!\p{Lu})/u, c => c.toLowerCase())); }
+  if (pr.toNext > 60 && !spoke.current['f' + k]) { spoke.current['f' + k] = 1; say((MG.lang || 'cs') !== 'cs' ? fmtM(pr.toNext) + ' – ' + (m.v || m.t) : 'Za ' + fmtM(pr.toNext).replace(' m', ' metrů').replace(' km', ' kilometru') + ' ' + (m.v || m.t).replace(/^\p{Lu}(?!\p{Lu})/u, c => c.toLowerCase())); }
   else if (pr.toNext <= 25 && !spoke.current['n' + k]) { spoke.current['n' + k] = 1; say(m.v || m.t); }
  }, [on, voice, pr && pr.next, pr && Math.round(pr.toNext / 10), pr && pr.arrived]);
- const start = async () => { if (!geo.me) await geo.locate(); geo.watch(); spoke.current = {}; setOn(true); if (voice) say('Navigace spuštěna. ' + ((info.man && info.man[0] && (info.man[0].v || info.man[0].t)) || '')); };
+ const start = async () => { if (!geo.me) await geo.locate(); geo.watch(); spoke.current = {}; setOn(true); if (voice) say(tt('Navigace spuštěna.') + ' ' + ((info.man && info.man[0] && (info.man[0].v || info.man[0].t)) || '')); };
  const destStop = async () => { if (dest && dest.st != null) return nav.openStop(dest.st); if (!dest) return; const n = await C.nearestStops(dest.lat, dest.lon, 1, 400); if (n.length) nav.openStop(n[0][1].g); };
  const mins = pr ? Math.max(1, Math.ceil(pr.left / C.WALK_V / 60)) : Math.ceil(info.time || 0);
  return <div className="mc-walk">

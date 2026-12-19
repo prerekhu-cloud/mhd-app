@@ -4,6 +4,7 @@ import {MG, D} from '../core.js';
 import {Ic, PageHead, Brand} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useStored, useMGEvent} from '../hooks.js';
+import {LANGS, lang as curLang, setLang} from '../i18n.js';
 import {offState, offJob, offDownload, offRemoveAll, offStop, offSupported, manifest, suggestAreas, offUsage} from '../offline.js';
 
 const HELP = [
@@ -79,6 +80,16 @@ function DeviceCard() {
  </div>;
 }
 
+/* jazyk aplikace: ruční slovník + strojový překlad přes worker pana Linky */
+function LangCard() {
+ const [l, setL] = React.useState(curLang());
+ return <div className="card lang-card">
+  <div className="set-row"><span><b>Jazyk</b><small translate="no">{l === 'cs' ? 'Language · Sprache · Język · Мова' : ''}</small></span>
+   <label className="lang-sel" translate="no"><Ic n="fa-globe" /><select value={l} aria-label="Language" onChange={e => setL(setLang(e.target.value))}>{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select><Ic n="fa-chevron-down" /></label></div>
+  {l !== 'cs' ? <p className="off-note">Hlavní texty jsou přeložené ručně, ostatní strojově a postupně se doplňují. Názvy zastávek, linek a obcí zůstávají česky. Pan Linka odpovídá ve zvoleném jazyce.</p> : null}
+ </div>;
+}
+
 export default function Settings({help}) {
  const nav = useNav(); useMGEvent(['live', 'mapbox']);
  const [theme, setTheme] = useStored('v2-theme2', 'auto');
@@ -88,6 +99,7 @@ export default function Settings({help}) {
   {!help ? <div className="card">
    <div className="set-row"><span><b>Vzhled</b></span><div className="seg2">{[['auto', 'Podle systému'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)}>{l}</button>)}</div></div>
   </div> : null}
+  {!help ? <LangCard /> : null}
   {!help ? <OfflineCard /> : null}
   {!help ? <DeviceCard /> : null}
   <div className="sec-t">{help ? 'Jak na to' : 'Návod'}</div>

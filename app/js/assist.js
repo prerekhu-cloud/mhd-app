@@ -473,7 +473,7 @@
  C.WALK_V = 1.1;
  const walkMin = (len, vt) => Math.max(1, Math.ceil(Math.max(len / C.WALK_V / 60, vt || 0)));
  C.walkRoute = async (a, b) => {
-  const key = [a.lat, a.lon, b.lat, b.lon].map(x => (+x).toFixed(5)).join(',');
+  const L = MG.lang || 'cs', key = [a.lat, a.lon, b.lat, b.lon].map(x => (+x).toFixed(5)).join(',') + L;
   if (walkCache.has(key)) return walkCache.get(key);
   let out = null;
   /* s tokenem Mapbox: pěší trasa a pokyny z Mapbox Directions (česky, aktuální síť chodníků);
@@ -481,7 +481,7 @@
   const tok = /^pk\./.test((MG.cfg && MG.cfg.MAPBOX) || '') ? MG.cfg.MAPBOX : '';
   if (tok) try {
    const ctl = typeof AbortController === 'function' ? new AbortController() : null, to = ctl && setTimeout(() => ctl.abort(), 8000);
-   const r = await fetch('https://api.mapbox.com/directions/v5/mapbox/walking/' + (+a.lon).toFixed(6) + ',' + (+a.lat).toFixed(6) + ';' + (+b.lon).toFixed(6) + ',' + (+b.lat).toFixed(6) + '?alternatives=false&geometries=geojson&overview=full&steps=true&language=cs&walkway_bias=0.5&access_token=' + tok, ctl ? {signal: ctl.signal} : {});
+   const r = await fetch('https://api.mapbox.com/directions/v5/mapbox/walking/' + (+a.lon).toFixed(6) + ',' + (+a.lat).toFixed(6) + ';' + (+b.lon).toFixed(6) + ',' + (+b.lat).toFixed(6) + '?alternatives=false&geometries=geojson&overview=full&steps=true&language=' + ({cs: 'cs', en: 'en', de: 'de', es: 'es', fr: 'fr', it: 'it', nl: 'nl', pl: 'pl', pt: 'pt-PT', ro: 'ro', ru: 'ru', sv: 'sv', tr: 'tr', uk: 'uk', da: 'da', fi: 'fi', hu: 'hu', no: 'no', sl: 'sl', ca: 'ca'}[L] || 'en') + '&walkway_bias=0.5&access_token=' + tok, ctl ? {signal: ctl.signal} : {});
    if (to) clearTimeout(to);
    if (!r.ok) throw Error('HTTP ' + r.status);
    const j = await r.json(), rt = j.routes && j.routes[0]; if (!rt) throw Error('bez trasy');
@@ -499,7 +499,7 @@
    walkCache.set(key, out); return out;
   } catch (_) { /* dál Valhalla */ }
   try {
-   const q = {locations: [{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}], costing: 'pedestrian', costing_options: {pedestrian: {walking_speed: C.WALK_V * 3.6}}, directions_options: {language: 'cs-CZ', units: 'kilometers'}};
+   const q = {locations: [{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}], costing: 'pedestrian', costing_options: {pedestrian: {walking_speed: C.WALK_V * 3.6}}, directions_options: {language: ({cs: 'cs-CZ', en: 'en-GB', de: 'de-DE', sk: 'sk-SK', pl: 'pl-PL', uk: 'uk-UA', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-PT', nl: 'nl-NL', hu: 'hu-HU', ro: 'ro-RO', sl: 'sl-SI', bg: 'bg-BG', el: 'el-GR', ru: 'ru-RU', et: 'et-EE', fi: 'fi-FI', sv: 'sv-SE', da: 'da-DK', no: 'nb-NO', ca: 'ca-ES', tr: 'tr-TR'})[L] || 'en-GB', units: 'kilometers'}};
    const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));
    if (!r.ok) throw Error('HTTP ' + r.status);
    const j = await r.json(); const leg = j.trip.legs[0];

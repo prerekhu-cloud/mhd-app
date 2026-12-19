@@ -856,7 +856,7 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .mapscr.riding .map3d .mapboxgl-ctrl-bottom-left, .mapscr.riding .map3d .mapboxgl-ctrl-bottom-right { opacity: .75; }
 
 /* ---------- offline režim (Nastavení) ---------- */
-.off-card .off-note, .dev-card .off-note { color: var(--mut); font-size: 13px; line-height: 1.45; margin: 2px 0 10px; }
+.off-card .off-note, .dev-card .off-note, .lang-card .off-note { color: var(--mut); font-size: 13px; line-height: 1.45; margin: 2px 0 10px; }
 .off-card .off-pick { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; height: auto; min-height: 36px; padding: 8px 12px; gap: 8px; }
 .off-card .off-pick .fa-chevron-down, .off-card .off-pick .fa-chevron-up { margin-left: auto; }
 .off-list { max-height: 46vh; overflow: auto; margin: 8px 0; border-radius: 14px; background: var(--card3); padding: 4px 10px; overscroll-behavior: contain; }
@@ -894,3 +894,11 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .dev-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .dev-code { flex: 1; min-width: 0; height: 44px; border-radius: 14px; border: 1px solid var(--line2); background: var(--card2); color: var(--tx); padding: 0 14px; font: 600 20px/1 var(--num, ui-monospace), ui-monospace, monospace; letter-spacing: .18em; text-transform: uppercase; }
 .dev-code:focus { outline: none; border-color: var(--warm); }
+
+/* jazyk aplikace */
+.lang-sel { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; background: var(--card3); color: var(--txt); flex-shrink: 0; max-width: 60%; }
+.lang-sel > .fa-globe { color: var(--acc); font-size: 14px; }
+.lang-sel > .fa-chevron-down { font-size: 11px; color: var(--mut); pointer-events: none; }
+.lang-sel select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; font-size: 14px; padding: 0; min-width: 0; text-overflow: ellipsis; cursor: pointer; outline: none; }
+.lang-sel select option { color: #111; }
+.lang-card .set-row small { white-space: normal; }

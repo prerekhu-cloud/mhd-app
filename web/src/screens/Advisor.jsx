@@ -93,10 +93,10 @@ export default function Advisor({q}) {
     {off ? null : !ready ? <div className="card lk-off"><p><Ic n="fa-plug-circle-xmark" /> Pan Linka se teď nemůže připojit. Zkuste to prosím za chvíli.</p><button className="btn sm" onClick={() => { setReady(null); setTries(x => x + 1); }}><Ic n="fa-rotate" /> Zkusit znovu</button></div>
      : <div className="lk-sug">{NAVRHY.map(s => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>}
    </div> : <div className="lk-log lk-scroll" ref={logRef} data-lenis-prevent>
-    {AI.log.map((x, i) => x.r === 'u' ? <div key={i} className="msg u"><div className="bb">{x.t}</div></div>
+    {AI.log.map((x, i) => x.r === 'u' ? <div key={i} className="msg u"><div className="bb" translate="no">{x.t}</div></div>
      : x.r === 'err' ? <div key={i} className="msg a"><span className="av lk-face"><img src={LINKA_IMG} alt="" /></span><div className="bb err">{x.t}</div></div>
      : <div key={i} className="msg a"><span className="av lk-face"><img src={LINKA_IMG} alt="" /></span><div className="bb">
-      {x.t ? <div className="md" dangerouslySetInnerHTML={{__html: AI.md(x.t)}} /> : null}
+      {x.t ? <div className="md" translate="no" dangerouslySetInnerHTML={{__html: AI.md(x.t)}} /> : null}
       {x.st ? <div className="st-l"><span className="spin" />{x.st}</div> : null}
       {x.err ? <div className="err">{x.err}</div> : null}
       {!x.st && x.act && x.act.length ? <Acts acts={x.act} /> : null}
