@@ -15,6 +15,8 @@ import {CarrierBtn} from './Trip.jsx';
 import {shareSearch, sameRides, rebuildConn} from '../share.js';
 import {loadDisrupt, disruptFor} from '../disrupt.js';
 import {townStops} from '../towns.js';
+import {needsEU, euPlan} from '../eu.js';
+import {EuResults} from './Europe.jsx';
 
 /* souhrn chůze a čekání: „3 min na zastávku • 2 min na přestup + 2 min čekání • 6 min do cíle“ */
 export function connSummary(res, c, lv) {
@@ -89,6 +91,7 @@ export function ConnCard({res, c, onClick, sel}) {
 
 function ConnSearch() {
  const nav = useNav(), S = nav.search, set = nav.setSearch;
+ const [eu, setEu] = useState(null), [euBusy, setEuBusy] = useState(false);
  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tsOpen, setTsOpen] = useState(false), [walk, setWalk] = useState(null), [hOpen, setHOpen] = useState(false);
  const listRef = useRef(null);
  useEffect(() => { loadDisrupt(); }, []);
@@ -104,6 +107,17 @@ function ConnSearch() {
    if (S.walkOnly) {
     const r = await C.walkRoute(from, S.to); setWalk(r); setBusy(false); return;
    }
+   /* cesta mimo ČR: evropské jízdní řády (Transitous) */
+   if (needsEU(from, S.to)) {
+    setEu(null); set(s => ({...s, from, res: null}));
+    const r = await euPlan(from, S.to, ymd, t);
+    if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
+    setEu({...r, from, to: S.to}); ctx.conn = {from, to: S.to}; setBusy(false);
+    if (!r.its.length) setMsg('Spojení nenalezeno. Zkus jiný čas nebo bližší místo.');
+    setTimeout(() => scrollToEl(document.querySelector('.search .results') || document.querySelector('.search .status')), 120);
+    return;
+   }
+   setEu(null);
    /* obec / část obce: všechny její zastávky */
    const withStops = async p => { const gs = await townStops(p); return gs ? {...p, stops: gs} : p; };
    const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 10);
@@ -127,7 +141,7 @@ function ConnSearch() {
    const pts = []; for (const c of r.results) for (const l of c.legs) if (!l.walk) { const pl = D.pl.get(l.p.s[l.bi]); if (pl) pts.push([pl.lat, pl.lon]); }
    setFocus(pts); MG.live.tick();
    if (!r.results.length && !r.walkOnly) setMsg('Spojení nenalezeno. Zkus jiný čas nebo bližší zastávku.');
-  } catch (e) { MG.err('raptor', e); setMsg('Při hledání nastala chyba.'); }
+  } catch (e) { MG.err('raptor', e); setMsg(/Transitous|abort/i.test(String(e && (e.message || e.name))) ? 'Evropské spojení se nepodařilo načíst – zkuste to za chvíli.' : 'Při hledání nastala chyba.'); }
   setBusy(false);
   /* po hledání (Enter, výběr cíle, tlačítko) posunout na výsledky */
   if (!opt.append) setTimeout(() => scrollToEl(document.querySelector('.search .results') || document.querySelector('.search .status')), 120);
@@ -156,7 +170,7 @@ function ConnSearch() {
   </div>
   <div className="od-opts">
    <Chip icon="fa-clock" on={!!wh} onClick={() => setTsOpen(true)}>{wh ? 'Odjezd ' + MG.hm2(wh.t) + (wh.ymd !== C.clk().ymd ? ' · ' + +wh.ymd.slice(8) + '. ' + +wh.ymd.slice(5, 7) + '.' : '') : 'Odjezd teď'} <Ic n="fa-chevron-down" /></Chip>
-   <Chip icon="fa-eraser" onClick={() => { set(s => ({...s, from: null, to: null, when: null, res: null, walkOnly: false, filt: {}})); setMsg(''); setWalk(null); if (nav.mapOverlay && nav.mapOverlay.conn) nav.clearMap(); }}>Vymazat</Chip>
+   <Chip icon="fa-eraser" onClick={() => { set(s => ({...s, from: null, to: null, when: null, res: null, walkOnly: false, filt: {}})); setMsg(''); setWalk(null); setEu(null); if (nav.mapOverlay && nav.mapOverlay.conn) nav.clearMap(); }}>Vymazat</Chip>
    <span className="sp" />
    <Chip icon="fa-clock-rotate-left" className="ico" onClick={() => setHOpen(true)}><span className="vh">Historie</span></Chip>
    <Chip icon="fa-person-walking" on={!!S.walkOnly} onClick={() => set(s => ({...s, walkOnly: !s.walkOnly}))}>Jen pěšky</Chip>
@@ -167,6 +181,7 @@ function ConnSearch() {
   {msg ? <div className="status">{msg}</div> : null}
   {walk ? <div className="card walkres"><Ic n="fa-person-walking" /><div><b>Pěšky {fmtDist(walk.len)}</b><small>asi {Math.ceil(walk.time)} min · po chodnících a přechodech</small></div><button className="btn sm" onClick={() => nav.openMap({walk: {from: S.from || geo.me, to: S.to, r: walk}})}><Ic n="fa-map" /> Mapa</button></div> : null}
   {R && R.walkOnly && !S.walkOnly ? <div className="card walkres small"><Ic n="fa-person-walking" /><div><b>Pěšky {fmtDist(R.walkOnly.dist)}</b><small>asi {R.walkOnly.dur} min bez MHD</small></div></div> : null}
+  {eu && !S.walkOnly ? <EuResults r={eu} busy={euBusy} onMore={async cur => { setEuBusy(true); try { const nx = await euPlan(eu.from, eu.to, null, 0, cur); setEu(e => ({...e, its: e.its.concat(nx.its.filter(x => !e.its.some(y => y.key === x.key))), next: nx.next})); } catch (_) { MG.toast && MG.toast('Další spoje se nepodařilo načíst'); } setEuBusy(false); }} /> : null}
   {R && R.results.length ? <AnimatedContent distance={24} duration={.5} trigger="mount">
    <div className="results">
     <button className="more-btn" onClick={() => { const d0 = C.connTimes(R, R.results[0]).dep; run({t: Math.max(0, d0 - 75), append: 'before'}); }}><Ic n="fa-angles-up" /> Dřívější spoje</button>

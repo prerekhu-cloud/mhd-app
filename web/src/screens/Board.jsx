@@ -1,6 +1,8 @@
 /* Přehled – „widget“ v aplikaci: oblíbené linky s nejbližšími odjezdy, odjezdy z nejbližších zastávek
    a oblíbené trasy jedním klepnutím. Otevírají ho zkratky ikony mhdGO (?go=linky|okoli|trasy|prehled),
    které jdou na Androidu přetáhnout na plochu jako samostatné ikony. */
+import {euOn, inCZ} from '../eu.js';
+import {EuNearby} from './Europe.jsx';
 import React, {useEffect, useRef, useState} from 'react';
 import {MG, C, geo} from '../core.js';
 import {Ic, PageHead, Empty, Spinner, scrollToEl} from '../ui.jsx';
@@ -19,7 +21,7 @@ function NearSec() {
  }, [geo.me && Math.round(geo.me.lat * 2000), geo.me && Math.round(geo.me.lon * 2000)]);
  if (!geo.me) return <Empty icon="fa-location-crosshairs" title="Poloha není známá" action={<button className="btn pink" onClick={() => geo.locate()}><Ic n="fa-location-arrow" /> Povolit polohu</button>}>Odjezdy z nejbližších zastávek se ukážou po povolení polohy.</Empty>;
  if (!near) return <Spinner label="Hledám zastávky v okolí…" />;
- if (!near.length) return <Empty icon="fa-map-pin" title="V okolí není zastávka">Do 1,2 km tu nic nejezdí.</Empty>;
+ if (!near.length) return euOn() && !inCZ(geo.me) ? <EuNearby me={geo.me} /> : <Empty icon="fa-map-pin" title="V okolí není zastávka">Do 1,2 km tu nic nejezdí.</Empty>;
  return <div className="list">{near.map(([d, s]) => <StopCard key={s.g} s={s} dist={d} onClick={() => nav.openStop(s.g)} />)}</div>;
 }
 

@@ -1,4 +1,6 @@
 /* Jízda – úvodní obrazovka bez mapy: „Kam jedete?“, rychlé volby (Odjezdy, Mapa, pan Linka), Oblíbené / V okolí (jako OpavaGO na mobilu) */
+import {euOn, inCZ} from '../eu.js';
+import {EuNearby} from './Europe.jsx';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {MG, D, C, geo, stIcon, fmtDist, walkMin, setFocus, ctx} from '../core.js';
 import {Ic, LineBadge, Seg, Empty, Spinner, useStagger, until} from '../ui.jsx';
@@ -81,7 +83,7 @@ function Nearby() {
  useStagger(ref, [near && near.length]);
  if (!geo.me) return <Empty icon="fa-location-crosshairs" title="Zastávky v okolí" action={<button className="btn pink" onClick={() => geo.locate()}><Ic n="fa-location-arrow" /> Povolit polohu</button>}>{geo.perm === 'denied' ? 'Přístup k poloze je zakázaný – povol ho v nastavení prohlížeče, nebo napiš, kam jedeš.' : 'Povol polohu a uvidíš nejbližší zastávky s odjezdy.'}</Empty>;
  if (!near) return <Spinner label="Hledám zastávky v okolí…" />;
- if (!near.length) return <Empty icon="fa-map-pin" title="V okolí není zastávka">Do 1,6 km tu nic nejezdí.</Empty>;
+ if (!near.length) return euOn() && !inCZ(geo.me) ? <EuNearby me={geo.me} /> : <Empty icon="fa-map-pin" title="V okolí není zastávka">Do 1,6 km tu nic nejezdí.</Empty>;
  return <div className="list" ref={ref}>{near.map(([d, s]) => <StopCard key={s.g} s={s} dist={d} onClick={() => nav.openStop(s.g)} />)}</div>;
 }
 

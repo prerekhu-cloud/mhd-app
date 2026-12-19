@@ -1663,11 +1663,14 @@ MG.jtsk = function(ex, ny, H){
  const photonQ = async (q, n, ref, plain) => {
   /* bez parametru lang: Photon 1.x zrušil jazykové indexy a hodnotu „default“ odmítá (HTTP 400) – jazyk určí hlavička prohlížeče */
   const u = MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4);
-  const j = await tfetch(plain ? u : u + '&bbox=12.09,48.55,18.86,51.06', 4000);
+  /* Evropa zapnutá (MG.euOn): bez omezení na ČR – Photon řadí podle blízkosti k uživateli */
+  const eu = !!(MG.euOn && MG.euOn());
+  const j = await tfetch(plain || eu ? u : u + '&bbox=12.09,48.55,18.86,51.06', 4000);
   const seen = new Set(), out = [];
   for (const f of (j.features || [])) {
    const p = f.properties || {};
-   if (p.countrycode && p.countrycode !== 'CZ') continue;
+   if (p.countrycode && p.countrycode !== 'CZ' && !eu) continue;
+   if (eu) { const c = f.geometry && f.geometry.coordinates; if (!c || c[0] < -25 || c[0] > 45 || c[1] < 34 || c[1] > 72) continue; }
    if (SKIP.test(p.osm_key + ':' + p.osm_value)) continue;
    const city = p.city || p.town || p.village || '';
    const street = p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : (p.housenumber && !p.name ? city + ' ' + p.housenumber : '');
@@ -1677,7 +1680,7 @@ MG.jtsk = function(ex, ny, H){
    if (seen.has(k)) continue; seen.add(k);
    const kd = kindOf(p);
    out.push({kind: 'addr', addr: true, name, ic: kd.ic, what: kd.what,
-    sub: uniq([p.name && street ? street : '', p.district || p.locality || '', city]).filter(x => x !== name).join(', '),
+    sub: uniq([p.name && street ? street : '', p.district || p.locality || '', city, p.countrycode && p.countrycode !== 'CZ' ? p.country || p.countrycode : '']).filter(x => x !== name).join(', '),
     lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0]});
    if (out.length >= n) break;
   }

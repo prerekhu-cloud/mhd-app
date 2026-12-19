@@ -112,6 +112,7 @@ export default function Settings({help}) {
    {src ? <div className="src-list">
     <p><b>Jízdní řády:</b> CIS JŘ (Ministerstvo dopravy), obnovují se každý týden{D.core ? ', aktuální do ' + MG.ymdAdd(D.core.d0, D.core.nd - 1).split('-').reverse().map(Number).join('. ') : ''}.</p>
     <p><b>Živé polohy a zpoždění:</b> Správa železnic, PID (Golemio), IDS JMK, ODIS, celostátní GTFS-RT (IDOL, JIKORD, IDZK, DÚK…), IREDO, CestujOK a MHD Hradec Králové.</p>
+    <p><b>Evropa (mimo ČR):</b> spojení a odjezdy <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> – komunitní služba nad otevřenými jízdními řády (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">zdroje dat</a>).</p>
     <p><b>Mapy a trasy:</b> © Mapbox, © OpenStreetMap (ODbL); pěší trasy Mapbox a Valhalla (FOSSGIS); hledání adres Photon (komoot).</p>
     <p><b>Další:</b> počasí Open-Meteo; pan Linka Cloudflare Workers AI; 3D modely vozidel jsou vlastní, ilustrační – generované v aplikaci podle typu vozidla, počtu článků či vozů a barev dopravce; neodpovídají přesně skutečným vozům; animace GSAP, posouvání Lenis, komponenty React Bits (© David Haz, MIT + Commons Clause).</p>
    </div> : null}
