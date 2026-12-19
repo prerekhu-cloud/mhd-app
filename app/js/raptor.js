@@ -43,6 +43,8 @@
  /* regionální (a dálková) linka jen mezi obcemi: nastoupit i vystoupit ve stejném městě, kde obě zastávky obsluhuje MHD,
     nedává smysl (Opava, Nemocnice → Východní nádraží linkou 241 místo trolejbusu) */
  let regRule = true;
+ /* pomocné hledání jen vlakem ('bus' = bez autobusů a MHD) nebo bez vlaků ('train') – pestřejší nabídka z obce do obce */
+ let banMode = null;
  /* zastávka „v MHD“ = v daný den z ní jede aspoň 16 spojů MHD (okrajové části měst s občasnou MHD jako Suché Lazce
     nebo Milostovice obsluhují hlavně regionální linky – tam je regionální linka správná volba) */
  const MHD_MIN = 16;
@@ -84,6 +86,7 @@
    const tgt = target();
    for (const [qi, pos0] of Q) {
     const q = n.pats[qi], p = q.p, seq = q.seq, T = p.T, nt = p.nt;
+    if (banMode && (banMode === 'bus' ? !q.train : q.train)) continue;
     let trip = null; /* {j, d, base, prof, boardPos, boardSt} */
     for (let i = pos0; i < seq.length; i++) {
      const s = seq[i];
@@ -166,13 +169,23 @@
   }
   return res;
  }
+ /* chůze celkem (k první zastávce, přestupy, od poslední zastávky do cíle) */
+ const walkTot = c => (c.legs[0].walk ? 0 : (c.acc && c.acc[1]) || 0) + c.legs.reduce((x, l) => x + (l.walk ? l.dur || 0 : 0), 0) + (c.egress || 0);
+ /* b přebije a se stejným počtem jízd: odjede stejně nebo později a přijede stejně nebo dřív. Když ale vyžaduje víc chůze,
+    musí ušetřit aspoň 4 minuty a 2 minuty za každou minutu chůze navíc – jinak zůstanou obě (204 z nejbližší Englišovy
+    rovnou na Praskovu vedle o 4 minuty rychlejší 201 ze Zem. tech. školy, ke které se jde o 3 minuty déle) */
+ const sameRidesDom = (b, a) => {
+  if (b === a || !(b.dep >= a.dep && b.arr <= a.arr && (b.dep > a.dep || b.arr < a.arr))) return false;
+  const dw = walkTot(b) - walkTot(a);
+  return dw <= 1 || (b.dep - a.dep) + (a.arr - b.arr) >= 4 + 2 * dw;
+ };
  /* veřejné API: hledání více spojení od času t */
  const searchOnce = async (from, to, ymd, t, opt) => {
   opt = opt || {};
   const oks = new Set([D.okresAt(from.lat, from.lon), D.okresAt(to.lat, to.lon)].filter(x => x >= 0));
   await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {}), D.loadNav()]));
   const n = R.net();
-  regRule = !opt.noReg;
+  regRule = !opt.noReg; banMode = opt.ban || null;
   n.mhdAt = mhdFor(n, D.dayIdx(ymd));   /* výpočet níž běží bez přerušení (bez await), takže pravidlo platí jen pro toto hledání */
   const qday = D.dayIdx(ymd);
   /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */
@@ -341,8 +354,8 @@
    if (b.dep < a.dep) return softDom(b, a);
    const rb = rides(b), ra = rides(a);
    if (rb < ra) return b.arr <= a.arr + 3;
-   if (rb === ra) return b.arr <= a.arr && (b.dep > a.dep || b.arr < a.arr);
-   return b.arr <= a.arr && (b.dep - a.dep) + (a.arr - b.arr) > 5 * (rb - ra);
+   if (rb === ra) return sameRidesDom(b, a);
+   return b.arr <= a.arr && (b.dep - a.dep) + (a.arr - b.arr) > 5 * (rb - ra) + 2 * Math.max(0, walkTot(b) - walkTot(a) - 1);
   };
   const prune = (list) => list.filter(a => !list.some(b => dom(b, a)));
   const maxWait = c => { let mw = 0, prev = null, walk = 0;
@@ -414,7 +427,7 @@
       (např. každých 15 minut přímá 201 ze Zem. tech. školy vedle 204 z bližší Englišovy) */
    for (const c of alt) {
     if (results.some(x => x.key === c.key)) continue;
-    if (!results.some(b => (b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c)) || softDom(b, c)) && !alt.some(b => b !== c && b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c) && (b.dep > c.dep || b.arr < c.arr || rides(b) < rides(c)))) results.push(c);
+    if (!results.some(b => (b.dep >= c.dep && b.arr <= c.arr && (rides(b) < rides(c) || (rides(b) === rides(c) && ((b.dep === c.dep && b.arr === c.arr) || sameRidesDom(b, c))))) || softDom(b, c)) && !alt.some(b => b !== c && b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c) && (b.dep > c.dep || b.arr < c.arr || rides(b) < rides(c)))) results.push(c);
    }
   } else { results = collect(src); early0 = early; }
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
@@ -464,12 +477,13 @@
  };
  const regIn = (n, c) => regLoop(n, c, true);
  R.regIn = regIn;
- R.search = async (from, to, ymd, t, opt) => {
+ const searchReg = async (from, to, ymd, t, opt) => {
   opt = opt || {};
   const oA = Object.assign({}, opt, {noReg: true});
   const A = await searchOnce(from, to, ymd, t, oA);
-  if (opt.noReg || !A.results.some(c => regIn(A.n, c))) return A;
+  if (opt.noReg || A.err || !A.results || !A.results.some(c => regIn(A.n, c))) return A;
   const B = await searchOnce(from, to, ymd, t, Object.assign({}, opt, {noReg: false}));
+  if (!B || !B.results) return A;
   const n = A.n, want = A.want || 5, regCity = c => regLoop(n, c, false);
   let As = A.results.slice();
   const merge = () => {
@@ -483,7 +497,7 @@
       když existuje jiná rozumná varianta */
    if (out.some(x => !regCity(x))) out = out.filter(b => !regCity(b) || As.some(a => a.key === b.key));
    /* bez spojení, která jiné přebije (odjede stejně nebo později, přijede stejně nebo dřív, ne víc přestupů) */
-   const keep = out.filter(x => x.early || !out.some(y => y !== x && y.dep >= x.dep && y.arr <= x.arr && ridesN(y) <= ridesN(x) && (y.dep > x.dep || y.arr < x.arr || ridesN(y) < ridesN(x))));
+   const keep = out.filter(x => x.early || !out.some(y => y !== x && y.dep >= x.dep && y.arr <= x.arr && (ridesN(y) < ridesN(x) ? walkTot(y) <= walkTot(x) + 2 : ridesN(y) === ridesN(x) && sameRidesDom(y, x))));
    keep.sort((a, b) => (a.early ? -1 : 0) - (b.early ? -1 : 0) || a.dep - b.dep || a.arr - b.arr);
    return keep;
   };
@@ -494,10 +508,38 @@
    const t2 = Math.max(...As.map(c => c.dep)) + 1;
    if (t2 >= 1440) break;
    const A2 = await searchOnce(from, to, ymd, t2, oA);
+   if (!A2 || !A2.results) break;
    const add = A2.results.filter(c => !c.early && c.dep >= t2 - .01 && !As.some(a => a.key === c.key));
    if (!add.length) break;
    As = As.concat(add); keep = merge();
   }
   return Object.assign({}, A, {results: keep.slice(0, want)});
+ };
+
+ /* z obce (do obce) jako v IDOS: když všechna spojení jedou jen autobusem, zkusí se i vlak (a naopak) – z „Opavy“ do Velkých
+    Hoštic vlak S11 z Opavy východ vedle autobusu 140 z Východního nádraží. Přidají se varianty, které přijedou nejvýš
+    o 10 minut později než nejlepší spojení s podobným odjezdem a nemají víc přestupů */
+ const isTrainLeg = l => !l.walk && (D.ln.get(l.p.l) || {}).k === 'vlak';
+ R.search = async (from, to, ymd, t, opt) => {
+  opt = opt || {};
+  const res = await searchReg(from, to, ymd, t, opt);
+  const town = (from && from.stops && from.stops.length) || (to && to.stops && to.stops.length);
+  if (!town || opt.ban || !res || res.err || !res.results || !res.results.length) return res;
+  const R0 = res.results, nT = R0.filter(c => c.legs.some(isTrainLeg)).length;
+  const ban = nT * 4 <= R0.length ? 'bus' : nT * 4 >= R0.length * 3 ? 'train' : null;
+  if (!ban) return res;
+  const X = await searchOnce(from, to, ymd, t, Object.assign({}, opt, {noReg: true, ban}));
+  if (!X || !X.results || !X.results.length) return res;
+  const rides = c => c.legs.filter(l => !l.walk).length;
+  const add = X.results.filter(c => {
+   if (c.early || R0.some(r => r.key === c.key)) return false;
+   const near = R0.filter(r => Math.abs(r.dep - c.dep) <= 30);
+   if (!near.length) return c.dep <= Math.max(...R0.map(r => r.dep));
+   const b = near.reduce((a, r) => r.arr < a.arr ? r : a);
+   return c.arr <= b.arr + 10 && rides(c) <= rides(b) + (c.arr < b.arr - 10 ? 1 : 0);
+  });
+  if (!add.length) return res;
+  const all = R0.concat(add).sort((a, b) => (a.early ? -1 : 0) - (b.early ? -1 : 0) || a.dep - b.dep || a.arr - b.arr);
+  return Object.assign({}, res, {results: all.slice(0, Math.max(res.want || 0, R0.length))});
  };
 })();

@@ -88,7 +88,7 @@ export default function StopBoard({g, near: nearMode}) {
  const wx = MG.app.wx;
  return <div className="page board">
   <PageHead eyebrow="Odjezdy ze zastávky" title={s.name} icon={<Ic n="fa-location-dot" />} onClose={nav.pop}
-   sub={(D.okresy[s.ok] ? 'okres ' + D.okresy[s.ok].name : '') + (dist != null ? ' · ' + fmtDist(dist) + ' · pěšky ' + walkMin(dist) + ' min' : '')}
+   sub={(D.okresy[s.ok] ? 'okres ' + D.okresy[s.ok].name : '') + (dist != null ? ' · ' + fmtDist(dist) + (dist <= 3000 ? ' · pěšky ' + walkMin(dist) + ' min' : '') : '')}
    actions={<>
     <button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({stop: stop})}><Ic n="fa-map-location-dot" /></button>
     <button className={'ib' + (isFav ? ' on' : '')} title="Uložit do Mých míst" aria-label="Uložit" onClick={() => { if (isFav) C.saveFavs(C.favs().filter(f => f.st !== stop)); else C.addFav({name: s.name, lat: s.lat, lon: s.lon, st: stop, icon: 'fa-bus-simple'}, s.name); }}><Ic n="fa-star" s={isFav ? 'solid' : 'regular'} /></button>
@@ -101,11 +101,6 @@ export default function StopBoard({g, near: nearMode}) {
    <button className="btn sm ghost" onClick={() => nav.connTo(null, {kind: 'stop', name: s.name, lat: s.lat, lon: s.lon, st: stop})}><Ic n="fa-route" /> Spojení odsud</button>
   </div>
   <TimeSheet open={ts} onClose={() => setTs(false)} title="Odjezdy od" action="Ukázat odjezdy" when={when != null || ymd ? {ymd: day, t: when != null ? when : Math.floor(c.m)} : null} onSet={w => { if (!w) { setWhen(null); setYmd(null); return; } setWhen(w.t); setYmd(w.ymd === C.clk().ymd ? null : w.ymd); }} />
-  <div className="board-st">
-   <span className="livedot ok"><i /></span>
-   <span>{(nLive ? 'Živě: ' + nLive + ' ' + (nLive === 1 ? 'spoj' : nLive < 5 ? 'spoje' : 'spojů') + ' na trase' : 'Živě – vozidla těchto spojů zatím nevidíme') + (upd ? ' · ' + MG.hm2(MG.nowMin() - (Date.now() - upd) / 60000) : '')}</span>
-   <button className="link" onClick={() => MG.live.tick()}><Ic n="fa-rotate" /> Obnovit</button>
-  </div>
   {wx ? <div className="board-wx"><Ic n={wx.ic} /> {wx.t} °C · {wx.txt}</div> : null}
   <div className="lfilter" data-lenis-prevent>
    <button className={'lf all' + (!lines ? ' on' : '')} onClick={() => setLines(null)}>Vše</button>

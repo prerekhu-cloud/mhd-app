@@ -79,6 +79,10 @@ s { opacity: .6; }
 .ib .badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--warm); color: #fff; font: 600 10.5px/17px var(--num); text-align: center; }
 .wxchip, .livedot { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 13px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 500; font-size: 13px; }
 .wxchip i { color: var(--warm); }
+.offchip { color: var(--ink); } .offchip i { color: var(--acc); }
+.map-off { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); }
+.map-off .empty { max-width: 360px; }
+.ai-off { margin: 8px 16px; padding: 10px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 13.5px; display: flex; gap: 8px; align-items: center; } .ai-off i { color: var(--acc); }
 .livedot { color: var(--mut); }
 .livedot i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
 .livedot.ok { color: var(--blue); } .livedot.ok i { background: var(--blue); animation: ldpulse 2.2s infinite; }
@@ -503,6 +507,35 @@ html.home-lock, html.home-lock body { height: 100%; min-height: 0; overflow: hid
 .sendb.busy { background: var(--warm); color: #fff; }
 /* řádek pro dotaz je pevně dole; obsah má pod sebou místo, aby ho řádek nezakrýval */
 .page.advisor { padding-bottom: 92px; }
+/* pan Linka: stránka stojí, posouvají se jen zprávy */
+.app.is-lock .advisor { height: 100%; display: flex; flex-direction: column; padding-bottom: 0; }
+.app.is-lock .advisor > * { flex: 0 0 auto; }
+.app.is-lock .advisor > .lk-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 4px 16px calc(var(--nav-h) + 108px + var(--safe-b)); scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px); mask-image: linear-gradient(to bottom, transparent 0, #000 12px); }
+.app.is-lock .advisor > .lk-scroll::-webkit-scrollbar { display: none; }
+.app.is-lock .advisor > .lk-hello { justify-content: flex-start; }
+body.kb .app.is-lock .advisor > .lk-scroll { padding-bottom: calc(80px + var(--safe-b)); }
+.micb { width: 42px; height: 42px; border-radius: 50%; background: var(--card2); color: var(--tx); font-size: 16px; flex: 0 0 auto; border: 1px solid var(--line); }
+.micb.on { background: var(--bad); color: #fff; border-color: transparent; animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 55%, transparent); } 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--bad) 0%, transparent); } }
+.lk-bar.rec textarea::placeholder { color: var(--bad); }
+.lk-bar textarea:disabled { opacity: .6; }
+.lk-say { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: var(--card2); color: var(--mut); font-size: 12.5px; font-weight: 500; }
+.advisor .phead .ib.on { color: var(--acc); }
+.lk-hist { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; margin: 4px 0 10px; }
+.lk-hi-row { display: flex; align-items: center; gap: 6px; border-radius: 14px; background: var(--card2); padding: 2px 4px 2px 0; }
+.lk-hi-row.on { outline: 1.5px solid var(--acc); }
+.lk-hi-go { flex: 1; min-width: 0; text-align: left; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.lk-hi-go b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-hi-go small { color: var(--mut); font-size: 12px; }
+.lk-hi-clr { width: 100%; justify-content: center; }
+/* rychlé tlačítko na pana Linku: malá záložka se žárovkou vlevo uprostřed, trochu vykukuje z okraje displeje */
+.lk-tab { display: none; }
+@media (max-width: 760px) {
+ .lk-tab { display: grid; place-items: center; position: fixed; z-index: 58; left: 0; top: 50%; transform: translate(-9px, -50%); width: 32px; height: 46px; padding-left: 9px; border-radius: 0 16px 16px 0; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line); border-left: 0; box-shadow: var(--sh); color: var(--yellow, #f5b301); font-size: 15px; transition: transform .2s; }
+ .lk-tab:active { transform: translate(-3px, -50%); }
+ .lk-tab i { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--yellow, #f5b301) 60%, transparent)); }
+ body.kb .lk-tab, body.riding .lk-tab, html.sheet-open .lk-tab { display: none; }
+}
 body.kb .bnav { display: none; }
 body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .lk-off { text-align: center; }
@@ -632,6 +665,7 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
  /* nízká obrazovka: na seznam by nezbylo místo – posouvá se celá stránka jako dřív */
  .app.is-lock { height: auto; min-height: 100vh; overflow: visible; display: block; padding-bottom: calc(var(--nav-h) + 30px + var(--safe-b)); }
  html.home-lock, html.home-lock body { height: auto; min-height: 100vh; overflow: visible; overscroll-behavior: auto; }
+ .app.is-lock .advisor { height: auto; display: block; padding-bottom: 92px; } .app.is-lock .advisor > .lk-scroll { overflow: visible; margin: 0; padding: 4px 0 12px; -webkit-mask-image: none; mask-image: none; }
  .app.is-lock .home, .app.is-lock .favs, .app.is-lock .search, .app.is-lock .more { height: auto; display: block; } .app.is-lock .home-scroll, .app.is-lock .s-body { overflow: visible; margin: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
  :root { --nav-h: 58px; }
 }
@@ -836,4 +870,3 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .off-prog { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--mut); }
 .off-prog .rd-bar { flex: 1; margin: 0; } .off-prog .rd-bar i { background: var(--acc); }
 .off-err { color: var(--bad, #e5484d); font-size: 13px; margin: 8px 0 0; }
-.offline-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); white-space: nowrap; z-index: 60; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; background: var(--card); color: var(--ink); box-shadow: 0 4px 16px rgba(0,0,0,.18); display: flex; gap: 6px; align-items: center; pointer-events: none; }

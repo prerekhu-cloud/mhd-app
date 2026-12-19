@@ -25,7 +25,7 @@ import {offAutoUpdate, offState} from './offline.js';
 import {ALERTS} from './alerts.js';
 import {parseShare, openShared, parseSearchShare, openSearchShared} from './share.js';
 import {ACCT} from './account.js';
-import {useMGEvent, useStored} from './hooks.js';
+import {useMGEvent, useStored, useOffline} from './hooks.js';
 
 export const Nav = createContext(null);
 export const useNav = () => useContext(Nav);
@@ -162,22 +162,16 @@ function BottomNav({tab, onTab, depth}) {
 function TopBar({onSettings, onWx, onAlerts}) {
  useMGEvent(['wx', 'alerts', 'alerts-tick']);
  /* číslo u zvonečku jen u upozornění, jejichž čas už nastal (odjezd za nastavený počet minut nebo dřív) */
+ const off = useOffline();
  const w = MG.app.wx, act = ALERTS.active(), now = Date.now(), n = act.filter(a => now >= a.legs[0].dep - (a.lead || 0) * 6e4 - 30e3).length;
  return <header className="topbar">
   <button className="brand" onClick={() => window.dispatchEvent(new CustomEvent('mhdgo-home'))} aria-label="mhdGO – domů"><Mark /><span><b>mhd</b><em>GO</em></span></button>
   <span className="sp" />
   <button className="ib" onClick={onAlerts} aria-label="Upozornění" title="Upozornění na spojení"><Ic n="fa-bell" s={act.length ? 'solid' : 'regular'} />{n ? <span className="badge">{n}</span> : null}</button>
-  {w ? <button className="wxchip" onClick={onWx} title={'Počasí: ' + w.txt}><Ic n={w.ic} />{w.t}°</button> : null}
+  {off ? <span className="wxchip offchip" role="status" title={offState().base ? 'Offline – jízdní řády ze zařízení, bez zpoždění' : 'Offline – jen uložená data'}><Ic n="fa-cloud" />Offline</span>
+   : w ? <button className="wxchip" onClick={onWx} title={'Počasí: ' + w.txt}><Ic n={w.ic} />{w.t}°</button> : null}
   <button className="ib hide-sm" onClick={onSettings} aria-label="Nastavení" title="Nastavení"><Ic n="fa-sliders" /></button>
  </header>;
-}
-
-/* bez připojení: jízdní řády (stažené nebo z mezipaměti) bez živých dat */
-function OfflinePill() {
- const [off, setOff] = useState(() => navigator.onLine === false);
- useEffect(() => { const f = () => setOff(navigator.onLine === false); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []);
- if (!off) return null;
- return <div className="offline-pill" role="status"><Ic n="fa-cloud" /> Offline{offState().base ? ' · bez zpoždění' : ' · jen uložená data'}</div>;
 }
 
 export default function App() {
@@ -244,7 +238,9 @@ export default function App() {
   openDeps: () => { push({type: 'stop', g: null, near: true}); },
   openConnDetail: (i) => { setSearch(s => ({...s, sel: i})); push({type: 'conn', i}); },
   connTo: (to, from) => { setSearch(s => ({...s, mode: 'conn', to: to || s.to, from: from || s.from || (geo.me ? {kind: 'me', name: 'Moje poloha', lat: geo.me.lat, lon: geo.me.lon} : null), res: null, go: Date.now()})); goTab('search'); },
-  openMap: (ov) => { setMapOverlay(ov ? {...ov, at: Date.now()} : null); goTab('map'); },
+  /* mapa si pamatuje, odkud se na ni přišlo (spojení, odjezdy…) – tlačítko Zpět vrátí přesně tam */
+  openMap: (ov) => { const back = tab !== 'map' || stack.length ? {tab, pages: stack.map(({oid, ...pg}) => pg)} : null; setMapOverlay(ov ? {...ov, back, at: Date.now()} : null); goTab('map'); },
+  mapBack: (b) => { if (!b) return; goTab(b.tab); setTimeout(() => b.pages.forEach(pg => push(pg)), 30); },
   /* zavřená trasa / ukončené hledání: mapa už se k ní nevrací */
   clearMap: () => setMapOverlay(null),
   openAI: (q) => push({type: 'ai', q}),
@@ -289,15 +285,15 @@ export default function App() {
  /* úvod, Oblíbené, Více a Hledání bez výsledků: zamknout posouvání celé stránky (posouvá se jen obsah);
     jakmile hledání něco najde, posouvá se celá stránka i s řádky Odkud/Kam */
  const sHas = search.mode === 'conn' ? !!(search.res && (search.res.results.length || search.res.walkOnly)) : !!search.stopQ;
- const homeLock = !top && (tab === 'home' || tab === 'favs' || tab === 'more' || (tab === 'search' && !sHas));
+ const homeLock = (!top && (tab === 'home' || tab === 'favs' || tab === 'more' || (tab === 'search' && !sHas))) || (!!top && top.type === 'ai');
  useEffect(() => { const h = document.documentElement; h.classList.toggle('home-lock', homeLock); if (homeLock) scrollTo(0, 0); return () => h.classList.remove('home-lock'); }, [homeLock]);
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} />
-   <OfflinePill />
    <div className={'app' + (isMap ? ' is-map' : '') + (homeLock ? ' is-lock' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
     <BottomNav tab={tab} onTab={goTab} depth={stack.length} />
+    {ready && !(top && top.type === 'ai') ? <button className="lk-tab" onClick={() => push({type: 'ai'})} aria-label="Zeptat se pana Linky" title="Pan Linka"><Ic n="fa-lightbulb" /></button> : null}
    </div>
  </Nav.Provider>;
 }

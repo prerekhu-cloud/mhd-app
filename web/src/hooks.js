@@ -42,3 +42,9 @@ export function useAsync(fn, deps) {
  return st;
 }
 export function usePrevious(v) { const r = useRef(); useEffect(() => { r.current = v; }); return r.current; }
+/* bez připojení k internetu (offline režim: jízdní řády ze zařízení, bez živých dat, bez mapy a pana Linky) */
+export function useOffline() {
+ const [off, setOff] = useState(() => navigator.onLine === false);
+ useEffect(() => { const f = () => setOff(navigator.onLine === false); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []);
+ return off;
+}

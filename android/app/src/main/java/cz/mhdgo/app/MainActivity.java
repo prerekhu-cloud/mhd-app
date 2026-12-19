@@ -10,6 +10,10 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -20,6 +24,9 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.Locale;
+
 /** mhdGO pro Android: celá webová aplikace (mhdgo.vercel.app) ve WebView + most pro widgety a upozornění */
 public class MainActivity extends Activity {
     static final String HOST = "mhdgo.vercel.app";
@@ -29,6 +36,10 @@ public class MainActivity extends Activity {
     private boolean loaded;
     private GeolocationPermissions.Callback geoCb;
     private String geoOrigin;
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private String ttsPendText, ttsPendLang;
+    static final int REQ_VOICE = 7;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -131,6 +142,80 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (tts != null) try { tts.shutdown(); } catch (Exception ignored) {}
+        super.onDestroy();
+    }
+
+    private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
+
+    /* ---- hlas pana Linky: diktování přes systémové rozpoznávání řeči (bez oprávnění k mikrofonu v aplikaci) ---- */
+    void voiceStart(String lang) {
+        Intent it = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang == null || lang.isEmpty() ? "cs-CZ" : lang)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Zeptejte se pana Linky")
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        runOnUiThread(() -> {
+            try { startActivityForResult(it, REQ_VOICE); }
+            catch (ActivityNotFoundException e) { js("window.mhdgoVoice&&mhdgoVoice('', " + JSONObject.quote("Rozpoznávání řeči není v zařízení dostupné.") + ")"); }
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int code, int res, Intent data) {
+        super.onActivityResult(code, res, data);
+        if (code != REQ_VOICE) return;
+        String t = "";
+        if (res == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) t = r.get(0);
+        }
+        js("window.mhdgoVoice&&mhdgoVoice(" + JSONObject.quote(t) + ")");
+    }
+
+    /* ---- odpovědi nahlas: TextToSpeech s nejkvalitnějším hlasem daného jazyka ---- */
+    void speak(String text, String lang) {
+        if (tts == null) {
+            ttsPendText = text; ttsPendLang = lang;
+            tts = new TextToSpeech(getApplicationContext(), st -> {
+                ttsReady = st == TextToSpeech.SUCCESS;
+                if (!ttsReady) { js("window.mhdgoSpoke&&mhdgoSpoke()"); return; }
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) {}
+                    @Override public void onDone(String id) { js("window.mhdgoSpoke&&mhdgoSpoke()"); }
+                    @SuppressWarnings("deprecation") @Override public void onError(String id) { js("window.mhdgoSpoke&&mhdgoSpoke()"); }
+                });
+                if (ttsPendText != null) { String t = ttsPendText, l = ttsPendLang; ttsPendText = null; say(t, l); }
+            });
+            return;
+        }
+        if (!ttsReady) { ttsPendText = text; ttsPendLang = lang; return; }
+        say(text, lang);
+    }
+
+    private void say(String text, String lang) {
+        Locale loc = Locale.forLanguageTag(lang == null || lang.isEmpty() ? "cs-CZ" : lang);
+        try {
+            tts.setLanguage(loc);
+            Voice best = null; int bs = Integer.MIN_VALUE;
+            if (tts.getVoices() != null) for (Voice v : tts.getVoices()) {
+                if (v.getLocale() == null || !loc.getLanguage().equals(v.getLocale().getLanguage())) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                int sc = v.getQuality() - v.getLatency() / 4 + (loc.getCountry().equals(v.getLocale().getCountry()) ? 50 : 0) + (v.isNetworkConnectionRequired() ? 5 : 20);
+                if (sc > bs) { bs = sc; best = v; }
+            }
+            if (best != null) tts.setVoice(best);
+            tts.setSpeechRate(1.02f);
+            String t = text.length() > TextToSpeech.getMaxSpeechInputLength() - 1 ? text.substring(0, TextToSpeech.getMaxSpeechInputLength() - 1) : text;
+            tts.speak(t, TextToSpeech.QUEUE_FLUSH, null, "linka");
+        } catch (Exception e) { js("window.mhdgoSpoke&&mhdgoSpoke()"); }
+    }
+
+    void speakStop() { if (tts != null) try { tts.stop(); } catch (Exception ignored) {} }
+
+    @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
@@ -188,6 +273,11 @@ public class MainActivity extends Activity {
             a.askNotifications();
             Alerts.show(a.getApplicationContext(), "test", title, body, true);
         }
+
+        @JavascriptInterface public void voiceStart(String lang) { a.voiceStart(lang); }
+        @JavascriptInterface public void voiceStop() {}
+        @JavascriptInterface public void speak(String text, String lang) { a.runOnUiThread(() -> a.speak(text, lang)); }
+        @JavascriptInterface public void speakStop() { a.runOnUiThread(a::speakStop); }
 
         @JavascriptInterface public void share(String title, String text, String url) {
             String t = (text == null ? "" : text) + (url != null && !url.isEmpty() ? (text == null || text.isEmpty() ? "" : "\n") + url : "");

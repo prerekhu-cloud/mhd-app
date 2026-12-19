@@ -14,7 +14,35 @@
  const saveCfg = () => MG.store.set('ai', AI.cfg);
  /* konverzace se neukládá: po každém novém otevření aplikace (a v mhdGO 2 i pana Linky) začíná pan Linka s čistým stolem */
  try { MG.store.set('ai-chat', null); } catch (_) {}
- const saveChat = () => {};
+ /* historie konverzací: každá konverzace se průběžně ukládá do zařízení (jen texty a tlačítka, bez dat nástrojů);
+    otevřená konverzace přetrvá do zavření aplikace, po novém spuštění je pan Linka čistý a stará je v historii */
+ const HMAX = 30, newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+ AI.id = newId();
+ const histGet = () => { const h = MG.store.get('ai-hist', []); return Array.isArray(h) ? h : []; };
+ const slim = x => { const o = {r: x.r, t: String(x.t || '').slice(0, 6000)}; if (x.err) o.err = x.err; if (x.act && x.act.length) o.act = x.act; if (x.src && x.src.length) o.src = x.src.slice(0, 6); return o; };
+ const saveChat = () => {
+  try {
+   const log = AI.log.filter(x => x.r === 'u' || x.r === 'a' && (x.t || x.err)); if (!log.some(x => x.r === 'u')) return;
+   const h = histGet().filter(c => c.id !== AI.id), u = log.find(x => x.r === 'u');
+   h.unshift({id: AI.id, ts: Date.now(), title: String(u.t).slice(0, 90), log: log.slice(-60).map(slim)});
+   MG.store.set('ai-hist', h.slice(0, HMAX));
+  } catch (_) {}
+ };
+ AI.hist = () => histGet().map(c => ({id: c.id, ts: c.ts, title: c.title, n: (c.log || []).filter(x => x.r === 'u').length}));
+ AI.histDel = (id) => { MG.store.set('ai-hist', id ? histGet().filter(c => c.id !== id) : []); notify(); };
+ /* obnovení staré konverzace: zprávy pro model se složí z textů (otázka – odpověď), aby šlo plynule pokračovat */
+ AI.restore = (id) => {
+  const c = histGet().find(x => x.id === id); if (!c) return false;
+  AI.stop(); AI.id = c.id; AI.log = (c.log || []).map(x => Object.assign({}, x)); AI.msgs = [];
+  for (const x of AI.log) {
+   const t = x.r === 'u' ? x.t : x.r === 'a' ? x.t : ''; if (!t) continue;
+   const role = x.r === 'u' ? 'user' : 'assistant', last = AI.msgs[AI.msgs.length - 1];
+   if (!last && role === 'assistant') continue;
+   if (last && last.role === role) last.content.push({type: 'text', text: t}); else AI.msgs.push({role, content: [{type: 'text', text: t}]});
+  }
+  if (AI.msgs.length && AI.msgs[AI.msgs.length - 1].role === 'user') AI.msgs.pop();
+  notify(); return true;
+ };
  const norm = w => w ? String(w).replace(/\/?(\?.*)?$/, '/') : '';
  /* worker s rádcem: nejdřív worker pana Linky, jinak worker živých poloh (oba mají /ai) */
  const workers = () => [...new Set([MG.cfg.AI_WORKER, MG.cfg.WORKER].map(norm).filter(Boolean))];
@@ -273,7 +301,7 @@
   }
  };
  AI.stop = () => { if (AI.stream) try { AI.stream.abort(); } catch (_) {} };
- AI.reset = () => { AI.stop(); AI.msgs = []; AI.log = []; saveChat(); notify(); if ($('ai-body')) AI.show(); };
+ AI.reset = () => { AI.stop(); saveChat(); AI.msgs = []; AI.log = []; AI.id = newId(); notify(); if ($('ai-body')) AI.show(); };
  AI.prefill = (t) => { const i = $('ai-in'); if (i) { i.value = t; i.focus(); autoGrow(i); } };
 
  /* ---------- vykreslení ---------- */

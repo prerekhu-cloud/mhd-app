@@ -5,10 +5,10 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {gsap} from 'gsap';
 import {MG, D, C, geo, ctx, fmtDist, hm, lineLabel, shortName, mbToken} from '../core.js';
-import {Ic, LineBadge, DelayPill, Spinner} from '../ui.jsx';
+import {Ic, LineBadge, DelayPill, Spinner, Empty} from '../ui.jsx';
 import {walkMin} from '../core.js';
 import {useNav} from '../App.jsx';
-import {useMGEvent, useStored} from '../hooks.js';
+import {useMGEvent, useStored, useOffline} from '../hooks.js';
 import {LP_DAWN, LP_DAY, LP_DUSK, LP_NIGHT} from '../lp3d.js';
 import Map3D, {lightPreset, hasModel} from './Map3D.jsx';
 import Ride3D from './Ride3D.jsx';
@@ -174,6 +174,9 @@ const etaRows = (it, n) => {
  }
  return out;
 };
+/* kam vede tlačítko Zpět na mapě – na obrazovku, ze které se na mapu přišlo */
+const backLabel = b => { const t = b.pages.length ? b.pages[b.pages.length - 1].type : b.tab;
+ return ({conn: 'Zpět na spojení', stop: 'Zpět na odjezdy', board: 'Zpět na přehled', search: 'Zpět do hledání', favs: 'Zpět na oblíbené', home: 'Zpět', ai: 'Zpět k panu Linkovi'})[t] || 'Zpět'; };
 function VehPop({it, pt, onClose, onFull, onRide}) {
  const head = it.head || (it.p ? D.headsign(it.p, it.j) : '');
  const rows = it.extra || !it.p ? [] : etaRows(it, 2), src = it.live && (it.live.src || '');
@@ -205,7 +208,7 @@ function VehTrip({it, onClose, nav}) {
    const pl = D.pl.get(pg), pt = (k === 0 ? t.dep[k] : t.arr[k]) + off, past = pos.end ? true : k < at || (k === at && moving), nx = !pos.end && (moving ? k === at + 1 : k === at);
    return <React.Fragment key={k}>
     <button className={'ta ride' + (past ? ' past' : '') + (k === 0 ? ' on' : '') + (k === p.s.length - 1 ? ' off' : '') + (nx ? ' next' : '')} style={{'--lc': L_.c}} onClick={() => pl && nav.openStop(pl.st)}>
-     <span className="ta-dot" /><span className="ta-n">{pl ? D.stName(pl.st) : '?'}</span>
+     <span className="ta-dot" /><span className="ta-n">{pl ? D.stName(pl.st) : '?'}{k > 0 && k < p.s.length - 1 && D.isRequest(p, k) ? <Ic n="fa-hand" className="req" title="na znamení" /> : null}</span>
      <b className="num">{d >= 1 && !past ? <><s>{hm(pt)}</s> {hm(pt + d)}</> : hm(pt)}</b>
     </button>
     {moving && k === at ? <div className="ta ride veh" style={{'--lc': L_.c}}><span className="ta-dot" /><span className="ta-n">vozidlo je teď tady</span></div> : null}
@@ -228,6 +231,7 @@ function Joystick({get, ctl}) {
 }
 
 export default function MapScreen({overlay}) {
+ const offline = useOffline();
  const nav = useNav(), el = useRef(null), map = useRef(null), m3 = useRef(null), layers = useRef({}), base = useRef(null), drawn = useRef({v: 0, lines: [], stops: [], pins: [], fit: []}), moved = useRef(false);
  const [info, setInfo] = useState(null), [veh, setVeh] = useState(null), [showVeh, setShowVeh] = useState(true), [loading, setLoading] = useState(false);
  const [ov, setOv] = useState(overlay), [layer, setLayer] = useStored('v2-map-layer', 'map'), [lpick, setLpick] = useState(false);
@@ -463,10 +467,11 @@ export default function MapScreen({overlay}) {
   </div> : null;
  const riding = !!(ride && is3d);
  return <div className={'mapscr' + (ps || card ? ' has-card' : '') + (is3d ? ' is3d' : '') + (full && curVeh ? ' has-trip' : '') + (riding ? ' riding' : '')}>
+  {offline ? <div className="map-off"><Empty icon="fa-map" title="Mapa teď není dostupná">Mapa bude dostupná, až budete zase online. Odjezdy a hledání spojení fungují i bez internetu.</Empty></div> : null}
   <div className="map" ref={el} data-lenis-prevent />
   {!mbToken() ? <div className="map-nob"><Ic n="fa-map" /> Mapový podklad Mapbox není k dispozici</div> : null}
   <div className="map-top">
-   {ov && ov.conn && nav.search.res ? <button className="map-back glass" onClick={() => nav.setTab('search')}><Ic n="fa-arrow-left" /> Zpět do hledání</button> : null}
+   {ov && ov.back && (ov.back.pages.length || ov.back.tab !== 'map') && !riding ? <button className="map-back glass" onClick={() => nav.mapBack(ov.back)}><Ic n="fa-arrow-left" /> {backLabel(ov.back)}</button> : null}
    {ov && !ov.auto && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
    <span className="sp" />
    {is3d && !riding ? <button className="ib glass" onClick={otherRide} title="Jízda vozidlem – náhodné vozidlo v okolí" aria-label="Jízda vozidlem"><Ic n="fa-video" /></button> : null}
