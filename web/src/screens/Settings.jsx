@@ -16,6 +16,7 @@ const HELP = [
  ['fa-triangle-exclamation', 'Výluky a mimořádnosti', 'Ukazují se ve výsledcích hledání a v detailu spojení – u linek PID a DÚK a u vlaků podle hlášení ČD.'],
  ['fa-cloud-arrow-down', 'Offline režim', 'V Nastavení pod Offline režim stáhnete jízdní řády celé ČR a adresy vybraných oblastí (okresů). Odjezdy a hledání spojení pak fungují i bez internetu, jen bez živého zpoždění. Mapa potřebuje internet.'],
  ['fa-mobile-screen', 'Zkratky a widgety', 'Po podržení ikony mhdGO na ploše se nabídnou zkratky: Oblíbené linky, Odjezdy z okolí, Oblíbené trasy, Domů a Práce. Aplikace pro Android má navíc widgety na plochu.'],
+ ['fa-clock', 'Hodinky', 'Aplikace mhdGO pro hodinky s Wear OS ukáže odjezdy z okolí a oblíbené linky a trasy. Při prvním spuštění ukáže kód – zadejte ho v telefonu v Nastavení pod Připojit zařízení.'],
  ['fa-tower-broadcast', 'Živé zpoždění', 'Zelená znamená včas, oranžová a červená zpoždění. „asi“ označuje zpoždění odhadnuté z polohy vozidla, „plán“ znamená, že o spoji nemáme živá data a počítá se s jízdním řádem.'],
  ['fa-wand-magic-sparkles', 'Pan Linka', 'Rádce odpovídá podle jízdních řádů, živých dat a počasí a pod odpovědí nabídne tlačítka (spojení, odjezdy, trasa). Důležité časy si raději ověřte v odjezdech.']
 ];
@@ -53,6 +54,31 @@ function OfflineCard() {
  </div>;
 }
 
+/* Připojit zařízení: hodinky s Wear OS ukážou 6místný kód, ten se zadá tady (jen v aplikaci mhdGO pro Android) */
+function DeviceCard() {
+ const A = window.MhdGoAndroid, can = !!(A && A.watchPair);
+ const [code, setCode] = React.useState(''), [busy, setBusy] = React.useState(false), [msg, setMsg] = React.useState(''), [paired, setPaired] = React.useState(() => { try { return can ? A.watchPaired() || '' : ''; } catch (_) { return ''; } });
+ const [open, setOpen] = React.useState(false);
+ const go = () => {
+  const k = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (k.length < 6) { setMsg('Kód má 6 znaků – opište ho z hodinek.'); return; }
+  setBusy(true); setMsg('');
+  window.mhdgoPaired = (ok, why) => { setBusy(false); if (ok) { setPaired(k); setCode(''); setOpen(false); setMsg(''); MG.toast && MG.toast('Hodinky jsou připojené', 3000); } else setMsg(why || 'Připojení se nepovedlo.'); };
+  try { A.watchPair(k); } catch (e) { setBusy(false); setMsg('Připojení se nepovedlo.'); }
+ };
+ return <div className="card dev-card">
+  <div className="set-row"><span><b>Připojit zařízení</b><small>{paired ? 'Hodinky připojené – dostávají odjezdy z okolí a oblíbené' : 'Hodinky s Wear OS'}</small></span>
+   {paired ? <button className="btn ghost sm" onClick={() => { if (confirm('Odpojit hodinky?')) { try { A.watchUnpair(); } catch (_) {} setPaired(''); } }}><Ic n="fa-link-slash" /> Odpojit</button>
+    : <button className="btn ghost sm" onClick={() => setOpen(!open)}><Ic n="fa-clock" s="regular" /> {open ? 'Zavřít' : 'Připojit'}</button>}</div>
+  {open && !paired ? (can ? <div className="dev-pair">
+   <p className="off-note">Otevřete mhdGO na hodinkách – ukáže se kód. Opište ho sem:</p>
+   <div className="dev-row"><input className="dev-code" value={code} maxLength={7} autoCapitalize="characters" autoComplete="off" spellCheck={false} inputMode="text" placeholder="ABC 123" onChange={e => setCode(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === 'Enter') go(); }} />
+    <button className="btn sm" disabled={busy} onClick={go}>{busy ? <span className="spin" /> : <Ic n="fa-link" />} Připojit</button></div>
+   {msg ? <p className="off-err">{msg}</p> : null}
+  </div> : <p className="off-note">Hodinky se připojují v aplikaci mhdGO pro Android (s hodinkami spárovanými přes Wear OS). Na webu to nejde.</p>) : null}
+ </div>;
+}
+
 export default function Settings({help}) {
  const nav = useNav(); useMGEvent(['live', 'mapbox']);
  const [theme, setTheme] = useStored('v2-theme2', 'auto');
@@ -63,6 +89,7 @@ export default function Settings({help}) {
    <div className="set-row"><span><b>Vzhled</b></span><div className="seg2">{[['auto', 'Podle systému'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([k, l]) => <button key={k} className={theme === k ? 'on' : ''} onClick={() => setTheme(k)}>{l}</button>)}</div></div>
   </div> : null}
   {!help ? <OfflineCard /> : null}
+  {!help ? <DeviceCard /> : null}
   <div className="sec-t">{help ? 'Jak na to' : 'Návod'}</div>
   {HELP.map(([ic, t, d]) => <div key={t} className="card help"><Ic n={ic} /><div><b>{t}</b><p>{d}</p></div></div>)}
   <div className="sec-t">O aplikaci</div>

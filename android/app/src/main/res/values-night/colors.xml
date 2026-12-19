@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg">#000000</color>
-    <color name="w_bg">#F0161616</color>
+    <color name="w_bg">#F00B0B0C</color>
     <color name="w_tx">#F2F2F2</color>
     <color name="w_mut">#A0A0A0</color>
     <color name="w_line">#26FFFFFF</color>
@@ -9,4 +9,6 @@
     <color name="w_now">#FF6B5E</color>
     <color name="w_btn">#F2F2F2</color>
     <color name="w_btn_tx">#111111</color>
+    <color name="w_card">#FF1B1B1D</color>
+    <color name="w_card2">#FF2A2A2D</color>
 </resources>

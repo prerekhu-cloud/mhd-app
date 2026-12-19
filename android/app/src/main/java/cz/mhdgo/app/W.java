@@ -145,12 +145,12 @@ final class W {
     }
 
     /** položky seznamu (řádky a nadpisy zastávek) */
-    static List<RemoteViews> items(Context c, int kind, JSONObject d, long now) {
+    static List<RemoteViews> items(Context c, int kind, JSONObject d, long now, int widthDp) {
         List<RemoteViews> out = new ArrayList<>();
         if (d == null) return out;
         try {
             if (kind == LINES) lines(c, out, d.optJSONArray("lines"), now);
-            else if (kind == STOPS) stops(c, out, d.optJSONArray("stops"), now);
+            else if (kind == STOPS) stops(c, out, d.optJSONArray("stops"), now, widthDp);
             else trips(c, out, d.optJSONArray("trips"), now);
         } catch (Exception ignored) {}
         return out;
@@ -237,33 +237,49 @@ final class W {
         }
     }
 
-    /** nejbližší zastávky: název zastávky a pod ním odjezdy po lince a směru (nejbližší + další) */
-    static void stops(Context c, List<RemoteViews> out, JSONArray a, long now) throws Exception {
+    static final int[][] CHIP = {
+        {R.id.c1, R.id.c1b, R.id.c1t, R.id.c1m}, {R.id.c2, R.id.c2b, R.id.c2t, R.id.c2m}, {R.id.c3, R.id.c3b, R.id.c3t, R.id.c3m}, {R.id.c4, R.id.c4b, R.id.c4t, R.id.c4m},
+        {R.id.c5, R.id.c5b, R.id.c5t, R.id.c5m}, {R.id.c6, R.id.c6b, R.id.c6t, R.id.c6m}, {R.id.c7, R.id.c7b, R.id.c7t, R.id.c7m}, {R.id.c8, R.id.c8b, R.id.c8t, R.id.c8m}};
+
+    static String fmtDist(int d) { return d < 1000 ? d + " m" : String.format(java.util.Locale.US, "%.1f km", d / 1000.0).replace('.', ','); }
+
+    /** nejbližší zastávky: karta jako v aplikaci – špendlík, název, nejbližší odjezdy (linka + minuty), vpravo pěšky */
+    static void stops(Context c, List<RemoteViews> out, JSONArray a, long now, int widthDp) throws Exception {
         if (a == null) return;
+        /* kolik štítků se vejde na řádek: šířka widgetu bez okrajů, ikony a sloupce s chůzí; nejvýš 4 odjezdy jako v aplikaci */
+        int per = Math.max(1, Math.min(4, (widthDp - 150) / 74)), max = Math.min(4, per * 2);
         for (int i = 0; i < a.length(); i++) {
             JSONObject s = a.getJSONObject(i);
             JSONArray ds = s.optJSONArray("deps");
-            Map<String, List<JSONObject>> g = new LinkedHashMap<>();
-            for (int j = 0; ds != null && j < ds.length(); j++) {
-                JSONObject q = ds.getJSONObject(j);
-                if (q.optLong("t") < now - 30000) continue;
-                String key = q.optString("n") + "|" + q.optString("h");
-                List<JSONObject> l = g.get(key);
-                if (l == null) { if (g.size() >= 6) continue; l = new ArrayList<>(); g.put(key, l); }
-                if (l.size() < 2) l.add(q);
+            List<JSONObject> l = new ArrayList<>();
+            for (int j = 0; ds != null && j < ds.length() && l.size() < max; j++) {
+                JSONObject q = ds.getJSONObject(j); long t = q.optLong("t");
+                if (t < now - 30000 || t > now + 75 * 60000L) continue;
+                l.add(q);
             }
-            if (g.isEmpty()) continue;
-            RemoteViews h = new RemoteViews(c.getPackageName(), R.layout.w_head);
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.w_stop);
+            v.setTextViewText(R.id.sname, s.optString("name"));
+            for (int k = 0; k < CHIP.length; k++) {
+                int slot = k < 4 ? k : k - 4, row = k < 4 ? 0 : 1, idx = row * per + slot;
+                boolean on = slot < per && idx < l.size();
+                v.setViewVisibility(CHIP[k][0], on ? View.VISIBLE : View.GONE);
+                if (!on) continue;
+                JSONObject q = l.get(idx);
+                v.setTextViewText(CHIP[k][2], q.optString("n", "?"));
+                v.setInt(CHIP[k][1], "setColorFilter", color(q.optString("bg"), 0xFF3A3A3A));
+                v.setTextColor(CHIP[k][2], color(q.optString("fg"), 0xFFFFFFFF));
+                v.setTextViewText(CHIP[k][3], until(q.optLong("t"), now));
+            }
+            v.setViewVisibility(R.id.chB, l.size() > per ? View.VISIBLE : View.GONE);
+            v.setViewVisibility(R.id.chA, l.isEmpty() ? View.GONE : View.VISIBLE);
+            v.setViewVisibility(R.id.snone, l.isEmpty() ? View.VISIBLE : View.GONE);
             int dist = s.optInt("dist", -1);
-            h.setTextViewText(R.id.h, s.optString("name") + (dist >= 0 ? "  ·  " + (dist < 1000 ? dist + " m" : String.format(java.util.Locale.US, "%.1f km", dist / 1000.0).replace('.', ',')) : ""));
-            h.setOnClickFillInIntent(R.id.h, fill("okoli", null));
-            out.add(h);
-            for (List<JSONObject> l : g.values()) {
-                JSONObject x = l.get(0), y = l.size() > 1 ? l.get(1) : null;
-                RemoteViews v = row(c, x, x.optString("h"), null, until(x.optLong("t"), now), y != null ? until(y.optLong("t"), now) : "");
-                v.setOnClickFillInIntent(R.id.row, fill("okoli", null));
-                out.add(v);
-            }
+            if (dist >= 0) {
+                v.setTextViewText(R.id.wmin, Math.max(1, (int) Math.ceil(dist * 1.3 / 66)) + " min");
+                v.setTextViewText(R.id.wdist, fmtDist(dist));
+            } else v.setViewVisibility(R.id.swalk, View.GONE);
+            v.setOnClickFillInIntent(R.id.srow, fill("okoli", null));
+            out.add(v);
         }
     }
 

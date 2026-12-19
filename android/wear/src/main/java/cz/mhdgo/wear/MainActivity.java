@@ -48,19 +48,28 @@ public class MainActivity extends Activity {
     final Runnable tick = new Runnable() { @Override public void run() { render(); h.postDelayed(this, 30000); } };
     final BroadcastReceiver rx = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { render(); } };
 
+    /** trvale tmavé pozadí jako v aplikaci mhdGO: černá s modrou stuhou a jemnou oranžovou září */
+    android.graphics.drawable.Drawable appBackground() {
+        GradientDrawable base = new GradientDrawable(); base.setColor(0xFF000000);
+        GradientDrawable blue = new GradientDrawable(GradientDrawable.Orientation.BL_TR, new int[]{0x00000000, 0x5A1C4E8C, 0x2E2A6FC0, 0x00000000});
+        GradientDrawable warm = new GradientDrawable(); warm.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        warm.setColors(new int[]{0x33F2A15C, 0x00000000}); warm.setGradientRadius(getResources().getDisplayMetrics().widthPixels * .55f); warm.setGradientCenter(.85f, .08f);
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{base, blue, warm});
+    }
+
     int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         round = getResources().getConfiguration().isScreenRound();
         int w = getResources().getDisplayMetrics().widthPixels;
-        sv = new ScrollView(this); sv.setFillViewport(true); sv.setVerticalScrollBarEnabled(false); sv.setBackgroundColor(Color.BLACK);
+        sv = new ScrollView(this); sv.setFillViewport(true); sv.setVerticalScrollBarEnabled(false); sv.setBackground(appBackground());
         box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
         int side = round ? Math.round(w * .12f) : dp(8);
         box.setPadding(side, dp(round ? 26 : 10), side, dp(round ? 46 : 14));
         sv.addView(box); setContentView(sv);
         sv.setFocusableInTouchMode(true); sv.requestFocus();
-        new Thread(() -> { if (Store.pull(this)) runOnUiThread(this::render); }).start();
+        new Thread(() -> { Store.pull(this); runOnUiThread(this::render); }).start();
         locate();
         render();
     }
@@ -161,8 +170,25 @@ public class MainActivity extends Activity {
     }
 
     /* ---------- obrazovky ---------- */
+    /* připojení k telefonu: kód, který uživatel zadá v mhdGO v telefonu (Nastavení → Připojit zařízení) */
+    void pairScreen() {
+        title("mhdGO");
+        TextView t = new TextView(this); t.setText("Propojte hodinky s telefonem"); t.setTextSize(13); t.setTextColor(TX); t.setTypeface(Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(t);
+        note("V telefonu otevřete mhdGO → Nastavení → Připojit zařízení a zadejte kód:");
+        String k = Store.code(this);
+        TextView c = new TextView(this); c.setText(k.substring(0, 3) + " " + k.substring(3)); c.setTextSize(26); c.setTextColor(TX);
+        c.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)); c.setLetterSpacing(.12f); c.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(22)); g.setColor(CARD); g.setStroke(dp(1.5f), 0x55F2A15C);
+        c.setBackground(g); c.setPadding(dp(10), dp(10), dp(10), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT); lp.topMargin = dp(10);
+        box.addView(c, lp);
+        note("Hodinky musí být spárované s tímto telefonem v aplikaci Wear OS.");
+    }
+
     void render() {
         box.removeAllViews();
+        if (!Store.paired(this)) { pairScreen(); return; }
         JSONObject d = Store.load(this);
         long now = System.currentTimeMillis();
         if (screen == NEAR) near(d, now); else if (screen == FAV) fav(d, now); else home(d, now);
@@ -193,6 +219,9 @@ public class MainActivity extends Activity {
         int nl = d != null && d.optJSONArray("lines") != null ? d.optJSONArray("lines").length() : 0, nt = d != null && d.optJSONArray("trips") != null ? d.optJSONArray("trips").length() : 0;
         bigButton("Oblíbené", nl + nt > 0 ? (nl > 0 ? nl + (nl == 1 ? " linka" : nl < 5 ? " linky" : " linek") : "") + (nl > 0 && nt > 0 ? " · " : "") + (nt > 0 ? nt + (nt == 1 ? " trasa" : nt < 5 ? " trasy" : " tras") : "") : "",
                 () -> { screen = FAV; render(); sv.scrollTo(0, 0); });
+        TextView u = tv("Odpojit od telefonu", 11, MUT, false); u.setGravity(Gravity.CENTER_HORIZONTAL); u.setPadding(0, dp(12), 0, dp(2));
+        u.setOnClickListener(v -> { Store.setPaired(this, false); new Thread(() -> { Store.publishCode(this); }).start(); render(); });
+        box.addView(u);
     }
 
     void near(JSONObject d, long now) {

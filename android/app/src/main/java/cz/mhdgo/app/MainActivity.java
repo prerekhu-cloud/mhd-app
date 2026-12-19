@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
+    void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
 
     /* ---- hlas pana Linky: diktování přes systémové rozpoznávání řeči (bez oprávnění k mikrofonu v aplikaci) ---- */
     void voiceStart(String lang) {
@@ -273,6 +273,14 @@ public class MainActivity extends Activity {
             a.askNotifications();
             Alerts.show(a.getApplicationContext(), "test", title, body, true);
         }
+
+        /* hodinky: připojení kódem z displeje hodinek (Nastavení → Připojit zařízení) */
+        @JavascriptInterface public String watchPaired() { return WearSync.paired(a.getApplicationContext()); }
+        @JavascriptInterface public void watchPair(String code) {
+            Context c = a.getApplicationContext();
+            new Thread(() -> { String why = WearSync.pair(c, code); a.js("window.mhdgoPaired&&mhdgoPaired(" + (why.isEmpty() ? "true" : "false") + "," + JSONObject.quote(why) + ")"); }).start();
+        }
+        @JavascriptInterface public void watchUnpair() { WearSync.unpair(a.getApplicationContext()); }
 
         @JavascriptInterface public void voiceStart(String lang) { a.voiceStart(lang); }
         @JavascriptInterface public void voiceStop() {}
