@@ -22,7 +22,7 @@
  *  - Ústecký kraj (autobusy DÚK se zpožděním)      DUK=1    veřejná mapa provoz.kr-ustecky.cz/TMD
  *      tyto mapy neuvádějí číslo spoje: vůz, který už je v datech se spojem (stejná linka do 700 m), jen doplní zpoždění
  *
- * Výluky a mimořádnosti (GET /?alerts=1, obnova nejvýš jednou za 5 minut):
+ * Výluky a mimořádnosti (GET /?alerts=1, obnova nejvýš jednou za 5 minut; PID, ČD, DÚK, ODIS, IDS JMK):
  *  - PID                                           ALERTS=1 pid.cz RSS
  *  - železnice (ČD)                                CD=1     cd.cz „Omezení provozu“ (stejná data jako seznam na webu, s rail: true)
  *  - DÚK (Ústecký kraj)                            DUK_ALERTS=1 výluky z mapy provoz.kr-ustecky.cz/TMD (sys: 'DÚK')
@@ -210,6 +210,8 @@ async function collectAlerts(env) {
  if (on(env, 'ALERTS', true)) jobs.push(run('pid', () => pidAlerts()));
  if (on(env, 'CD', true)) jobs.push(run('cd', () => cdAlerts()));
  if (on(env, 'DUK_ALERTS', true)) jobs.push(run('duk', () => dukAlerts()));
+ if (on(env, 'ODIS_ALERTS', true)) jobs.push(run('odis', () => odisAlerts()));
+ if (on(env, 'IDSJMK_ALERTS', true)) jobs.push(run('idsjmk', () => idsjmkAlerts()));
  await Promise.all(jobs);
  return {updated: Date.now(), alerts, stats, errors};
  async function run(name, f) {
@@ -469,6 +471,47 @@ async function dukVehicles() {
  return out;
 }
 /* výluky DÚK: značky z mapy a k nim detail (název, platnost, popis, zasažené linky) */
+/* ODIS (Moravskoslezský kraj): „Změny v dopravě“ z veřejné úvodní stránky odis.cz (data stránky __NEXT_DATA__,
+   robots.txt nic nezakazuje). Bere se jen název, platnost, dotčené linky a krátký popis s odkazem na detail. */
+async function odisAlerts() {
+ const r = await fetch('https://www.odis.cz/', {headers: {'Accept': 'text/html', 'User-Agent': 'mhdGO (https://mhdgo.vercel.app)'}});
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const h = await r.text(), m = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/.exec(h);
+ if (!m) throw new Error('bez dat stránky');
+ const ch = ((JSON.parse(m[1]).props || {}).pageProps || {}).changes || [], now = Date.now(), out = [];
+ const KIND = {tram: 'tram', bus: 'bus', trolleybus: 'trol', trolejbus: 'trol', esko: 'vlak', train: 'vlak', vlak: 'vlak'};
+ for (const c of ch) {
+  if (!c || !c.title || c.visible === false) continue;
+  const from = c.valid_from ? Date.parse(c.valid_from) : null, to = c.valid_until ? Date.parse(c.valid_until) : null;
+  if (to && to < now) continue;
+  /* trvalé změny jen kolem data platnosti (dva týdny) */
+  if (c.type === 'zmena' && !to && from && now - from > 14 * 864e5) continue;
+  const lines = [], lk = {};
+  for (const l of (c.affected_lines || [])) { const n = String(l && l.label || '').trim(); if (!n) continue; lines.push(n); if (KIND[l.type]) lk[n] = KIND[l.type]; }
+  if (!lines.length) continue;
+  out.push({src: 'ODIS', sys: 'ODIS', type: c.type === 'mimoradnost' ? 'mimořádnost' : 'výluka', title: plain(c.title).slice(0, 200),
+   text: plain(c.short_description || '').slice(0, 300), url: 'https://www.odis.cz/changes/' + encodeURIComponent(c.id), lines: [...new Set(lines)], lk, from, to});
+ }
+ return out;
+}
+/* IDS JMK (Jihomoravský kraj): veřejný seznam aktuálních výluk idsjmk.cz/lockouts/all/current (stránka vykreslená
+   na serveru): název, dotčené linky, platnost a začátek popisu, s odkazem na detail */
+async function idsjmkAlerts() {
+ const r = await fetch('https://www.idsjmk.cz/lockouts/all/current', {headers: {'Accept': 'text/html', 'User-Agent': 'mhdGO (https://mhdgo.vercel.app)'}});
+ if (!r.ok) throw new Error('HTTP ' + r.status);
+ const h = await r.text(), now = Date.now(), out = [];
+ const dt = s => { const m = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\s+(\d{1,2}):(\d{2})/.exec(s || ''); return m ? pragueMs(+m[3], +m[2], +m[1], +m[4], +m[5]) : null; };
+ for (const part of h.split('class="lockout-item"').slice(1)) {
+  const t = /class="lockout-title"[^>]*href="(\/lockouts\/detail\/\d+)"[^>]*>([\s\S]*?)<\/a>/.exec(part); if (!t) continue;
+  const ln = /class="lockout-lines"[^>]*>([\s\S]*?)<\/p>/.exec(part), lines = plain(ln ? ln[1] : '').replace(/[()]/g, '').split(/[,;]\s*/).map(x => x.trim()).filter(x => /^[0-9a-zA-Z]{1,5}$/.test(x));
+  if (!lines.length) continue;
+  const from = dt((/lockout-date from[\s\S]*?<\/span>([^<]*)/.exec(part) || [])[1]), to = dt((/lockout-date to[\s\S]*?<\/span>([^<]*)/.exec(part) || [])[1]);
+  if (to && to < now) continue;
+  const title = plain(t[2]).slice(0, 200), text = plain((/class="lockout-detail"[^>]*>([\s\S]*?)<\/div>/.exec(part) || [])[1] || '').replace(/\.\.\.$/, '…').slice(0, 300);
+  out.push({src: 'IDS JMK', sys: 'IDS JMK', type: /mimořád/i.test(title) ? 'mimořádnost' : 'výluka', title, text, url: 'https://www.idsjmk.cz' + t[1], lines: [...new Set(lines)], from, to});
+ }
+ return out;
+}
 async function dukAlerts() {
  const r = await fetch(DUK + 'API/Map/GetLockoutCTOMarkers', {method: 'POST', headers: {'Content-Type': 'application/json; charset=utf-8', 'Accept': 'application/json'}, body: '{}'});
  if (!r.ok) throw new Error('HTTP ' + r.status);

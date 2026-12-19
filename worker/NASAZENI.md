@@ -19,11 +19,11 @@ ani oznámení). Proto je potřeba je nahrát znovu.
    Bez ní hlásí `errors` u `odis` chybu `HTTP 404`: worker na stejném účtu nedosáhne na jiný worker přes adresu `…workers.dev`.
 3. Ostatní zdroje jsou zapnuté. Volitelně v **Settings → Variables and Secrets**:
    - `GOLEMIO_TOKEN` (Secret): Praha přes Golemio API místo veřejné mapy PID. Token je zdarma po registraci na api.golemio.cz.
-   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `IDSOK`, `DPMHK`, `ODIS`, `VDV`, `IDPK`, `DUK`, `ALERTS`, `CD`, `DUK_ALERTS`.
+   - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `IDSOK`, `DPMHK`, `ODIS`, `VDV`, `IDPK`, `DUK`, `ALERTS`, `CD`, `DUK_ALERTS`, `ODIS_ALERTS`, `IDSJMK_ALERTS`.
 4. **Ověření**: otevři `https://mhdgo-live.prerekhu.workers.dev/?bbox=17.8,49.85,18.0,50.0` (Opava).
    Ve `vehicles` mají být autobusy se `src: "CHAPS"`. Ve `stats` má být `jdf` kolem 2000, `rail` kolem 400
    a ve dne `vdv`, `idpk` a `duk` po desítkách až stovkách (`merged` = vozy DÚK/VDV/IDPK, které jen doplnily zpoždění).
-   Výluky: `https://mhdgo-live.prerekhu.workers.dev/?alerts=1`. Ve `stats` jsou počty `pid`, `cd` a `duk`,
+   Výluky: `https://mhdgo-live.prerekhu.workers.dev/?alerts=1`. Ve `stats` jsou počty `pid`, `cd`, `duk`, `odis` a `idsjmk`,
    v `errors` případné chyby jednotlivých zdrojů (ostatní tím nejsou dotčené). Výluky se obnovují nejvýš jednou za 5 minut.
 
 **Stabilita:** worker vrací poslední polohy hned (nejvýš 9 s staré) a nové sbírá na pozadí; když některý zdroj
@@ -61,12 +61,17 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
    - `MAPBOX_TOKEN`: Mapbox token `pk.…`. 3D mapa pak funguje i ve verzi z GitHubu a z Cloudflare Pages. Token nikdy nedávej do repozitáře.
    - `ANTHROPIC_API_KEY` (Secret): pan Linka pak používá Claude místo Workers AI. Klíč patří jen sem, nikdy do aplikace.
    - `AI_CODE` (Secret): přístupový kód k rádci.
+   - `TR_MODEL`: model Workers AI pro překlad aplikace (výchozí stejný jako pan Linka). `TR_IP_LIMIT`: kolik nových
+     textů smí jedna adresa nechat přeložit za 10 minut (výchozí 60). Hotové překlady se ukládají do databáze `DB`
+     a dál se už nepřekládají znovu.
    - `FCM_SA` (Secret): JSON klíč servisního účtu Firebase (projekt mhdgo-94411 → Nastavení projektu → Servisní účty →
      Vygenerovat nový soukromý klíč). Aplikace pro Android pak dostává oznámení i přes Firebase Cloud Messaging,
      každou minutu s živým zpožděním. `/push/stav` pak ukáže `"fcm":true`.
 7. **Ověření**:
    - `https://mhdgo-linka.prerekhu.workers.dev/ai/status` vrátí `"enabled":true` a `"accounts":true`.
    - `https://mhdgo-linka.prerekhu.workers.dev/push/stav` vrátí `"db":true` a `"vapid":true`. Za minutu tam má být i `"cronOk":true`.
+   - Překlad: v aplikaci **Nastavení → Jazyk** vyber třeba English. Texty, které nejsou ve vestavěném slovníku, worker
+     přeloží přes `POST /tr` a uloží do `DB`. `https://mhdgo-linka.prerekhu.workers.dev/tr/en` pak vrací uložené překlady.
    - Když v aplikaci zapneš upozornění na spojení, do minuty má `/push/stav` ukazovat `"live":"ok"`. Pokud tam je `"chyba: …"`, chybí vazba `LIVE` z kroku 5.
 
 **Co je otestované (lokálně, s náhradní databází SQLite a bez skutečného odeslání do Googlu):**

@@ -1,6 +1,6 @@
 /* výluky a mimořádnosti u konkrétních spojů (přes worker mhdgo-live ?alerts=1):
    hlášení PID (pid.cz) se párují podle linky, oblasti (Praha a Středočeský kraj) a času jízdy,
-   hlášení DÚK (sys: 'DÚK') podle linky DÚK, u vlaků podle označení linky (U6) v Ústeckém kraji,
+   hlášení DÚK (sys: 'DÚK') podle linky DÚK, hlášení ODIS a IDS JMK podle linky (u ODIS i druhu vozidla), u vlaků podle označení linky (U6) v Ústeckém kraji,
    železniční hlášení ČD (cd.cz) podle stanic v nadpisu a času jízdy */
 import {MG, D, C} from './core.js';
 import {msOf} from './alerts.js';
@@ -74,8 +74,11 @@ export function disruptFor(R, l) {
   const sys = a.sys || 'PID';
   if (sys === 'PID') return train ? inPid(pb) || inPid(pa) : L.sys === 'PID';
   if (sys === 'DÚK') return train ? krajOf(pb) === 'ULK' || krajOf(pa) === 'ULK' : L.sys === 'DÚK';
+  if (sys === 'ODIS' || sys === 'IDS JMK') { const k = sys === 'ODIS' ? 'MSK' : 'JHM'; return train ? krajOf(pb) === k || krajOf(pa) === k : L.sys === sys; }
   return !train && L.sys === sys;
  };
- return list.filter(a => !a.rail && a.lines.some(x => norm(x) === name) && okSys(a) && when(a) && onSegment(a, l.p, l.bi, l.ai)).concat(rail);
+ /* druh vozidla u linky (ODIS: tramvaj 1 ≠ autobus 1) */
+ const kindOk = (a, x) => { const k = a.lk && a.lk[x]; if (!k) return true; return k === 'bus' ? !['tram', 'trol', 'vlak', 'metro'].includes(L.k) : k === L.k || (k === 'vlak' && train); };
+ return list.filter(a => !a.rail && a.lines.some(x => norm(x) === name && kindOk(a, x)) && okSys(a) && when(a) && onSegment(a, l.p, l.bi, l.ai)).concat(rail);
 }
 export const disruptConn = (R, c) => c.legs.filter(l => !l.walk).flatMap(l => disruptFor(R, l).map(a => ({a, l})));
