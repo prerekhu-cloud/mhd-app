@@ -4,7 +4,8 @@ import React, {useEffect, useRef} from 'react';
 import {MG, D, mbToken} from '../core.js';
 import {vehiclesIn} from '../vehicles.js';
 import {Ic} from '../ui.jsx';
-import {polesUp, loadWires, wiresReady} from '../trolej.js';
+import {polesUp, loadWires, wiresReady, segUnderWire} from '../trolej.js';
+import {vehicleSpec, modelId, modelUrl as genModelUrl} from '../models3d.js';
 
 const MB = 'https://api.mapbox.com/mapbox-gl-js/v3.15.0/';
 let mbP = null;
@@ -38,32 +39,59 @@ function overlayGeo(data) {
 /* „běžící“ trasa jako v OpavaGO: čárkovaná bílá čára, jejíž vzor se každých 70 ms posune o kousek */
 const DASH_SEQ = [[0, 4, 3], [.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, .5], [3, 4, 0], [0, .5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, .5]];
 const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/* realistické 3D modely vozidel (Sketchfab, CC BY – autoři v Nastavení › O aplikaci › Zdroje); od přiblížení 15,
-   při menším přiblížení trochu zvětšené, aby byly vidět; natočené po směru jízdy */
-const MODEL_V = 2;
-const kindOf = (L) => !L ? null : L.k === 'trol' ? 'trol' : L.k === 'tram' ? 'tram' : L.k === 'vlak' ? 'train' : L.k === 'regio' || L.k === 'mezi' ? 'bus-regio' : L.k === 'mhd' ? 'bus' : null;
-/* nátěr podle dopravce, kde ho známe jistě (jinak neutrální bílo-šedý; tramvaj T3 červeno-krémová; vlak ČD modro-bílý) */
-const LIV = {bus: {praha: 1, brno: 1, ostrava: 1}, trol: {brno: 1, ostrava: 1}, tram: {ostrava: 1}, train: {rj: 1, arriva: 1}};
-const liveryOf = (L, p) => {
- const a = (p && p.a != null && L.a && L.a[p.a] ? [L.a[p.a]] : L.a || []).join(' | ');
- return /RegioJet/i.test(a) ? 'rj' : /arriva vlaky/i.test(a) ? 'arriva' : /hl\.\s?m\.\s?Prahy|^DPP\b/i.test(a) ? 'praha' : /města Brna/i.test(a) ? 'brno' : /Dopravní podnik Ostrava|^DPO$/i.test(a) ? 'ostrava' : '';
-};
-/* trolejbus pod trolejí má sběrače nahoře (model …-up), na úsecích bez trolejí dole */
-export const modelOf = (L, p, at) => { const k = kindOf(L); if (!k) return null; const l = liveryOf(L, p); const id = l && LIV[k] && LIV[k][l] ? k + '-' + l : k;
- return k === 'trol' && at && polesUp(at.id, at.lat, at.lon) ? id + '-up' : id; };
-const modelUrl = (k) => new URL('models/' + k + '.glb?v=' + MODEL_V, MG.modelsBase || location.href).href;
+/* 3D modely vozidel: vlastní ilustrační modely (models3d.js) podle druhu vozidla, dopravce a města – bez čísel;
+   od přiblížení 14,5, při menším přiblížení trochu zvětšené; stojí na trase spoje a jsou natočené podle ní */
 export const MZ = 14.5, ROT0 = 180;   /* model má předek na +Z = na jih; natočení roste po směru hodin */
-/* směr vozidla: z pohybu (živá poloha), jinak ze směru trasy v místě vozidla */
-const lastPos = new Map();
-export const hasModel = (L) => !!kindOf(L);
-function headingOf(it) {
- const o = lastPos.get(it.key);
- let hd = o ? o.hd : it.pos && isFinite(it.pos.hd) ? it.pos.hd : 0;
- if (o) { const d = MG.dist(o.lat, o.lon, it.lat, it.lon); if (d >= 6) hd = MG.bearing(o.lat, o.lon, it.lat, it.lon); else if (!it.live && it.pos && isFinite(it.pos.hd)) hd = it.pos.hd; }
- if (!o || MG.dist(o.lat, o.lon, it.lat, it.lon) >= 6) lastPos.set(it.key, {lat: it.lat, lon: it.lon, hd}); else o.hd = hd;
- if (lastPos.size > 3000) lastPos.clear();
- return hd;
+export const hasModel = (L) => !!vehicleSpec(L);
+export const specOf = (it) => it && it.L ? vehicleSpec(it.L, it.p, it.j, it.live) : null;
+const R2D = 180 / Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const backOff = (lat, lon, hd, m) => { const a = hd / R2D; return [lat - Math.cos(a) * m / 110540, lon - Math.sin(a) * m / (111320 * Math.cos(lat / R2D))]; };
+/* poloha a směr na trase ve vzdálenosti s; před začátkem a za koncem trasy rovně dál (vozy dlouhého vlaku) */
+export function routeAt(g, s) {
+ const n = g.cd.length, total = g.cd[n - 1];
+ if (n < 2 || total < 1) return [g.lat[0], g.lon[0], 0];
+ if (s < 0 || s > total) {
+  const e = s < 0 ? 0 : total, a = D.pointAt(g, s < 0 ? 0 : Math.max(0, total - 8)), b = D.pointAt(g, s < 0 ? Math.min(8, total) : total), hd = MG.bearing(a[0], a[1], b[0], b[1]);
+  const o = D.pointAt(g, e), q = backOff(o[0], o[1], hd, e - s); return [q[0], q[1], hd];
+ }
+ const a = D.pointAt(g, Math.max(0, s - 5)), b = D.pointAt(g, Math.min(total, s + 5)), p = D.pointAt(g, s);
+ return [p[0], p[1], MG.dist(a[0], a[1], b[0], b[1]) > .5 ? MG.bearing(a[0], a[1], b[0], b[1]) : p[2]];
 }
+/* články a vozy jako samostatné prvky vrstvy modelů: každý stojí na trase ve své vzdálenosti a je natočený
+   podle trasy v tom místě – kloubová vozidla, tramvaje a vlaky se tak v zatáčkách lomí jako skutečné.
+   at(s) → [lat, lon, směr] ve vzdálenosti s, čelo vozidla je v s0 */
+export function carFeats(spec, at, s0, opt) {
+ opt = opt || {}; const out = [], secs = spec.secs || []; let off = 0;
+ secs.forEach((c, i) => {
+  const cc = s0 + 1 - off - c.len / 2; off += c.len + (c.gap || 0);
+  /* článek / vůz stojí na dvou podvozcích (nápravách) na trase: poloha = střed mezi nimi, směr = spojnice –
+     v oblouku se tak souprava plynule lomí a natočení se nemění skokem na lomech trasy */
+  const k = c.len * .34, a = at(cc - k), b = at(cc + k); let q;
+  if (a && b && MG.dist(a[0], a[1], b[0], b[1]) > .5) q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, MG.bearing(a[0], a[1], b[0], b[1])];
+  else q = at(cc);
+  if (!q) return;
+  const flip = i === secs.length - 1 && i > 0 && c.v === 'head';
+  const id = modelId(spec, c, spec.poles && opt.up && (c.v === 'solo' || c.v === 'a1'));
+  out.push({type: 'Feature', properties: {m: id, k: opt.key || '', u: spec.kind === 'metro' && !opt.ride ? 1 : 0, rot: [0, 0, ((flip ? q[2] + 180 : q[2]) + ROT0) % 360]}, geometry: {type: 'Point', coordinates: [q[1], q[0]]}});
+ });
+ return out;
+}
+/* průmět polohy na trasu (vzdálenost od začátku a odchylka v metrech), hledá se kolem předchozí polohy */
+function project(g, lat, lon, near) {
+ const kx = Math.cos(lat / R2D) * 111320, ky = 110540, N = g.cd.length; let best = null;
+ const lo = near != null ? near - 400 : -1, hi = near != null ? near + 2500 : 1e12;
+ for (let i = 0; i < N - 1; i++) {
+  if (g.cd[i + 1] < lo || g.cd[i] > hi) continue;
+  const ax = (g.lon[i] - lon) * kx, ay = (g.lat[i] - lat) * ky, dx = (g.lon[i + 1] - g.lon[i]) * kx, dy = (g.lat[i + 1] - g.lat[i]) * ky, L2 = dx * dx + dy * dy;
+  const t = L2 ? clamp(-(ax * dx + ay * dy) / L2, 0, 1) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+  if (!best || d < best.dist) best = {dist: d, s: g.cd[i] + t * (g.cd[i + 1] - g.cd[i])};
+ }
+ if (near != null && (!best || best.dist > 70)) return project(g, lat, lon, null);
+ return best;
+}
+const stopD = (g, k) => g.cd[g.x[clamp(k, 0, g.x.length - 1)]];
+const stopIdx = (g, s) => { let k = 0; while (k < g.x.length - 1 && stopD(g, k + 1) <= s + 15) k++; return k; };
+const turn = (a, b, dt) => { const d = ((b - a + 540) % 360) - 180; return (a + d * Math.min(1, dt * 4) + 360) % 360; };
 const vehEl = (it) => { const e = document.createElement('div'); e.className = 'mveh-ic'; e.innerHTML = vehHtml(it); return e; };
 let vehHtml = () => '';
 
@@ -80,12 +108,12 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
   if (fk && fk !== fitKey.current) { fitKey.current = fk; const b = new M.LngLatBounds(); data.fit.forEach(p => b.extend([p[1], p[0]])); m.fitBounds(b, {padding: {top: 90, bottom: 260, left: 40, right: 40}, pitch: 58, maxZoom: 16.5, duration: 1200}); }
  };
  useEffect(() => {
-  let alive = true, timer = 0, flow = 0, moving = false; const models = new Set();
+  let alive = true, timer = 0, flow = 0, moving = false, anim = 0, lastF = 0, cur = []; const models = new Set(), MV = new Map();
   loadMapbox().then(M => {
    if (!alive || !el.current) return;
    mb.current = M; M.accessToken = mbToken();
    const m = map.current = new M.Map({container: el.current, style: 'mapbox://styles/mapbox/standard', config: {basemap: {show3dObjects: true, lightPreset: light || lightPreset()}},
-    center: [center[1], center[0]], zoom: Math.max(zoom || 15, 14.6), pitch: 62, bearing: -18, antialias: true, maxPitch: 85, projection: 'mercator', attributionControl: true, customAttribution: '3D vozidla: Sketchfab, CC BY 4.0'});
+    center: [center[1], center[0]], zoom: Math.max(zoom || 15, 14.6), pitch: 62, bearing: -18, antialias: true, maxPitch: 85, projection: 'mercator', attributionControl: true, customAttribution: 'Modely vozidel jsou ilustrační'});
    onReady && onReady(m);
    m.on('error', e => { const msg = String(e && e.error && (e.error.message || e.error.status) || ''); if (/401|403|token|unauthori|forbidden/i.test(msg)) onError && onError('Mapbox token neplatí pro tuto adresu.'); });
    m.on('style.load', () => {
@@ -109,9 +137,11 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
     /* 3D modely vozidel */
     m.addSource('vm', {type: 'geojson', data: empty});
     try {
-     m.addLayer({id: 'vm', type: 'model', source: 'vm', slot: 'middle', minzoom: MZ, layout: {'model-id': ['get', 'm']},
-      paint: {'model-rotation': ['get', 'rot'], 'model-scale': ['interpolate', ['linear'], ['zoom'], MZ, ['literal', [2.4, 2.4, 2.4]], 16, ['literal', [1.5, 1.5, 1.5]], 17.5, ['literal', [1, 1, 1]]], 'model-cast-shadows': true, 'model-emissive-strength': ['interpolate', ['linear'], ['measure-light', 'brightness'], .1, .5, .3, 0]}});
-     m.on('click', 'vm', e => { const f = e.features && e.features[0]; if (!f) return; e.originalEvent && (e.originalEvent._mg = 1); const it = m._its && m._its.get(f.properties.k); if (it && cb.current.onVeh) cb.current.onVeh(it); });
+     const vmPaint = {'model-rotation': ['get', 'rot'], 'model-scale': ['interpolate', ['linear'], ['zoom'], MZ, ['literal', [2.4, 2.4, 2.4]], 16, ['literal', [1.5, 1.5, 1.5]], 17.5, ['literal', [1, 1, 1]]], 'model-cast-shadows': true, 'model-emissive-strength': ['interpolate', ['linear'], ['measure-light', 'brightness'], .1, .5, .3, 0]};
+     m.addLayer({id: 'vm', type: 'model', source: 'vm', slot: 'middle', minzoom: MZ, filter: ['!=', ['get', 'u'], 1], layout: {'model-id': ['get', 'm']}, paint: vmPaint});
+     /* metro jede pod zemí: soupravy jen poloprůhledně, bez stínu */
+     m.addLayer({id: 'vmu', type: 'model', source: 'vm', slot: 'middle', minzoom: MZ, filter: ['==', ['get', 'u'], 1], layout: {'model-id': ['get', 'm']}, paint: {...vmPaint, 'model-opacity': .5, 'model-cast-shadows': false}});
+     for (const ly of ['vm', 'vmu']) m.on('click', ly, e => { const f = e.features && e.features[0]; if (!f) return; e.originalEvent && (e.originalEvent._mg = 1); const it = m._its && m._its.get(f.properties.k); if (it && cb.current.onVeh) cb.current.onVeh(it); });
      /* jízda vozidlem: vlastní zdroj, který se posouvá každý snímek */
      m.addSource('vr', {type: 'geojson', data: empty});
      m.addLayer({id: 'vr', type: 'model', source: 'vr', slot: 'middle', layout: {'model-id': ['get', 'm']},
@@ -122,12 +152,81 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
    });
    /* vozidla (HTML značky jako ve 2D) */
    const clear = () => { for (const x of mk.current.values()) x.remove(); mk.current.clear(); };
-   const ensure = (k) => { if (!k || models.has(k) || typeof m.addModel !== 'function') return; models.add(k); try { m.addModel(k, modelUrl(k)); } catch (_) {} };
+   const ensure = (k) => { if (!k || models.has(k) || typeof m.addModel !== 'function') return; models.add(k); try { m.addModel(k, genModelUrl(k)); } catch (e) { console.warn('model', k, e); } };
    m._ensureModel = ensure;
    let rideLast = '';
-   m._rideSet = (f) => { const s = m.getSource('vr'); if (!s) return false; if (f) ensure(f.m);
-    const sig = f ? f.m + '|' + f.lat.toFixed(7) + '|' + f.lon.toFixed(7) + '|' + f.hd.toFixed(1) : ''; if (sig === rideLast) return true; rideLast = sig;
-    s.setData(fc(f ? [{type: 'Feature', properties: {m: f.m, rot: [0, 0, (f.hd + ROT0) % 360]}, geometry: {type: 'Point', coordinates: [f.lon, f.lat]}}] : [])); return true; };
+   /* jízda vozidlem: vlastní zdroj s vozy, posouvá se každý snímek */
+   m._rideSet = (f) => { const s = m.getSource('vr'); if (!s) return false; const feats = (f && f.feats) || [];
+    const sig = feats.map(x => x.properties.m + x.geometry.coordinates[0].toFixed(7) + x.geometry.coordinates[1].toFixed(7) + x.properties.rot[2].toFixed(1)).join('|'); if (sig === rideLast) return true; rideLast = sig;
+    feats.forEach(x => ensure(x.properties.m)); s.setData(fc(feats)); return true; };
+   /* plynulý pohyb: vozidlo se drží trasy spoje (je na silnici / kolejích), mezi polohami jede plynule
+      (odhad podle jízdního řádu od poslední živé polohy), směr je směr trasy – i když stojí */
+   const track = (it, now) => {
+    const g = it.p && it.p.s && it.p.s.length > 1 ? D.geo3(it.p) : null; let o = MV.get(it.key);
+    if (!o || o.g !== g) {
+     const prev = o; o = {g, s: null, sT: null, v: 0, tT: now, lat: it.lat, lon: it.lon, hd: null, fix: '', fixS: null, fixD: 0, up: null, dLast: null};
+     /* dorazila přesná trasa (místo přímek): vozidlo zůstane, kde je, jen se přichytí na novou trasu – bez skoku */
+     if (prev && g && isFinite(prev.lat)) { const pr = project(g, prev.lat, prev.lon, null); if (pr && pr.dist < 80) { o.s = pr.s; o.cont = true; o.lat = prev.lat; o.lon = prev.lon; o.hd = prev.hd; o.up = prev.up; o.upK = prev.upK; } }
+     MV.set(it.key, o);
+    }
+    o.it = it; o.seen = now; o.spec = specOf(it);
+    let sT = null; const d = it.pos && isFinite(it.pos.d) ? it.pos.d : null;
+    if (g && g.cd.length > 1) {
+     if (it.live && isFinite(it.lat)) {
+      const fk = it.lat.toFixed(6) + ',' + it.lon.toFixed(6);
+      if (fk !== o.fix) { o.fix = fk; const pr = project(g, it.lat, it.lon, o.s); o.fixS = pr && pr.dist < 70 ? pr.s : null; o.fixD = d != null ? d : 0; }
+      if (o.fixS != null) sT = o.fixS + (d != null ? clamp(d - o.fixD, 0, 600) : 0);
+     } else if (d != null) sT = d;
+    }
+    if (sT != null) {
+     /* rychlost pro plynulý pohyb mezi obnovami: podle jízdního řádu (v zastávce 0), ne podle skoků živé polohy –
+        nová živá poloha se jen plynule dožene, vozidlo nepřestřelí a necouvá */
+     const dt = (now - o.tT) / 1000;
+     if (d != null && o.dLast != null && dt > .5 && dt < 20) o.v = clamp((d - o.dLast) / dt, 0, 30);
+     else if (d == null && o.sT != null && dt > .5 && dt < 20) o.v = o.v * .6 + clamp((sT - o.sT) / dt, 0, 25) * .4;
+     o.dLast = d; o.sT = sT; o.tT = now; o.raw = false; if (o.s == null || (o.cont && Math.abs(o.s - sT) > 150)) o.s = sT; o.cont = false;
+    } else { o.raw = true; o.tlat = it.lat; o.tlon = it.lon; if (o.lat == null || !isFinite(o.lat)) { o.lat = it.lat; o.lon = it.lon; } }
+    /* trolejbus: sběrače se zvednou / stáhnou jen v zastávce podle úseku, který následuje */
+    if (o.spec && o.spec.poles) {
+     if (!o.raw && g) {
+      const k = stopIdx(g, o.s), atStop = (it.pos && it.pos.at) || (Math.abs(o.s - stopD(g, k)) < 30 && o.v < 1);
+      if (o.up == null || (atStop && o.upK !== k)) { const u = k < g.x.length - 1 ? segUnderWire(x => D.pointAt(g, x), stopD(g, k), stopD(g, k + 1)) : null; if (u != null) { o.up = u; o.upK = k; } else if (o.up == null) o.up = true; }
+     } else o.up = polesUp(it.key, it.lat, it.lon);
+    }
+    return o;
+   };
+   const step = (o, now, dt) => {
+    if (!o.raw && o.s != null) {
+     const tgt = o.sT + o.v * Math.min(3.5, (now - o.tT) / 1000), diff = tgt - o.s, cap = Math.max(14, o.v * 1.8);
+     if (diff < -150 || diff > 350) o.s = tgt; else if (diff > 0) o.s += Math.min(diff * (1 - Math.exp(-dt / .9)), cap * dt + .05);
+     const q = routeAt(o.g, o.s); o.lat = q[0]; o.lon = q[1]; o.hd = o.hd == null ? q[2] : turn(o.hd, q[2], dt);
+    } else {
+     const f = 1 - Math.exp(-dt / 1.1); if (MG.dist(o.lat, o.lon, o.tlat, o.tlon) > 4) o.rawHd = MG.bearing(o.lat, o.lon, o.tlat, o.tlon);
+     o.lat += (o.tlat - o.lat) * f; o.lon += (o.tlon - o.lon) * f;
+     const th = o.rawHd != null ? o.rawHd : (o.it.pos && isFinite(o.it.pos.hd) ? o.it.pos.hd : 0); o.hd = o.hd == null ? th : turn(o.hd, th, dt);
+    }
+   };
+   const feats = () => {
+    const out = [];
+    for (const o of cur) {
+     if (!o.spec) continue;
+     const at = !o.raw && o.s != null ? (c => routeAt(o.g, c)) : (c => { const q = backOff(o.lat, o.lon, o.hd || 0, -c); return [q[0], q[1], o.hd || 0]; });
+     const fs = carFeats(o.spec, at, !o.raw && o.s != null ? o.s : 0, {key: o.it.key, up: o.up});
+     /* jedno těleso: směr vyhlazený (bez cukání) */
+     if (o.spec.secs.length === 1 && fs[0]) fs[0].properties.rot = [0, 0, ((o.hd || 0) + ROT0) % 360];
+     for (const f of fs) { ensure(f.properties.m); out.push(f); }
+    }
+    return out;
+   };
+   const frame = (t) => {
+    anim = requestAnimationFrame(frame);
+    if (!map.current || document.hidden || !cur.length) { lastF = t; return; }
+    if (t - lastF < 38) return;
+    const dt = Math.min(.25, (t - lastF) / 1000); lastF = t;
+    for (const o of cur) { step(o, t, dt); const x = mk.current.get(o.it.key); if (x && isFinite(o.lat)) x.setLngLat([o.lon, o.lat]); }
+    const vs = m.getSource('vm'); if (vs && el.current && el.current.classList.contains('mdl') && !m._vmTest) vs.setData(fc(feats()));
+   };
+   anim = requestAnimationFrame(frame);
    const stopsGeo = () => {
     const src = m.getSource && m.getSource('st'); if (!src) return;
     if (m.getZoom() < 14.5) { src.setData(fc([])); return; }
@@ -138,40 +237,37 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
    const tick = () => {
     if (!map.current || document.hidden) return;
     const b = m.getBounds(), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], z = m.getZoom();
-    if (!show.current || z < 10) { const s0 = m.getSource('vm'); if (s0 && !m._vmTest) s0.setData(fc([])); el.current && el.current.classList.remove('mdl'); return clear(); }
+    if (!show.current || z < 10) { cur = []; const s0 = m.getSource('vm'); if (s0 && !m._vmTest) s0.setData(fc([])); el.current && el.current.classList.remove('mdl'); return clear(); }
     const c = m.getCenter(), its = vehiclesIn(bb, [c.lat, c.lng], 160, {trainsOnly: z < 11 && !lns.current, lines: lns.current}), keep = new Set();
     if (z >= 13) for (const it of its) if (it.p && it.p.s && !it.p.g) D.wantShape(it.p);
-    const hide = m._hide;
-    for (const it of its) {
-     if (it.key === hide) continue;
+    const hide = m._hide, now = performance.now();
+    cur = its.filter(it => it.key !== hide && isFinite(it.lat)).map(it => track(it, now));
+    for (const [k, o] of MV) if (now - o.seen > 60000) MV.delete(k);
+    for (const o of cur) {
+     const it = o.it;
      keep.add(it.key); let x = mk.current.get(it.key);
-     if (!x) { const e = vehEl(it); x = new M.Marker({element: e}).setLngLat([it.lon, it.lat]).addTo(m); x._it = it; e.addEventListener('click', ev => { ev.stopPropagation(); cb.current.onVeh && cb.current.onVeh(x._it); }); mk.current.set(it.key, x); }
-     else { x.setLngLat([it.lon, it.lat]); x._it = it; const h = vehHtml(it); if (x._h !== h) { x._h = h; x.getElement().innerHTML = h; } }
+     if (!x) { const e = vehEl(it); x = new M.Marker({element: e}).setLngLat([o.lon, o.lat]).addTo(m); x._it = it; e.addEventListener('click', ev => { ev.stopPropagation(); cb.current.onVeh && cb.current.onVeh(x._it); }); mk.current.set(it.key, x); }
+     else { x._it = it; const h = vehHtml(it); if (x._h !== h) { x._h = h; x.getElement().innerHTML = h; } }
     }
     for (const [k, x] of mk.current) if (!keep.has(k)) { x.remove(); mk.current.delete(k); }
-    const M2 = new Map(); for (const it of its) M2.set(it.key, it); m._its = M2; cb.current.onTick && cb.current.onTick(M2);
+    const M2 = new Map(); for (const it of its) M2.set(it.key, it); m._its = M2; m._mv = MV; cb.current.onTick && cb.current.onTick(M2);
     /* 3D modely: jen při přiblížení, kde jsou vidět; štítek s linkou se posune nad model */
     const vs = m.getSource('vm'), on3 = z >= MZ && vs && m.getLayer('vm') && typeof m.addModel === 'function';
     el.current && el.current.classList.toggle('mdl', !!on3);
-    if (on3 && !m._vmTest) {
-     const feats = [];
-     if (!wiresReady() && its.some(it => it.L && it.L.k === 'trol')) loadWires().then(() => map.current && map.current._tick && map.current._tick()).catch(() => {});
-     for (const it of its) {
-      if (it.key === hide) continue;
-      const k = modelOf(it.L, it.p, {id: it.key, lat: it.lat, lon: it.lon}); if (!k) continue;
-      ensure(k);
-      feats.push({type: 'Feature', properties: {m: k, k: it.key, rot: [0, 0, (headingOf(it) + ROT0) % 360]}, geometry: {type: 'Point', coordinates: [it.lon, it.lat]}});
-     }
-     vs.setData(fc(feats));
-    }
+    if (on3 && !wiresReady() && its.some(it => it.L && it.L.k === 'trol')) loadWires().then(() => map.current && map.current._tick && map.current._tick()).catch(() => {});
+    if (on3 && !m._vmTest) vs.setData(fc(feats()));
    };
    map.current._tick = tick;
-   m.on('load', () => { tick(); stopsGeo(); timer = setInterval(tick, 2500); });
+   /* obnova poloh hned, ne až po úplném načtení 3D podkladu (událost load může přijít i po desítkách sekund –
+      do té doby by vozidla stála a pak skočila) */
+   timer = setInterval(tick, 2500);
+   m.on('style.load', () => { tick(); stopsGeo(); });
+   m.on('load', () => { tick(); stopsGeo(); });
    /* při jízdě vozidlem se kamera hýbe každý snímek – vozidla a zastávky stačí obnovit jednou za chvíli */
    let lastMe = 0;
    m.on('moveend', () => { const now = performance.now(); if (m._riding && now - lastMe < 1500) return; lastMe = now; tick(); stopsGeo(); const b = m.getBounds(); onMove && onMove([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], [m.getCenter().lat, m.getCenter().lng], m.getZoom()); });
   }).catch(e => onError && onError(e.message || String(e)));
-  return () => { alive = false; clearInterval(timer); clearInterval(flow); for (const x of mk.current.values()) x.remove(); mk.current.clear(); pins.current.forEach(p => p.remove()); pins.current = []; if (map.current) map.current.remove(); map.current = null; };
+  return () => { alive = false; clearInterval(timer); clearInterval(flow); cancelAnimationFrame(anim); for (const x of mk.current.values()) x.remove(); mk.current.clear(); pins.current.forEach(p => p.remove()); pins.current = []; if (map.current) map.current.remove(); map.current = null; };
  }, []);
  useEffect(() => { apply(); }, [data && data.v, data && data.lines.length, data && data.stops.length]);
  useEffect(() => { if (map.current && map.current._tick) map.current._tick(); }, [showVeh]);

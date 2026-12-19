@@ -74,7 +74,7 @@ export default function Settings({help}) {
     <p><b>Jízdní řády:</b> CIS JŘ (Ministerstvo dopravy), obnovují se každý týden{D.core ? ', aktuální do ' + MG.ymdAdd(D.core.d0, D.core.nd - 1).split('-').reverse().map(Number).join('. ') : ''}.</p>
     <p><b>Živé polohy a zpoždění:</b> Správa železnic, PID (Golemio), IDS JMK, ODIS, celostátní GTFS-RT (IDOL, JIKORD, IDZK, DÚK…), IREDO, CestujOK a MHD Hradec Králové.</p>
     <p><b>Mapy a trasy:</b> © Mapbox, © OpenStreetMap (ODbL); pěší trasy Mapbox a Valhalla (FOSSGIS); hledání adres Photon (komoot).</p>
-    <p><b>Další:</b> počasí Open-Meteo; pan Linka Cloudflare Workers AI; 3D modely vozidel ze Sketchfabu pod licencí CC BY 4.0, pro mapu zmenšené a upravené: „Solaris Urbino 12 - Bus Simulator: Original“ a „Mercedes-Benz Citaro - Bus Simulator: Original“ (Villanueva-Jonatan-32621), „2025 Solaris Trollino 12“ (tonielpro520), „Tatra T3“ (SimonStrikesBack), „EJ 675 Ukrzaliznytsia train“ (deriuhin); animace GSAP, posouvání Lenis, komponenty React Bits (© David Haz, MIT + Commons Clause).</p>
+    <p><b>Další:</b> počasí Open-Meteo; pan Linka Cloudflare Workers AI; 3D modely vozidel jsou vlastní, ilustrační – generované v aplikaci podle typu vozidla, počtu článků či vozů a barev dopravce; neodpovídají přesně skutečným vozům; animace GSAP, posouvání Lenis, komponenty React Bits (© David Haz, MIT + Commons Clause).</p>
    </div> : null}
   </div>
  </div>;

@@ -117,6 +117,16 @@ function useSplash(ready, stage, err) {
  }, [ready, stage, err]);
 }
 
+/* načítací karty místo obsahu, než se dozpracují jízdní řády (pár desetin sekundy až sekund) */
+function BootSkel({err}) {
+ if (err) return <div className="bootsk err"><Ic n="fa-wifi" /><b>Jízdní řády se nepodařilo načíst</b><span>Zkontrolujte připojení k internetu.</span><button className="btn" onClick={() => location.reload()}>Zkusit znovu</button></div>;
+ return <div className="bootsk" aria-busy="true" aria-label="Načítám jízdní řády">
+  <div className="bk-h"><i /><i /></div>
+  {[0, 1, 2].map(i => <div key={i} className="bk-card glass"><i className="bk-a" /><i className="bk-b" /><div className="bk-row"><i /><i /><i /></div></div>)}
+  <p className="bk-t"><span className="spin" /> Načítám jízdní řády…</p>
+ </div>;
+}
+
 function BottomNav({tab, onTab, depth}) {
  const ref = useRef(null), ind = useRef(null);
  useLayoutEffect(() => {
@@ -186,7 +196,8 @@ export default function App() {
  const theme = themePref === 'light' || themePref === 'dark' ? themePref : sysDark ? 'dark' : 'light';
  const lenis = useRef(null), main = useRef(null);
  useMGEvent(['favs', 'me']);
- useSplash(ready, stage, err);
+ /* úvodní logo zmizí hned po spuštění: aplikace se ukáže s načítacími kartami a obsah naskočí, jakmile jsou jízdní řády */
+ useSplash(true, stage, false);
 
  /* start: data celé ČR, poloha, počasí */
  useEffect(() => {
@@ -291,7 +302,7 @@ export default function App() {
   <Wave theme={theme} paused={isMap} />
    <div className={'app' + (isMap ? ' is-map' : '') + (homeLock ? ' is-lock' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
     {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
-    <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
+    <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : <BootSkel err={err} />}</main>
     <BottomNav tab={tab} onTab={goTab} depth={stack.length} />
     {ready && !(top && top.type === 'ai') ? <button className="lk-tab" onClick={() => push({type: 'ai'})} aria-label="Zeptat se pana Linky" title="Pan Linka"><Ic n="fa-lightbulb" /></button> : null}
    </div>

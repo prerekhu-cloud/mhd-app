@@ -41,13 +41,31 @@ MG.liveBounds = (pad) => {
 };
 export const setFocus = (pts) => { ctx.focus = (pts || []).filter(p => p && isFinite(p[0])).slice(0, 40); };
 
+/* ---------- service worker hned při startu: aplikace a jízdní řády z mezipaměti zařízení (další spuštění bez stahování) ---------- */
+function swStart() {
+ try {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
+  const go = () => navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('requestIdleCallback' in window) requestIdleCallback(go, {timeout: 4000}); else setTimeout(go, 1500);
+ } catch (_) {}
+}
+
 /* ---------- start: kalendáře, hranice, jízdní řády celé ČR ---------- */
 let bootP = null;
 export const boot = (onStage) => bootP || (bootP = (async () => {
  onStage && onStage('Načítám kalendáře…', .1);
+ /* jízdní řády celé ČR se začnou stahovat hned (podle naposledy známé verze dat), souběžně s kalendáři –
+    nečeká se na core.json; když mezitím vyšla nová data, stáhnou se nová */
+ const v0 = MG.store.get('data-v', '');
+ const pre = v0 ? MG.fetchJSON('cz.json?v=' + v0, {keep: true}).catch(() => null) : null;
  await Promise.all([D.loadCore(), D.loadGeo()]);
+ const v1 = (D.core && D.core.d0) || '';
  onStage && onStage('Načítám jízdní řády celé ČR…', .35);
- await D.loadAll();
+ /* aplikace se ukáže hned (lišty a načítací karty), jízdní řády se dozpracují za chvíli – nechat prohlížeč vykreslit */
+ await new Promise(r => { let ok = false; const go = () => { if (!ok) { ok = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); });
+ await D.loadAll(pre && v0 === v1 ? pre.then(pk => pk || MG.fetchJSON('cz.json?v=' + v1, {keep: true})) : null);
+ if (v1) MG.store.set('data-v', v1);
+ swStart();
  onStage && onStage('Hotovo', 1);
  D.loadIdx().catch(() => {});
  /* živé polohy a zpoždění jsou v mhdGO 2 vždy zapnuté */

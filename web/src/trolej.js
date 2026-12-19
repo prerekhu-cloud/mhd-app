@@ -46,3 +46,11 @@ export function polesUp(id, lat, lon) {
  state.set(id, up); if (state.size > 4000) state.clear();
  return up;
 }
+/* je úsek trasy (vzdálenosti d0 až d1, at(d) → [lat, lon]) převážně pod trolejí? null = data ještě nejsou.
+   Podle toho trolejbus v zastávce před úsekem zvedne, nebo stáhne sběrače. */
+export function segUnderWire(at, d0, d1) {
+ if (!G) return null;
+ const n = Math.max(2, Math.ceil(Math.abs(d1 - d0) / 20)); let k = 0;
+ for (let i = 0; i <= n; i++) { const q = at(d0 + (d1 - d0) * i / n); const w = q ? wireDist(q[0], q[1]) : Infinity; if (w <= 25) k++; }
+ return k / (n + 1) >= .5;
+}

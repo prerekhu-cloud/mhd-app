@@ -473,10 +473,19 @@ const MG = window.MG = window.MG || {};
     const r = await fetch(b + path, {signal: ctl.signal, cache: 'default'});
     clearTimeout(to);
     if (!r.ok) throw Error('HTTP ' + r.status);
+    /* keep: uložit do mezipaměti zařízení (stejné jako service worker) – další spuštění ho vezme odtud bez stahování */
+    if (opt && opt.keep) MG.keepData(b + path, r.clone());
     const j = await r.json(); MG._goodBase = b; return j;
    } catch (e) { lastErr = e; }
   }
   throw lastErr || Error('Data nejsou dostupná');
+ };
+ MG.keepData = (url, res) => {
+  try {
+   if (!window.caches || !/^https?:$/.test(location.protocol) || (navigator.serviceWorker && navigator.serviceWorker.controller)) return; /* se service workerem ukládá on */
+   const path = u => { const p = new URL(u).pathname; return p.slice(p.lastIndexOf('/data/') + 6); };
+   caches.open('mhdgo-data-v1').then(c => c.put(url, res).then(() => c.keys()).then(ks => { for (const k of ks) if (path(k.url) === path(url) && k.url !== url) c.delete(k); })).catch(() => {});
+  } catch (_) {}
  };
  MG.colorMix = (hex, t, to) => { /* t: 0..1 směrem k barvě "to" */ const a = parseInt(hex.slice(1), 16), b = parseInt((to || '#ffffff').slice(1), 16); const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t, g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t, bl = (a & 255) * (1 - t) + (b & 255) * t; return '#' + [r, g, bl].map(x => Math.round(x).toString(16).padStart(2, '0')).join(''); };
  MG.events = {}; MG.on = (n, f) => (MG.events[n] = MG.events[n] || []).push(f); MG.emit = (n, ...a) => (MG.events[n] || []).forEach(f => { try { f(...a) } catch (e) { MG.err(n, e) } });
@@ -566,11 +575,12 @@ MG.jtsk = function(ex, ny, H){
   return p;
  };
  /* celá ČR najednou: jízdní řády bez geometrií (cz.json); trasy se dotahují po dlaždicích (shp/<id>.json) */
- D.loadAll = () => {
+ /* pre = už rozběhnuté stažení (start aplikace ho spustí hned, souběžně s kalendáři, podle naposledy známé verze dat) */
+ D.loadAll = (pre) => {
   if (D.all) return Promise.resolve(true);
   if (D._allP) return D._allP;
-  D._allP = MG.fetchJSON('cz.json?v=' + (D.core && D.core.d0 || '')).then(pk => {
-   D.merge(pk, -1);
+  D._allP = (pre || MG.fetchJSON('cz.json?v=' + (D.core && D.core.d0 || ''), {keep: true})).then(async pk => {
+   await D.mergeChunked(pk, -1);
    for (const l of pk.ln) { const L_ = D.ln.get(l.i); if (L_ && l.o) for (const o of l.o) L_.okresy.add(o); }
    D.all = true; D.dalkove = true; D.okresy.forEach((_, i) => D.loaded.add(i));
    MG.emit('pack', -1); return true;
@@ -600,7 +610,7 @@ MG.jtsk = function(ex, ny, H){
  D.merge = (pk, oi) => {
   for (const s of pk.st) if (!D.st.has(s[0])) D.st.set(s[0], {g: s[0], name: s[1], lat: s[2], lon: s[3], ok: s[4], pls: [], lines: new Set()});
   for (const p of pk.pl) if (!D.pl.has(p[0])) {
-   const o = {g: p[0], st: p[1], lat: p[2], lon: p[3], lab: p[4] || '', wc: !!p[5], pats: []};
+   const o = {g: p[0], st: p[1], lat: p[2], lon: p[3], lab: p[4] || '', wc: !!p[5], pats: [], pk: []};
    D.pl.set(p[0], o); const s = D.st.get(p[1]); if (s) s.pls.push(p[0]);
   }
   for (const l of pk.ln) if (!D.ln.has(l.i)) { l.pats = []; l.okresy = new Set(); D.ln.set(l.i, l); }
@@ -609,9 +619,17 @@ MG.jtsk = function(ex, ny, H){
    if (D.pt.has(p.i)) { if (p.g && !D.pt.get(p.i).g) { const q = D.pt.get(p.i); q.g = p.g; q.x = p.x; } continue; }
    prepPattern(p); D.pt.set(p.i, p);
    const L = D.ln.get(p.l); if (L) L.pats.push(p);
-   p.s.forEach((pg, k) => { const pl = D.pl.get(pg); if (pl) pl.pats.push([p, k]); const st = pl && D.st.get(pl.st); if (st) st.lines.add(p.l); });
+   const ss = p.s, li = p.l; let lastSt = null;
+   for (let k = 0; k < ss.length; k++) { const pl = D.pl.get(ss[k]); if (!pl) continue; pl.pats.push(p); pl.pk.push(k); if (pl.st !== lastSt) { lastSt = pl.st; const st = D.st.get(pl.st); if (st) st.lines.add(li); } }
   }
   if (oi >= 0) { D.okLines.set(oi, pk.ln.map(l => l.i)); D.okSt.set(oi, pk.st.filter(s => s[4] === oi).map(s => s[0])); D.okNet = D.okNet || new Map(); if (pk.net) D.okNet.set(oi, {mhd: (pk.net.mhd || []).map(MG.decode), regio: (pk.net.regio || []).map(MG.decode), vlak: (pk.net.vlak || []).map(MG.decode)}); D.okObce = D.okObce || new Map(); D.okObce.set(oi, (pk.ob || []).map(o => ({name: o[0], lat: o[1], lon: o[2], pop: o[3], rings: o[4].map(MG.decode)}))); }
+ };
+ const NOFL = new Uint8Array(512);
+ /* totéž po částech: mezi nimi se prohlížeč nadechne (animace a klepnutí běží i během zpracování dat celé ČR) */
+ D.mergeChunked = async (pk, oi) => {
+  const pt = pk.pt, N = 6000, yieldNow = () => new Promise(r => setTimeout(r, 0));
+  D.merge(Object.assign({}, pk, {pt: pt.slice(0, N)}), oi);
+  for (let i = N; i < pt.length; i += N) { await yieldNow(); D.merge({st: [], pl: [], ln: [], pt: pt.slice(i, i + N)}, -1); }
  };
  function prepPattern(p) {
   p.dep = []; p.arr = [];
@@ -622,8 +640,8 @@ MG.jtsk = function(ex, ny, H){
   }
   p.T = Int32Array.from(p.t); p.nt = p.T.length / 3;
   p.dur = 0; for (const d of p.dep) p.dur = Math.max(p.dur, d[d.length - 1]);
-  const fl = new Uint8Array(p.s.length); if (p.f) for (const [k, f] of p.f) fl[k] = f; p.fl = fl;
-  delete p.t; delete p.p;
+  if (p.f) { const fl = new Uint8Array(p.s.length); for (const [k, f] of p.f) fl[k] = f; p.fl = fl; } else p.fl = p.s.length <= NOFL.length ? NOFL : new Uint8Array(p.s.length); /* bez příznaků: sdílené nuly (jen ke čtení) */
+  p.t = undefined; p.p = undefined; /* ne delete – objekt zůstane v rychlém režimu (rychlejší start i hledání) */
  }
  /* příznaky zastávky: pickup*4 + drop_off; 1 = nelze, 3 = na znamení */
  D.canBoard = (p, k) => (p.fl[k] >> 2) !== 1 && k < p.s.length - 1;
@@ -749,7 +767,8 @@ MG.jtsk = function(ex, ny, H){
   const pls = opt.platform != null ? [opt.platform] : s.pls;
   for (const pg of pls) {
    const pl = D.pl.get(pg); if (!pl) continue;
-   for (const [p, k] of pl.pats) {
+   for (let pi = 0; pi < pl.pats.length; pi++) {
+    const p = pl.pats[pi], k = pl.pk[pi];
     if (!D.canBoard(p, k)) continue;
     if (opt.lines && !opt.lines.has(p.l)) continue;
     const T = p.T;
@@ -772,7 +791,7 @@ MG.jtsk = function(ex, ny, H){
   const pl = D.pl.get(pg); if (!pl) return '';
   if (pl._dir !== undefined) return pl._dir;
   const c = new Map();
-  for (const [p, k] of pl.pats) { if (k >= p.s.length - 1) continue; const h = D.headsign(p, 0); c.set(h, (c.get(h) || 0) + p.nt); }
+  for (let pi = 0; pi < pl.pats.length; pi++) { const p = pl.pats[pi], k = pl.pk[pi]; if (k >= p.s.length - 1) continue; const h = D.headsign(p, 0); c.set(h, (c.get(h) || 0) + p.nt); }
   let best = '', bn = 0; for (const [h, n] of c) if (n > bn) { bn = n; best = h; }
   return (pl._dir = best);
  };

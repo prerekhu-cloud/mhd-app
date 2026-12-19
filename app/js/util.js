@@ -66,10 +66,19 @@ const MG = window.MG = window.MG || {};
     const r = await fetch(b + path, {signal: ctl.signal, cache: 'default'});
     clearTimeout(to);
     if (!r.ok) throw Error('HTTP ' + r.status);
+    /* keep: uložit do mezipaměti zařízení (stejné jako service worker) – další spuštění ho vezme odtud bez stahování */
+    if (opt && opt.keep) MG.keepData(b + path, r.clone());
     const j = await r.json(); MG._goodBase = b; return j;
    } catch (e) { lastErr = e; }
   }
   throw lastErr || Error('Data nejsou dostupná');
+ };
+ MG.keepData = (url, res) => {
+  try {
+   if (!window.caches || !/^https?:$/.test(location.protocol) || (navigator.serviceWorker && navigator.serviceWorker.controller)) return; /* se service workerem ukládá on */
+   const path = u => { const p = new URL(u).pathname; return p.slice(p.lastIndexOf('/data/') + 6); };
+   caches.open('mhdgo-data-v1').then(c => c.put(url, res).then(() => c.keys()).then(ks => { for (const k of ks) if (path(k.url) === path(url) && k.url !== url) c.delete(k); })).catch(() => {});
+  } catch (_) {}
  };
  MG.colorMix = (hex, t, to) => { /* t: 0..1 směrem k barvě "to" */ const a = parseInt(hex.slice(1), 16), b = parseInt((to || '#ffffff').slice(1), 16); const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t, g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t, bl = (a & 255) * (1 - t) + (b & 255) * t; return '#' + [r, g, bl].map(x => Math.round(x).toString(16).padStart(2, '0')).join(''); };
  MG.events = {}; MG.on = (n, f) => (MG.events[n] = MG.events[n] || []).push(f); MG.emit = (n, ...a) => (MG.events[n] || []).forEach(f => { try { f(...a) } catch (e) { MG.err(n, e) } });
