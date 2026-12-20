@@ -3,15 +3,17 @@
 import {MG} from './core.js';
 
 const CELL = .002;                    /* mřížka asi 220 × 145 m */
-let G = null, P = null;
+let G = null, P = null, LN = [];
 const key = (a, b) => a * 100000 + b;
 
 export const wiresReady = () => !!G;
 export function loadWires() {
  return P || (P = MG.fetchJSON('trolej.json').then(j => {
   const g = new Map();
+  LN = [];
   for (const s of (j && j.l) || []) {
    const pts = MG.decode(s);
+   if (pts.length > 1) { let a = 90, b = 180, c = -90, d = -180; for (const q of pts) { if (q[0] < a) a = q[0]; if (q[0] > c) c = q[0]; if (q[1] < b) b = q[1]; if (q[1] > d) d = q[1]; } LN.push({pts, bb: [a, b, c, d]}); }
    for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], seg = [a[0], a[1], b[0], b[1]];
     const la0 = Math.floor(Math.min(a[0], b[0]) / CELL), la1 = Math.floor(Math.max(a[0], b[0]) / CELL);
@@ -22,6 +24,8 @@ export function loadWires() {
   G = g; MG.emit('trolej'); return g;
  }).catch(e => { P = null; throw e; }));
 }
+/* trolejové úseky ve výřezu [jih, západ, sever, východ] – pro kreslení drátů ve 3D */
+export const trolLinesIn = (bb) => LN.filter(L => !(L.bb[2] < bb[0] || L.bb[0] > bb[2] || L.bb[3] < bb[1] || L.bb[1] > bb[3])).map(L => L.pts);
 /* vzdálenost k nejbližšímu troleji v metrech (do ~200 m), jinak Infinity; null = data ještě nejsou */
 export function wireDist(lat, lon) {
  if (!G) return null;

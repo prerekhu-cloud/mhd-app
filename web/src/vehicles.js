@@ -46,6 +46,19 @@ export function placeAll(insts, b, center, cap) {
 /* všechna vozidla ve výřezu: spoje z jízdního řádu (poloha a zpoždění živě, jinak odhad)
    + živá vozidla, která se se spojem spárovat nepodařilo (aby na mapě byla opravdu všechna) */
 const EXTRA_L = {k: 'mhd', n: '?', c: '#5f6b7a', tc: '#ffffff'};
+/* stálé označení živého vozu bez evidenčního čísla: týž zdroj, linka a směr a nejbližší předchozí poloha (do 1,5 km) –
+   jinak by se klíč měnil s polohou a vozidlo by na mapě mizelo a znovu se objevovalo */
+const XK = new Map(); let xkN = 0, xkPass = 0;
+function stableKey(v) {
+ const base = (v.src || '') + ':' + (v.line || '') + ':' + (v.head || ''), now = Date.now();
+ let arr = XK.get(base); if (!arr) XK.set(base, arr = []);
+ let best = null, bd = 1500;
+ for (const e of arr) { if (e.pass === xkPass) continue; const d = MG.dist(e.lat, e.lon, v.lat, v.lon); if (d < bd) { bd = d; best = e; } }
+ if (!best) { best = {k: base + '#' + (++xkN)}; arr.push(best); }
+ best.lat = v.lat; best.lon = v.lon; best.t = now; best.pass = xkPass;
+ if (arr.length > 8) XK.set(base, arr.filter(e => now - e.t < 300000));
+ return best.k;
+}
 export function vehiclesIn(b, center, cap, opt) {
  opt = opt || {};
  const ins = activeIn(b[0], b[1], b[2], b[3], opt), its = placeAll(ins, b, center, cap);
@@ -60,6 +73,7 @@ export function vehiclesIn(b, center, cap, opt) {
   ex.push({key: 'xT' + t.num, extra: true, L: {k: 'vlak', n: '', cat: t.cat || '', c: '#5f6b7a', tc: '#fff'}, p: {n: [t.num]}, j: 0, lat: t.lat, lon: t.lon, head: t.head || '', x: {d: t.delay == null ? null : +t.delay, est: false, v: t}, live: t});
  }
  /* týž vůz bývá ve více zdrojích (ODIS i celostátní data) – nespárovaný duplikát nekreslit */
+ xkPass++;
  const vk = v => v.cis && v.spoj ? v.cis + ':' + v.spoj : '', seenK = new Set(), seenP = new Set();
  for (const v of used) { if (vk(v)) seenK.add(vk(v)); if (v.plate) seenP.add(String(v.plate)); }
  const near = (v) => its.some(it => it.L && String(it.L.n) === String(v.line) && MG.dist(it.lat, it.lon, v.lat, v.lon) < 300);
@@ -68,7 +82,7 @@ export function vehiclesIn(b, center, cap, opt) {
   const k = vk(v), pl = v.plate ? String(v.plate) : '';
   if ((k && seenK.has(k)) || (pl && seenP.has(pl)) || near(v)) continue;
   if (k) seenK.add(k); if (pl) seenP.add(pl);
-  const id = v.plate || (v.cis && v.spoj ? v.cis + ':' + v.spoj : v.line + ':' + (v.head || '') + ':' + Math.round(v.lat * 300) + ':' + Math.round(v.lon * 300));
+  const id = v.plate || (v.cis && v.spoj ? v.cis + ':' + v.spoj : stableKey(v));
   ex.push({key: 'xB' + (v.src || '') + id, extra: true, L: {...EXTRA_L, n: String(v.line || '?')}, p: null, j: 0, lat: v.lat, lon: v.lon, head: v.head || '', x: {d: v.delay == null ? null : +v.delay, est: false, v}, live: v});
  }
  if (center && its.length + ex.length > cap * 1.4) { ex.forEach(e => e._dc = MG.dist(center[0], center[1], e.lat, e.lon)); ex.sort((a, c) => a._dc - c._dc); ex.length = Math.max(0, Math.round(cap * 1.4) - its.length); }

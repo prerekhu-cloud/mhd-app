@@ -4,6 +4,11 @@
 
 const hex = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.pow(c / 255, 2.2)); };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/* výška trolejového drátu nad zemí (m): sběrače / pantografy sahají přesně do ní (3D mapa kreslí drát ve stejné výšce) */
+export const WIRE_H = {trol: 5.5, tram: 5.6, rail: 5.6};
+/* je spoj vlaku elektrický? (trakce.js podle elektrizace tratí z OSM) – true / false / null = nevíme */
+let ELEC = () => null;
+export const setElec = (f) => { ELEC = f; };
 
 /* ---------- nátěry ---------- */
 const W_ = '#f4f5f7', FR = '#1b1f24';
@@ -62,7 +67,10 @@ export function vehicleSpec(L, p, j, live) {
    let far = false; try { if (p && p.s && p.s.length > 2) { const a = p.s[0], b = p.s[p.s.length - 1], D = MGD(); if (D) { const A = D.pl.get(a), B = D.pl.get(b); if (A && B) far = dist(A.lat, A.lon, B.lat, B.lon) / (p.s.length - 1) > 9000; } } } catch (_) {}
    secs = far ? locoTrain(5) : emu(2);
   }
-  return mk(secs[0].v === 'loco' || secs.length > 3 ? 'trainl' : 'train', liv, secs);
+  /* trať bez trolejového vedení → motorová jednotka / motorová lokomotiva (bez pantografu) */
+  const el = ELEC(p, live), dsl = el === false;
+  if (dsl && secs[0].v !== 'loco' && secs.length > 3) secs = emu(3, 23.8);
+  return mk((secs[0].v === 'loco' || secs.length > 3 ? 'trainl' : 'train') + (dsl ? 'd' : ''), liv, secs, dsl ? {dsl: true} : null);
  }
  if (L.k === 'tram') {
   let secs = cityN === 'Brno' ? nf5() : nf3();
@@ -187,11 +195,17 @@ function busLike(M, kind, part, len, upP) {
  if (kind === 'trol' && part !== 'a2') {
   M.box('equip', [0, hRoof + .17, H - 4.4], [1.5, .34, 3.4]);
   if (part === 'solo') M.box('equip', [0, hRoof + .12, -H + 3.4], [1.3, .24, 2.2]);
-  const up = !!upP, ang = up ? 23 * Math.PI / 180 : 3 * Math.PI / 180, PL = 6.1, z0 = H - 4.8, yb = hRoof + .42;
-  for (const sx of [-.32, .32]) {
-   M.box('pole', [sx, yb - .06, z0 + .1], [.22, .16, .5]);
-   M.box('pole', [sx, yb + Math.sin(ang) * PL / 2, z0 - Math.cos(ang) * PL / 2], [.07, .07, PL], ang);
-   M.box('dark', [sx, yb + Math.sin(ang) * PL, z0 - Math.cos(ang) * PL - .05], [.1, .12, .3]);
+  /* sběrače: patka na střešní nástavbě, tyč 6,2 m šikmo dozadu; nahoře hlava (botka) přesně na drátu ve výšce WIRE_H.trol,
+     stažené leží skoro vodorovně v zachycovačích vzadu na střeše */
+  const up = !!upP, PL = 6.2, z0 = H - 4.6, yb = hRoof + .4, shoe = .09;
+  const ang = up ? Math.asin(clamp((WIRE_H.trol - shoe - yb) / PL, .05, .9)) : 2.2 * Math.PI / 180;
+  for (const sx of [-.3, .3]) {
+   M.box('equip', [sx, hRoof + .27, z0 + .05], [.26, .26, .5]);
+   M.box('pole', [sx, yb, z0 + .05], [.2, .14, .42]);
+   M.box('pole', [sx, yb + Math.sin(ang) * PL / 2, z0 - Math.cos(ang) * PL / 2], [.09, .09, PL], ang);
+   const hz = z0 - Math.cos(ang) * PL, hy = yb + Math.sin(ang) * PL;
+   M.box('dark', [sx, hy + shoe / 2 - .02, hz - .08], [.13, shoe + .05, .34]);
+   if (!up) M.box('dark', [sx, hRoof + .17, hz + .35], [.16, .34, .12]);
   }
  } else if (part !== 'a2') M.box('equip', [0, hRoof + .14, coach ? -3.5 : H - 4.8], [1.6, .28, coach ? 2.2 : 2.6]);
  else M.box('equip', [0, hRoof + .12, -H + 1.8], [1.4, .24, 2.0]);
@@ -219,22 +233,29 @@ function tram(M, part, len) {
    const ff = clamp((Math.abs(q.z) - (H - nose)) / nose, 0, 1); if (yy > y.ws0) d += (yy - y.ws0) / (hRoof - y.ws0) * .32 * ff; if (yy < y.low) d += (y.low - yy) / (y.low - y.sk) * .08 * ff; return d; }});
  for (const z of bog) M.box('dark', [0, .38, z], [2.1, .5, 2.4]);
  if (part === 'head') M.box('equip', [0, hRoof + .17, -H + 3.2], [1.4, .34, 3.0]);
- if (part === 'midp' || t3) pantograph(M, hRoof + .34, t3 ? .8 : .8);
+ if (part === 'midp' || t3) pantograph(M, hRoof, .8, WIRE_H.tram, true, 1.6);
  else if (len > 6 && part === 'mid') M.box('equip', [0, hRoof + .17, 0], [1.4, .34, 2.6]);
 }
 
-function pantograph(M, yb, z0) {
- M.box('equip', [0, yb + .04, z0], [1.0, .08, 1.4]);
- const a1 = 32 * Math.PI / 180, l1 = 1.7, a2 = 38 * Math.PI / 180, l2 = 1.8;
- const kz = z0 - .5 - Math.cos(a1) * l1, ky = yb + Math.sin(a1) * l1;
- M.box('pole', [0, yb + Math.sin(a1) * l1 / 2, z0 - .5 - Math.cos(a1) * l1 / 2], [.09, .07, l1], a1);
- M.box('pole', [0, ky + Math.sin(a2) * l2 / 2, kz + Math.cos(a2) * l2 / 2], [.07, .06, l2], -a2);
- M.box('pole', [0, ky + Math.sin(a2) * l2, kz + Math.cos(a2) * l2], [1.75, .06, .14]);
+/* pantograf: rám na čtyřech izolátorech na střeše, spodní rameno dozadu, horní rameno dopředu, nahoře smykadlo
+   (sběrací lišta) přesně ve výšce drátu top; stažený leží složený na rámu */
+function pantograph(M, roof, z0, top, up, wHead) {
+ const yb = roof + .3, l = top - roof > 2 ? 1.75 : 1.6, head = .09, wh = wHead || 1.6;
+ for (const sx of [-.42, .42]) for (const dz of [-.55, .55]) M.box('ins', [sx, roof + .15, z0 + dz], [.13, .3, .13]);
+ M.box('equip', [0, yb + .03, z0], [1.05, .07, 1.5]);
+ const a = up ? Math.asin(clamp((top - head - yb) / (2 * l), .05, .95)) : 5 * Math.PI / 180;
+ const pz = z0 + .55, kz = pz - Math.cos(a) * l, ky = yb + Math.sin(a) * l;
+ M.box('pole', [0, yb + Math.sin(a) * l / 2, pz - Math.cos(a) * l / 2], [.12, .1, l], a);
+ for (const sx of [-.16, .16]) M.box('pole', [sx, ky + Math.sin(a) * l / 2, kz + Math.cos(a) * l / 2], [.07, .07, l], -a);
+ const hy = ky + Math.sin(a) * l, hz = kz + Math.cos(a) * l;
+ M.box('pole', [0, hy - .05, hz], [.5, .06, .1]);
+ M.box('dark', [0, hy + head / 2 - .03, hz], [wh, head, .16]);
+ for (const sx of [-1, 1]) M.box('dark', [sx * (wh / 2 + .12), hy - .06, hz], [.28, .06, .12]);
 }
 
 /* vůz vlaku nebo metra: head = čelní vůz jednotky (nos na +Z), mid = vložený vůz, loco = lokomotiva, car = osobní vůz */
 function railCar(M, kind, part, len) {
- const metro = kind === 'metro', long = kind === 'trainl', loco = part === 'loco', coachCar = part === 'car';
+ const metro = kind === 'metro', dsl = /d$/.test(kind), long = /^trainl/.test(kind), loco = part === 'loco', coachCar = part === 'car';
  const W = metro ? 1.355 : 1.42, H = len / 2, hRoof = metro ? 3.55 : loco ? 4.1 : 3.95;
  const y = metro ? {sk: .28, low: .75, str: 1.0, win0: 1.12, win1: 2.42, ws0: .95, top: hRoof - .35} : {sk: .45, low: 1.0, str: 1.3, win0: 1.42, win1: 2.6, ws0: 1.2, top: hRoof - .45};
  const doors = metro ? [7.1, 2.4, -2.4, -7.1] : coachCar ? [H - 1.3, -H + 1.3] : loco ? [] : part === 'head' ? [H - 3.6, -H + 2.0] : [H - 2.0, -H + 2.0];
@@ -258,14 +279,21 @@ function railCar(M, kind, part, len) {
    return d; }});
  for (const z of bog) { M.box('dark', [0, .42, z], [2.3, .6, 2.9]); for (const sx of [-1, 1]) for (const dz of [-.95, .95]) M.wheel('tire', [sx * .78, .44, z + dz], .44, .16); }
  if (metro) return;
- if (loco) { M.box('equip', [0, hRoof + .05, 0], [1.5, .22, 6]); pantograph(M, hRoof + .12, H - 3.0); pantograph(M, hRoof + .12, -H + 5.0); }
- else { M.box('equip', [0, hRoof + .02, 0], [1.6, .2, 4]); if (long && part === 'head') pantograph(M, hRoof + .08, -H + 6); }
+ if (dsl) {
+  /* motorová: chladiče a výfuk na střeše, bez pantografu */
+  if (loco) { M.box('equip', [0, hRoof + .1, 0], [1.7, .3, 9]); for (const z of [-2.6, 0, 2.6]) M.box('dark', [0, hRoof + .27, z], [1.3, .05, 1.6]); M.box('dark', [.35, hRoof + .42, 3.9], [.3, .4, .3]); }
+  else if (!coachCar) { M.box('equip', [0, hRoof + .08, -H + 5.5], [1.6, .28, 3.2]); M.box('dark', [0, hRoof + .23, -H + 5.5], [1.2, .04, 2.4]); M.box('dark', [.4, hRoof + .38, -H + 3.6], [.24, .36, .24]); }
+  return;
+ }
+ /* elektrická: lokomotiva jede se zvednutým zadním pantografem, přední je stažený; jednotka má pantograf na čelním voze */
+ if (loco) { M.box('equip', [0, hRoof + .05, 0], [1.5, .22, 6]); pantograph(M, hRoof, H - 3.0, WIRE_H.rail, false, 1.95); pantograph(M, hRoof, -H + 4.0, WIRE_H.rail, true, 1.95); }
+ else { M.box('equip', [0, hRoof + .02, 0], [1.6, .2, 4]); if (part === 'head') pantograph(M, hRoof, -H + 6, WIRE_H.rail, true, 1.95); }
 }
 
 /* ---------- GLB ---------- */
 const MATS = {
  glass: {c: '#24303b', m: .35, r: .1}, frame: {r: .5}, dark: {c: '#16191d', r: .8}, tire: {c: '#141414', r: .9}, rim: {c: '#9aa1a8', m: .6, r: .35},
- light: {c: '#fffbe8', e: [.9, .88, .75]}, tail: {c: '#c1121f', e: [.35, .02, .02]}, equip: {c: '#9aa0a6', r: .6}, pole: {c: '#2a2d31', m: .3, r: .5}, door: {c: '#3c4650', r: .4}
+ light: {c: '#fffbe8', e: [.9, .88, .75]}, tail: {c: '#c1121f', e: [.35, .02, .02]}, equip: {c: '#9aa0a6', r: .6}, pole: {c: '#2a2d31', m: .3, r: .5}, ins: {c: '#7d4b32', r: .35}, door: {c: '#3c4650', r: .4}
 };
 function toGLB(M, liv) {
  const prims = [], views = [], accs = [], mats = [], chunks = []; let off = 0;

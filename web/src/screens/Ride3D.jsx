@@ -12,6 +12,18 @@ import {speak as vSpeak, stopSpeak} from '../voice.js';
 import {t as tt} from '../i18n.js';
 
 export const RIDE_V = 11.5;                         /* m/s, asi 41 km/h jako v OpavaGO */
+const ACC = 1.0, DEC = 1.1, ALAT = 1.25;            /* rozjezd, brzdění (m/s²) a příčné zrychlení v oblouku */
+/* nejvyšší rychlost, kterou lze jet teď, aby vozidlo stihlo zpomalit před obloukem před sebou (do 90 m) */
+function curveLimit(T, d, vmax) {
+ let lim = vmax, prev = null;
+ for (let x = 0; x <= 90; x += 10) {
+  const a = pointAt(T, d + x - 5), b = pointAt(T, d + x + 5); if (MG.dist(a[0], a[1], b[0], b[1]) < 2) continue;
+  const h = MG.bearing(a[0], a[1], b[0], b[1]);
+  if (prev != null) { const turn = Math.abs(((h - prev + 540) % 360) - 180) * Math.PI / 180; if (turn > .02) { const R = 10 / turn, vc = Math.sqrt(ALAT * R); lim = Math.min(lim, Math.sqrt(vc * vc + 2 * DEC * Math.max(0, x - 5))); } }
+  prev = h;
+ }
+ return Math.max(2.2, lim);
+}
 export const RIDE_VIEW = {pitch: 66, zoom: 19.1};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let actx = null;
@@ -70,14 +82,14 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
    if (!alive) return; if (!m) throw Error('3D mapa se nenačetla.');
    const d0 = startDist(T, stops, it), p0 = pointAt(T, d0), pa = pointAt(T, d0 - 8), pb = pointAt(T, d0 + 12), hd0 = MG.bearing(pa[0], pa[1], pb[0], pb[1]);
    const r = R.current = {T, stops, d: d0, next: nextIdx(stops, d0), mult: 1, paused: false, follow: true, yaw: 0, pitch: RIDE_VIEW.pitch, zoom: RIDE_VIEW.zoom, sb: hd0,
-    dwell: 0, done: false, sound: false, up: true, upK: null, hold: performance.now() + 1700, t: 0, lastTrim: 0, pos: p0, spec: specOf(it)};
+    dwell: 0, done: false, sound: false, up: true, upK: null, hold: performance.now() + 1700, t: 0, lastTrim: 0, pos: p0, spec: specOf(it), v: it.pos && it.pos.at ? 0 : RIDE_V * .7, ch: hd0};
    /* sběrače pro úsek od zastávky i: podle trolejí na celém úseku (mění se jen v zastávce) */
    r.segUp = (i) => { if (!trol) return; const a = stops[Math.max(0, i)], b = stops[Math.min(stops.length - 1, i + 1)]; if (!a || !b || b.dist <= a.dist) return;
     const u = segUnderWire(d => pointAt(r.T, d), a.dist, b.dist); if (u != null) { r.up = u; r.upK = i; } };
    r.segUp(r.next - 1);
    m._riding = true; m._hide = it.key; m._tick && m._tick();
    const fromK = (i) => Math.max(0, stops[Math.max(0, i - 1)].k);
-   r.route = () => { const q = pointAt(r.T, r.d + 14); setRoute(fromK(r.next), q[0], q[1]); };
+   r.route = () => { const q = pointAt(r.T, Math.max(0, r.d - 30)); setRoute(fromK(r.next), q[0], q[1]); };
    r.route();
    m.flyTo({center: [p0[1], p0[0]], zoom: r.zoom, pitch: r.pitch, bearing: hd0, duration: 1600, essential: true});
    /* ruční posun mapy = volný pohled; otočení / náklon / přiblížení prsty se přenese do pohledu za vozidlem */
@@ -100,13 +112,13 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
     if (now > r.hold && !r.paused && !r.done) {
      if (r.dwell > 0) { r.dwell -= dt * r.mult; if (r.dwell <= 0) announce(); }
      else {
-      const nx = r.stops[r.next], pv = r.stops[r.next - 1];
-      const toN = nx ? nx.dist - r.d : 1e9, fromP = pv ? r.d - pv.dist : 1e9;
-      /* rozjezd a brzdění u zastávek */
-      const slow = clamp(Math.min(toN, fromP) / 38, .22, 1);
-      r.d += RIDE_V * r.mult * slow * dt;
+      const nx = r.stops[r.next], toN = nx ? nx.dist - r.d : 1e9, st = dt * r.mult;
+      /* jízda jako skutečné vozidlo: plynulý rozjezd, brzdění před zastávkou a zpomalení v obloucích */
+      const vStop = Math.sqrt(2 * DEC * Math.max(0, toN - .5)), vt = Math.min(RIDE_V, vStop, curveLimit(r.T, r.d, RIDE_V));
+      r.v = r.v < vt ? Math.min(vt, r.v + ACC * st) : Math.max(vt, r.v - DEC * 1.6 * st);
+      r.d += Math.max(r.v, toN < 3 ? .6 : 0) * st;
       if (nx && r.d >= nx.dist - .3) {
-       r.d = nx.dist; if (r.sound) chime();
+       r.d = nx.dist; r.v = 0; if (r.sound) chime();
        if (r.next >= r.stops.length - 1) { r.done = true; if (r.sound) say(tt('Konečná zastávka. Prosíme, vystupte.')); }
        else { r.next++; r.dwell = 2.4; r.segUp(r.next - 1); }
        setT(x => x + 1);
@@ -120,15 +132,16 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
     if (r.spec) {
      /* vozy / články za sebou po trase, každý natočený podle trasy (v zatáčce se souprava lomí); čelo plynule natočené */
      const fs = carFeats(r.spec, (c) => { const a2 = pointAt(r.T, c - 5), b2 = pointAt(r.T, c + 5), q2 = pointAt(r.T, c); return [q2[0], q2[1], MG.dist(a2[0], a2[1], b2[0], b2[1]) > .5 ? MG.bearing(a2[0], a2[1], b2[0], b2[1]) : hd]; }, r.d, {up: r.up, ride: 1});
-     if (r.spec.secs.length === 1 && fs[0]) fs[0].properties.rot = [0, 0, (hd + 180) % 360];
-     m._rideSet({feats: fs});
+     m._rideSet({feats: fs, cam: [q[0], q[1], hd]});
     }
     if (r.follow && now > r.hold) {
-     const diff = ((hd - r.sb + 540) % 360) - 180; r.sb = (r.sb + diff * Math.min(1, dt * 3.2) + 360) % 360;
-     try { m.jumpTo({center: [q[1], q[0]], bearing: (r.sb + r.yaw) % 360, pitch: r.pitch, zoom: r.zoom}); } catch (_) {}
+     /* kamera stojí za právě vykreslenou polohou vozidla (viz Map3D._rideSet), natočení se mění plynule */
+     const c = (r.spec && m._rideCam) || [q[0], q[1], hd];
+     const diff = ((c[2] - r.sb + 540) % 360) - 180; r.sb = (r.sb + diff * Math.min(1, dt * 2.4) + 360) % 360;
+     try { m.jumpTo({center: [c[1], c[0]], bearing: (r.sb + r.yaw) % 360, pitch: r.pitch, zoom: r.zoom}); } catch (_) {}
     }
-    /* trasa před vozidlem se zkracuje */
-    if (now - r.lastTrim > 500) { r.lastTrim = now; const tr = trim.current, f = pointAt(r.T, r.d + 14); if (tr && tr.key === '__ride') tr.upd({lat: f[0], lon: f[1]}); }
+    /* trasa pod vozidlem plynule mizí každý snímek – čára končí u čela vozidla, pod ním ji zakrývá model */
+    if (m._trimTo) { const f = pointAt(r.T, r.d - 1.5); m._trimTo(f[0], f[1]); }
     raf = requestAnimationFrame(loop);
    };
    raf = requestAnimationFrame(loop);
@@ -151,7 +164,7 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
  const last = r.stops.length - 1, nx = r.stops[r.next], rem = Math.max(0, (nx ? nx.dist : 0) - r.d), pct = clamp(r.d / Math.max(1, r.stops[last].dist) * 100, 0, 100);
  const label = r.done ? 'Cíl' : r.dwell > 0 ? 'Stojí v zastávce' : r.next === last ? 'Konečná zastávka' : 'Příští zastávka';
  const curName = r.dwell > 0 && r.stops[r.next - 1] ? r.stops[r.next - 1].name : r.done ? r.stops[last].name : nx && nx.name;
- const jump = (i) => { r.d = Math.max(0, r.stops[i].dist - (i ? 60 : 0)); r.next = nextIdx(r.stops, r.d); r.done = false; r.dwell = 0; r.T.i = 0; r.follow = true; r.route(); setT(x => x + 1); };
+ const jump = (i) => { r.d = Math.max(0, r.stops[i].dist - (i ? 60 : 0)); r.next = nextIdx(r.stops, r.d); r.done = false; r.dwell = 0; r.v = i ? RIDE_V * .5 : 0; r.T.i = 0; r.follow = true; r.route(); setT(x => x + 1); };
  return <div className={'rdp glass' + (open ? ' open' : '')} onPointerDown={stopEv} onClick={stopEv} onWheel={stopEv}>
   <div className="rd-h">
    <LineBadge L={L_} p={p} j={it.j} big icon />

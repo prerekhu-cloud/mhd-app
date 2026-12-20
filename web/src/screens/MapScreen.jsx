@@ -13,6 +13,7 @@ import {useNav} from '../App.jsx';
 import {useMGEvent, useStored, useOffline} from '../hooks.js';
 import {LP_DAWN, LP_DAY, LP_DUSK, LP_NIGHT} from '../lp3d.js';
 import Map3D, {lightPreset, hasModel} from './Map3D.jsx';
+import {Motion} from '../motion.js';
 import Ride3D from './Ride3D.jsx';
 import {rideGeometry, walkGeometry} from '../routes.js';
 import {vehiclesIn} from '../vehicles.js';
@@ -238,6 +239,7 @@ export default function MapScreen({overlay}) {
  const [info, setInfo] = useState(null), [veh, setVeh] = useState(null), [showVeh, setShowVeh] = useState(true), [loading, setLoading] = useState(false);
  const [ov, setOv] = useState(overlay), [layer, setLayer] = useStored('v2-map-layer', 'map'), [lpick, setLpick] = useState(false);
  const [is3d, setIs3d] = useState(false), [err3d, setErr3d] = useState(''), [dv, setDv] = useState(0), view = useRef({c: [49.8, 15.5], z: 7});
+ const is3dR = useRef(false), mvRef = useRef(null); is3dR.current = is3d;
  const [light3d, setLight3d] = useStored('v2-3d-light', '');
  const [pop, setPop] = useState(null), [min, setMin] = useState(false), [note, setNote] = useState(false);
  /* vybrané vozidlo: okénko přímo u něj (2D i 3D) a panel Celý spoj */
@@ -298,25 +300,36 @@ export default function MapScreen({overlay}) {
  /* vozidla ve výřezu: všechna živá + spoje podle jízdního řádu */
  useEffect(() => {
   if (!showVeh) { layers.current.veh && layers.current.veh.clearLayers(); return; }
-  const mk = new Map();
+  /* vozidla jedou plynule po trase (motion.js): obnova dat po 2,5 s, poloha značek každý snímek */
+  const mk = new Map(), MO = Motion(); let cur = [], raf = 0, lastF = 0; mvRef.current = MO.MV;
   const tick = () => {
    const m = map.current; if (!m || document.hidden) return; const z = m.getZoom(), g = layers.current.veh;
-   if (z < 9 && !(ov && ov.trip)) { g.clearLayers(); mk.clear(); return; }
+   if (z < 9 && !(ov && ov.trip)) { g.clearLayers(); mk.clear(); cur = []; return; }
    const b = m.getBounds().pad(.1), bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
    const c = m.getCenter(), rl = routeLines.current, its = vehiclesIn(bb, [c.lat, c.lng], z < 12 ? 260 : 220, {trainsOnly: z < 11 && !rl, lines: rl});
    if (z >= 13) for (const it of its) if (it.p && it.p.s && !it.p.g) D.wantShape(it.p);
    const keep = new Set();
-   for (const it of its) {
-    keep.add(it.key); const h = vehHtml(it); let x = mk.get(it.key);
-    if (!x) { x = L.marker([it.lat, it.lon], {icon: L.divIcon({className: 'mveh-ic', html: h, iconSize: [0, 0]}), pane: 'veh'}); x._h = h; x._it = it; x.on('click', e => { L.DomEvent.stop(e); pickVeh(x._it); }); x.addTo(g); mk.set(it.key, x); }
-    else { x.setLatLng([it.lat, it.lon]); x._it = it; if (x._h !== h) { x._h = h; const e = x.getElement(); if (e) e.innerHTML = h; } }
+   cur = MO.sync(its, performance.now(), bb);
+   for (const o of cur) {
+    const it = o.it; keep.add(it.key); const h = vehHtml(it); let x = mk.get(it.key);
+    if (!x) { x = L.marker([o.lat, o.lon], {icon: L.divIcon({className: 'mveh-ic', html: h, iconSize: [0, 0]}), pane: 'veh'}); x._h = h; x._it = it; x.on('click', e => { L.DomEvent.stop(e); pickVeh(x._it); }); x.addTo(g); mk.set(it.key, x); }
+    else { x._it = it; if (x._h !== h) { x._h = h; const e = x.getElement(); if (e) e.innerHTML = h; } }
    }
    for (const [k, x] of mk) if (!keep.has(k)) { g.removeLayer(x); mk.delete(k); }
-   const M2 = new Map(); for (const it of its) M2.set(it.key, it); itsRef.current = M2;
-   if (trim.current) trim.current.upd(M2.get(trim.current.key));
+   const M2 = new Map(); for (const o of cur) M2.set(o.it.key, o.it); itsRef.current = M2;
+   /* ve 3D zkracuje trasu za vozidlem plynule sama 3D mapa (každý snímek) */
+   if (trim.current && !is3dR.current) { const o = MO.MV.get(trim.current.key); trim.current.upd(o && isFinite(o.lat) ? {lat: o.lat, lon: o.lon} : M2.get(trim.current.key)); }
   };
+  const frame = (t) => {
+   raf = requestAnimationFrame(frame);
+   const m = map.current; if (!m || document.hidden || !cur.length || is3dR.current) { lastF = t; return; }
+   if (t - lastF < 45) return; const dt = Math.min(.25, (t - lastF) / 1000); lastF = t;
+   if (m._animatingZoom) return;
+   for (const o of cur) { MO.step(o, t, dt); const x = mk.get(o.it.key); if (x && isFinite(o.lat)) x.setLatLng([o.lat, o.lon]); }
+  };
+  raf = requestAnimationFrame(frame);
   tick(); const t = setInterval(tick, 2500); const onLive = () => tick(); MG.on('live', onLive); map.current && map.current.on('moveend', tick);
-  return () => { clearInterval(t); MG.off('live', onLive); map.current && map.current.off('moveend', tick); layers.current.veh && layers.current.veh.clearLayers(); };
+  return () => { clearInterval(t); cancelAnimationFrame(raf); MG.off('live', onLive); map.current && map.current.off('moveend', tick); layers.current.veh && layers.current.veh.clearLayers(); };
  }, [showVeh, ov ? (ov.auto ? 'auto' : ov.at) : 0]);
  /* překryv: spojení, spoj, zastávka, pěší cesta */
  useEffect(() => {
@@ -430,7 +443,7 @@ export default function MapScreen({overlay}) {
  useEffect(() => {
   if (!veh) return; let raf = 0, m2 = null, mm3 = null, t = 0; const bump = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setVt(x => x + 1)); };
   const attach = () => { if (is3d) { if (m3.current) { mm3 = m3.current; mm3.on('move', bump); } else t = setTimeout(attach, 300); } else if (map.current) { m2 = map.current; m2.on('move zoom', bump); } };
-  attach(); const iv = setInterval(bump, 2500);
+  attach(); const iv = setInterval(bump, 150);
   return () => { cancelAnimationFrame(raf); clearTimeout(t); clearInterval(iv); if (m2) m2.off('move zoom', bump); if (mm3) mm3.off('move', bump); };
  }, [veh && veh.key, is3d]);
  /* po otevření celého spoje posunout mapu tak, aby vozidlo zůstalo vidět vedle panelu / nad ním */
@@ -453,7 +466,9 @@ export default function MapScreen({overlay}) {
  if (curVeh && !full) {
   try {
    const box = el.current && el.current.getBoundingClientRect(), W = box && box.width || 400;
-   const q = is3d ? (m3.current ? m3.current.project([curVeh.lon, curVeh.lat]) : null) : map.current ? map.current.latLngToContainerPoint([curVeh.lat, curVeh.lon]) : null;
+   /* okénko u plynule jedoucího vozidla (ne u surové polohy z dat) */
+   const sm = is3d ? m3.current && m3.current._mv : mvRef.current, so = sm && sm.get(veh.key), at = so && isFinite(so.lat) ? so : curVeh;
+   const q = is3d ? (m3.current ? m3.current.project([at.lon, at.lat]) : null) : map.current ? map.current.latLngToContainerPoint([at.lat, at.lon]) : null;
    if (q && isFinite(q.x)) { const w = Math.min(300, W - 24), x = Math.max(w / 2 + 12, Math.min(W - w / 2 - 12, q.x)); vpt = {x, y: q.y, tx: Math.max(-w / 2 + 22, Math.min(w / 2 - 22, q.x - x)), below: q.y < 260}; }
   } catch (_) {}
  }
@@ -486,7 +501,7 @@ export default function MapScreen({overlay}) {
    return <LayerPick value={layer} onPick={k => { setLayer(k); setLpick(false); }} opts={[['basic', 'Základní', thumbUrl('basic', dk, c, z)], ['map', dk ? 'Tmavá' : 'Světlá', thumbUrl('map', dk, c, z)], ['sat', 'Letecká', thumbUrl('sat', dk, c, z)]]} />; })() : null}
   {lpick && is3d ? <LayerPick value={light3d || lightPreset()} onPick={k => { setLight3d(k); setLpick(false); }} opts={LIGHTS}
    foot={<button className={'lp-auto' + (!light3d ? ' on' : '')} onClick={() => { setLight3d(''); setLpick(false); }}><Ic n="fa-sun" /> Podle slunce</button>} /> : null}
-  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} lines={routeLines.current} vehRender={vehHtml} onVeh={v => pickVeh(v)} onStop={g => { if (rideRef.current) return; closeVeh(); setPop({g}); }} onMapClick={() => { setPop(null); closeVeh(); }} onTick={its => { if (trim.current) trim.current.upd(its.get(trim.current.key)); }} onReady={m => { m3.current = m; }} light={light3d} me={geo.me}
+  {is3d ? <Map3D center={view.current.c} zoom={view.current.z} data={drawn.current} showVeh={showVeh} lines={routeLines.current} vehRender={vehHtml} onVeh={v => pickVeh(v)} onStop={g => { if (rideRef.current) return; closeVeh(); setPop({g}); }} onMapClick={() => { setPop(null); closeVeh(); }} trimKey={() => trim.current && trim.current.key} onReady={m => { m3.current = m; }} light={light3d} me={geo.me}
    onError={e => { setErr3d(e); setIs3d(false); }} onMove={(bb) => { ctx.mapBounds = bb; }} /> : null}
   {is3d ? <Joystick get={() => m3.current} ctl={rideCtl} /> : null}
   <div className="zoom3d glass"><button aria-label="Přiblížit" title="Přiblížit" onClick={() => { if (is3d && rideCtl.current && rideCtl.current.zoom(1)) return; const m = is3d ? m3.current : map.current; m && m.zoomIn(); }}><Ic n="fa-plus" /></button><button aria-label="Oddálit" title="Oddálit" onClick={() => { if (is3d && rideCtl.current && rideCtl.current.zoom(-1)) return; const m = is3d ? m3.current : map.current; m && m.zoomOut(); }}><Ic n="fa-minus" /></button></div>
