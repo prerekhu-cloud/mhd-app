@@ -8,9 +8,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- přesné budíky pro upozornění: Android 13+ USE_EXACT_ALARM (udělí se sám), starší SCHEDULE_EXACT_ALARM -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- přesné budíky pro upozornění: od Androidu 14 je povolí uživatel (web nabídne Přesné časy → Povolit), bez nich
+         aplikace použije méně přesné budíky. USE_EXACT_ALARM Google Play dovoluje jen budíkům a kalendářům. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- hlas pana Linky: systémové rozpoznávání řeči a převod textu na řeč (viditelnost služeb od Androidu 11) -->
     <queries>
@@ -26,6 +26,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="false">
 
         <activity

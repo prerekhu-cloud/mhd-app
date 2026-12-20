@@ -45,6 +45,20 @@ function History({open, onClose}) {
  </Sheet>;
 }
 
+/* nahlášení nevhodné nebo chybné odpovědi (pravidla Google Play pro generativní AI) – dotaz a odpověď jdou workeru */
+function Report({x, q}) {
+ const [st, setSt] = useState(x.rep ? 'ok' : '');
+ if (st === 'ok') return <div className="lk-rep done"><Ic n="fa-flag" /> Nahlášeno, díky. Odpověď prověříme.</div>;
+ if (st === 'ask') return <div className="lk-rep"><span>Proč ji nahlašujete?</span>
+  {[['nevhodna', 'Nevhodná'], ['chybna', 'Chybná'], ['jine', 'Jiný důvod']].map(([k, t]) => <button key={k} className="chip xs" onClick={async () => {
+   setSt('send');
+   try { const r = await fetch(String(MG.cfg.AI_WORKER).replace(/\/?$/, '/') + 'ai/nahlasit', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({why: k, q: q || '', a: x.t, lang: MG.lang || 'cs'})}); if (!r.ok) throw 0; x.rep = true; setSt('ok'); }
+   catch (_) { setSt('err'); }
+  }}>{t}</button>)}
+  <button className="chip xs" onClick={() => setSt('')}>Zrušit</button></div>;
+ return <button className="lk-rep-b" disabled={st === 'send'} onClick={() => setSt('ask')} title="Nahlásit odpověď"><Ic n="fa-flag" />{st === 'err' ? 'Nepodařilo se odeslat – zkusit znovu' : st === 'send' ? 'Odesílám…' : 'Nahlásit'}</button>;
+}
+
 export default function Advisor({q}) {
  const nav = useNav(), off = useOffline();
  /* konverzace přetrvá, dokud se aplikace úplně nezavře (stav žije v paměti); po novém spuštění je pan Linka čistý */
@@ -101,6 +115,7 @@ export default function Advisor({q}) {
       {x.err ? <div className="err">{x.err}</div> : null}
       {!x.st && x.act && x.act.length ? <Acts acts={x.act} /> : null}
       {x.src && x.src.length ? <div className="srcs"><small>Zdroje</small>{x.src.slice(0, 6).map((s, k) => <a key={k} href={s.url} target="_blank" rel="noopener">{s.title.slice(0, 60)}</a>)}</div> : null}
+      {!x.st && x.t && !AI.busy ? <Report x={x} q={(AI.log.slice(0, i).reverse().find(y => y.r === 'u') || {}).t} /> : null}
       {!x.st && x.t && canSpeak() && i === AI.log.length - 1 && !AI.busy ? <button className="lk-say" onClick={() => { if (talk) { stopSpeak(); setTalk(false); } else { setTalk(true); speak(x.t, lang, () => setTalk(false)); } }}><Ic n={talk ? 'fa-stop' : 'fa-volume-high'} />{talk ? 'Zastavit čtení' : 'Přečíst nahlas'}</button> : null}
      </div></div>)}
    </div>}

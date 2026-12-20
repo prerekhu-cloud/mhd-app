@@ -11,6 +11,7 @@
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="false">
 
         <!-- potřebuje aplikaci mhdGO v telefonu (odtud jdou jízdní řády, oblíbené a zpoždění) -->

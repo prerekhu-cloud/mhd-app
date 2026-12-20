@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mhdGO – ochrana soukromí</title>
+<meta name="description" content="Zásady ochrany soukromí aplikace mhdGO: jaká data aplikace zpracovává, komu je posílá a jak smazat účet.">
+<link rel="icon" href="icon-192.png">
+<style>
+:root { --bg: #f6f7fb; --card: #fff; --ink: #141a2b; --mut: #5b6478; --acc: #2563eb; --line: #e3e6ef; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0b1020; --card: #121a2f; --ink: #e8ecf6; --mut: #9aa4bb; --acc: #7aa7ff; --line: #24304d; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+header img { width: 44px; height: 44px; border-radius: 12px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0; }
+h2 { font-size: 19px; margin: 30px 0 8px; }
+h3 { font-size: 16px; margin: 18px 0 4px; }
+p, li { color: var(--ink); }
+.mut { color: var(--mut); font-size: 14px; }
+section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 18px 14px; margin-top: 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-top: 1px solid var(--line); }
+th { color: var(--mut); font-weight: 600; }
+a { color: var(--acc); }
+nav.lang { margin: 6px 0 0; font-size: 14px; }
+.scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+<header><img src="icon-192.png" alt=""><h1>mhdGO – ochrana soukromí</h1></header>
+<p class="mut">Platí od 20. 12. 2026 pro webovou aplikaci mhdgo.vercel.app, aplikaci mhdGO pro Android a pro hodinky Wear OS.</p>
+<nav class="lang"><a href="#en">English version below</a></nav>
+
+<section class="card">
+<h2>Stručně</h2>
+<ul>
+<li>mhdGO nezobrazuje reklamy, nepoužívá analytické ani sledovací nástroje a data nikomu neprodává.</li>
+<li>Jízdní řády, oblíbené položky, historie hledání a nastavení zůstávají v zařízení.</li>
+<li>Účet je dobrovolný. Slouží jen k synchronizaci oblíbených mezi zařízeními a lze ho kdykoli smazat.</li>
+<li>Poloha se používá jen tehdy, když ji povolíte. Slouží k nalezení nejbližších zastávek a k počasí.</li>
+</ul>
+</section>
+
+<h2>Jaká data aplikace zpracovává</h2>
+<div class="scroll"><table>
+<tr><th>Data</th><th>K čemu</th><th>Kam odchází</th></tr>
+<tr><td>Poloha zařízení (přesná nebo přibližná, jen s vaším svolením)</td><td>Nejbližší zastávky a odjezdy, „Moje poloha“ při hledání spojení, počasí, navigace pěšky</td><td>Nejbližší zastávky se počítají v zařízení. Kvůli počasí jdou souřadnice službě Open-Meteo. Při navigaci pěšky jde začátek a cíl trasy mapové službě (Mapbox nebo Valhalla/OSM). Pan Linka dostane jen okres a nejbližší zastávku.</td></tr>
+<tr><td>Hledané adresy a místa</td><td>Hledání adres a spojení</td><td>Napsaný text jde vyhledávači adres Photon (Komoot), po potvrzení případně Nominatim (OpenStreetMap). Spojení mimo Česko počítá služba Transitous, pokud je tato funkce zapnutá.</td></tr>
+<tr><td>Výřez mapy</td><td>Živé polohy vozidel a výluky</td><td>Server mhdGO (Cloudflare Workers) dostane jen ohraničení zobrazené oblasti.</td></tr>
+<tr><td>Zprávy panu Linkovi (AI rádce)</td><td>Odpověď na dotaz</td><td>Server mhdGO je předá jazykovému modelu (Cloudflare Workers AI, případně Anthropic Claude). Konverzace se neukládají na serveru, historie zůstává v zařízení. Uloží se jen odpověď, kterou sami nahlásíte (tlačítko „Nahlásit“), i s dotazem, kvůli kontrole.</td></tr>
+<tr><td>E-mail a heslo (jen při založení účtu)</td><td>Přihlášení a synchronizace oblíbených</td><td>Server mhdGO (databáze Cloudflare D1). Heslo se ukládá jen jako solený otisk (PBKDF2), nikdy v čitelné podobě.</td></tr>
+<tr><td>Upozornění na spojení</td><td>Oznámení o blížícím se odjezdu i se zpožděním</td><td>Server mhdGO uloží časy a zastávky hlídaného spojení a adresu pro doručení oznámení (Web Push nebo token Firebase Cloud Messaging). Po skončení spojení se záznam maže.</td></tr>
+<tr><td>Párování hodinek</td><td>Předání oblíbených a odjezdů do hodinek</td><td>Data jdou přímo z telefonu do hodinek (Wear OS Data Layer).</td></tr>
+<tr><td>Texty rozhraní při jiném jazyce než čeština</td><td>Překlad aplikace</td><td>Server mhdGO přeloží jen texty aplikace (tlačítka, nadpisy), nikdy vaše zprávy ani adresy.</td></tr>
+</table></div>
+
+<h2>Zpracovatelé a další služby</h2>
+<ul>
+<li><b>Cloudflare</b> (servery mhdGO, databáze, Workers AI), <b>Vercel</b> (hostování webu), <b>Google Firebase</b> (doručení oznámení v aplikaci pro Android).</li>
+<li><b>Mapbox</b> a <b>OpenStreetMap</b> (mapové podklady). Mapové služby vidí vaši IP adresu a zobrazenou oblast, jak je běžné u každé mapy.</li>
+<li><b>Open-Meteo</b> (počasí), <b>Photon/Komoot</b> a <b>Nominatim</b> (hledání adres), <b>Transitous</b> (spojení mimo Česko, jen když je funkce zapnutá).</li>
+<li><b>Anthropic</b>, pouze pokud provozovatel serveru zapne rádce Claude místo Workers AI.</li>
+</ul>
+<p>Data se předávají jen v rozsahu potřebném pro danou funkci a vždy šifrovaně (HTTPS).</p>
+
+<h2 id="smazani-uctu">Smazání účtu a dat</h2>
+<ol>
+<li>Otevřete mhdGO (aplikaci nebo <a href="https://mhdgo.vercel.app/">mhdgo.vercel.app</a>) → <b>Více → Účet</b>.</li>
+<li>Rozbalte <b>Smazat účet</b>, zadejte heslo a potvrďte.</li>
+</ol>
+<p>Smaže se e-mail, otisk hesla, přihlašovací tokeny a synchronizovaná data. Data v zařízení smažete v <b>Nastavení</b> systému (Vymazat data aplikace), případně odinstalací. Hlídaná spojení zrušíte v aplikaci. Bez přihlášení se jejich záznamy samy smažou po skončení spojení.</p>
+
+<h2>Vaše práva</h2>
+<p>Podle GDPR máte právo na přístup k údajům, jejich opravu, výmaz, omezení zpracování a přenositelnost a můžete podat stížnost u Úřadu pro ochranu osobních údajů (uoou.gov.cz). Většinu práv uplatníte přímo v aplikaci (Účet). Jinak se ozvěte přes kontakt níže.</p>
+
+<h2>Děti</h2>
+<p>Aplikace není určena dětem do 13 let a vědomě od nich nesbírá osobní údaje.</p>
+
+<h2>Kontakt</h2>
+<p>Provozovatel aplikace mhdGO je vývojář uvedený u aplikace v obchodě Google Play (tam najdete i kontaktní e-mail). Dotazy a žádosti můžete poslat také přes <a href="https://github.com/prerekhu-cloud/mhd-app/issues">GitHub</a>.</p>
+<p class="mut">mhdGO není oficiální aplikací žádného dopravce ani organizátora dopravy. Jízdní řády pocházejí z veřejných dat (CIS JŘ, GTFS organizátorů), mapy z © OpenStreetMap a Mapbox.</p>
+
+<hr style="border: 0; border-top: 1px solid var(--line); margin: 40px 0 0">
+
+<div id="en" lang="en">
+<h2>mhdGO – privacy policy (English)</h2>
+<p class="mut">Effective 20 Dec 2026 for the web app mhdgo.vercel.app, the mhdGO Android app and the Wear OS app.</p>
+<ul>
+<li><b>No ads, no analytics, no tracking, no selling of data.</b> Timetables, favourites, search history and settings stay on your device.</li>
+<li><b>Location</b> (only if you allow it) is used for nearby stops, “My location” in journey search, weather and walking navigation. Nearby stops are calculated on the device. Coordinates go to Open-Meteo for weather and to the map routing service (Mapbox or Valhalla/OSM) for walking routes. Mr Linka (the AI assistant) only receives your district and nearest stop.</li>
+<li><b>Searched places</b> go to the Photon (Komoot) geocoder and, on submit, possibly Nominatim (OpenStreetMap). Journeys outside Czechia are planned by Transitous when that feature is enabled.</li>
+<li><b>Map area</b>: the mhdGO server (Cloudflare Workers) receives only the bounds of the visible map area to return live vehicle positions and disruptions.</li>
+<li><b>Messages to Mr Linka</b> are passed by the mhdGO server to a language model (Cloudflare Workers AI or Anthropic Claude). Conversations are not stored on the server. Only answers you report with the “Report” button are stored, together with the question, for review.</li>
+<li><b>Account</b> (optional): e-mail and a salted password hash (PBKDF2) stored in Cloudflare D1 to sync favourites.</li>
+<li><b>Departure alerts</b>: the stops and times of the watched journey and a push address (Web Push or a Firebase Cloud Messaging token). The record is deleted after the journey ends.</li>
+<li><b>Watch</b>: data goes directly from phone to watch (Wear OS Data Layer).</li>
+<li><b>Translations</b>: only interface strings are sent for translation, never your messages or addresses.</li>
+</ul>
+<h3>Deleting your account</h3>
+<p>Open mhdGO → <b>More → Account</b> → <b>Delete account</b>, enter your password and confirm. This deletes your e-mail, password hash, sign-in tokens and synced data. To delete on-device data, clear the app's data in system settings or uninstall the app.</p>
+<h3>Rights and contact</h3>
+<p>Under the GDPR you may access, correct, delete, restrict or port your data and lodge a complaint with the Czech data protection authority (uoou.gov.cz). The operator is the developer listed with the app on Google Play (contact e-mail there). You can also reach us via <a href="https://github.com/prerekhu-cloud/mhd-app/issues">GitHub</a>. The app is not directed at children under 13.</p>
+<p class="mut">mhdGO is not an official app of any transport operator or authority. Timetables come from public data (CIS JŘ, GTFS feeds), maps © OpenStreetMap and Mapbox.</p>
+</div>
+</main>
+</body>
+</html>

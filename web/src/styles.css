@@ -519,6 +519,10 @@ body.kb .app.is-lock .advisor > .lk-scroll { padding-bottom: calc(80px + var(--s
 @keyframes micpulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 55%, transparent); } 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--bad) 0%, transparent); } }
 .lk-bar.rec textarea::placeholder { color: var(--bad); }
 .lk-bar textarea:disabled { opacity: .6; }
+.lk-rep-b { display: inline-flex; align-items: center; gap: 5px; margin: 8px 8px 0 0; padding: 3px 9px; border-radius: 999px; background: transparent; color: var(--mut); font-size: 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); }
+.lk-rep-b .fa-flag { font-size: 10.5px; }
+.lk-rep { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12.5px; color: var(--mut); }
+.lk-rep.done { color: var(--ok, var(--mut)); }
 .lk-say { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: var(--card2); color: var(--mut); font-size: 12.5px; font-weight: 500; }
 .advisor .phead .ib.on { color: var(--acc); }
 .lk-hist { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; margin: 4px 0 10px; }

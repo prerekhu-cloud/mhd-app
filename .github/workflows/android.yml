@@ -1,7 +1,7 @@
 name: Aplikace pro Android → Firebase App Distribution
 
-# Při změně ve složce android/ (nebo ručně) sestaví podepsané APK pro telefon i hodinky,
-# uloží je jako artefakt běhu a telefonní APK nahraje do Firebase App Distribution (projekt mhdgo-94411).
+# Při změně ve složce android/ (nebo ručně) sestaví podepsané APK pro telefon i hodinky a balíčky AAB pro Google Play,
+# uloží je jako artefakty běhu (mhdgo-apk, mhdgo-aab-google-play) a telefonní APK nahraje do Firebase App Distribution (projekt mhdgo-94411).
 # Tajemství (Settings → Secrets and variables → Actions) – návod v android/README.md:
 #   MHDGO_KEYSTORE_B64   podpisový klíč mhdgo.jks v base64 (bez něj se nic nesestaví)
 #   MHDGO_KEYSTORE_PASS  heslo ke klíči  (MHDGO_KEY_ALIAS / MHDGO_KEY_PASS jen když se liší od výchozích)
@@ -60,7 +60,7 @@ jobs:
           printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/mhdgo.jks"
           if [ -n "$GS" ]; then printf '%s' "$GS" > android/app/google-services.json; else echo "::notice::Bez GOOGLE_SERVICES_JSON – oznámení jen z budíků v telefonu (bez FCM)."; fi
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-      - name: Sestavení (telefon + hodinky)
+      - name: Sestavení (telefon + hodinky, APK + AAB)
         if: env.HAS_KEY == 'true'
         working-directory: android
         env:
@@ -68,7 +68,7 @@ jobs:
           MHDGO_KEYSTORE_PASS: ${{ secrets.MHDGO_KEYSTORE_PASS }}
           MHDGO_KEY_ALIAS: ${{ secrets.MHDGO_KEY_ALIAS }}
           MHDGO_KEY_PASS: ${{ secrets.MHDGO_KEY_PASS }}
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon assembleRelease :app:bundleRelease :wear:bundleRelease
       - uses: actions/upload-artifact@v4
         if: env.HAS_KEY == 'true'
         with:
@@ -76,6 +76,13 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/wear/build/outputs/apk/release/wear-release.apk
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          name: mhdgo-aab-google-play
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/wear/build/outputs/bundle/release/wear-release.aab
       - uses: actions/setup-node@v4
         if: env.HAS_KEY == 'true' && env.HAS_FAD == 'true'
         with:

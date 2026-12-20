@@ -108,6 +108,7 @@ export default function Settings({help}) {
   <div className="card about">
    <p><Brand /> – spojení a více. Vytvořil PŘ, s využitím AI.</p>
    {typeof __MHDGO_BUILD__ !== 'undefined' ? <p className="ver">Verze ze dne {__MHDGO_BUILD__}</p> : null}
+   <p className="ver"><a href="https://mhdgo.vercel.app/soukromi.html" target="_blank" rel="noopener">Ochrana soukromí</a> · mhdGO není oficiální aplikací žádného dopravce.</p>
    <button className="btn ghost sm src-btn" onClick={() => setSrc(!src)}><Ic n="fa-database" /> Zdroje <Ic n={src ? 'fa-chevron-up' : 'fa-chevron-down'} /></button>
    {src ? <div className="src-list">
     <p><b>Jízdní řády:</b> CIS JŘ (Ministerstvo dopravy), obnovují se každý týden{D.core ? ', aktuální do ' + MG.ymdAdd(D.core.d0, D.core.nd - 1).split('-').reverse().map(Number).join('. ') : ''}.</p>

@@ -31,6 +31,17 @@ Do práce|To work|Zur Arbeit|Do práce|Do pracy|На роботу
 Zpět|Back|Zurück|Späť|Wstecz|Назад
 Zavřít|Close|Schließen|Zavrieť|Zamknij|Закрити
 Zrušit|Cancel|Abbrechen|Zrušiť|Anuluj|Скасувати
+Nahlásit|Report|Melden|Nahlásiť|Zgłoś|Поскаржитися
+Ochrana soukromí|Privacy policy|Datenschutz|Ochrana súkromia|Prywatność|Конфіденційність
+mhdGO není oficiální aplikací žádného dopravce.|mhdGO is not an official app of any transport operator.|mhdGO ist keine offizielle App eines Verkehrsunternehmens.|mhdGO nie je oficiálnou aplikáciou žiadneho dopravcu.|mhdGO nie jest oficjalną aplikacją żadnego przewoźnika.|mhdGO не є офіційним застосунком жодного перевізника.
+Nahlásit odpověď|Report answer|Antwort melden|Nahlásiť odpoveď|Zgłoś odpowiedź|Поскаржитися на відповідь
+Proč ji nahlašujete?|Why are you reporting it?|Warum melden Sie sie?|Prečo ju nahlasujete?|Dlaczego ją zgłaszasz?|Чому ви скаржитеся?
+Nevhodná|Inappropriate|Unangemessen|Nevhodná|Nieodpowiednia|Неприйнятна
+Chybná|Wrong|Falsch|Chybná|Błędna|Помилкова
+Jiný důvod|Other reason|Anderer Grund|Iný dôvod|Inny powód|Інша причина
+Odesílám…|Sending…|Wird gesendet…|Odosielam…|Wysyłanie…|Надсилаю…
+Nahlášeno, díky. Odpověď prověříme.|Reported, thank you. We will review the answer.|Gemeldet, danke. Wir prüfen die Antwort.|Nahlásené, ďakujeme. Odpoveď preveríme.|Zgłoszono, dziękujemy. Sprawdzimy odpowiedź.|Скаргу надіслано, дякуємо. Ми перевіримо відповідь.
+Nepodařilo se odeslat – zkusit znovu|Could not send – try again|Senden fehlgeschlagen – erneut versuchen|Nepodarilo sa odoslať – skúsiť znova|Nie udało się wysłać – spróbuj ponownie|Не вдалося надіслати – спробувати ще раз
 Uložit|Save|Speichern|Uložiť|Zapisz|Зберегти
 Smazat|Delete|Löschen|Vymazať|Usuń|Видалити
 Vymazat|Clear|Leeren|Vymazať|Wyczyść|Очистити

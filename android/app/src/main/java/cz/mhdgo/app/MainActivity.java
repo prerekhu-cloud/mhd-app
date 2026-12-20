@@ -21,6 +21,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONObject;
 
@@ -40,13 +45,30 @@ public class MainActivity extends Activity {
     private boolean ttsReady;
     private String ttsPendText, ttsPendLang;
     static final int REQ_VOICE = 7;
+    /* Zpět (Android 13+): systémové gesto se zachytí jen tehdy, když má web kam se vrátit;
+       jinak Android ukáže svou animaci návratu na plochu */
+    private Object backCb;
+    private boolean backOn;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        setContentView(web);
+        /* Android 15+ kreslí aplikaci pod stavový a navigační řádek (edge-to-edge): web se odsadí o jejich výšku
+           i o klávesnici, prostor pod lištami má barvu pozadí aplikace (windowBackground) */
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener((v, in) -> {
+                android.graphics.Insets b = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets k = in.getInsets(WindowInsets.Type.ime());
+                v.setPadding(b.left, b.top, b.right, Math.max(b.bottom, k.bottom));
+                return WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(root);
+        if (Build.VERSION.SDK_INT >= 33) backCb = (OnBackInvokedCallback) () -> { if (web.canGoBack()) web.goBack(); syncBack(); };
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -65,8 +87,12 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { syncBack(); }
+
+            @Override
             public void onPageFinished(WebView v, String url) {
                 loaded = true;
+                syncBack();
                 /* sdílení: WebView neumí navigator.share → systémové „Sdílet“ */
                 v.evaluateJavascript("if(!navigator.share){navigator.share=function(d){d=d||{};MhdGoAndroid.share(d.title||'',d.text||'',d.url||'');return Promise.resolve();};}", null);
             }
@@ -221,6 +247,17 @@ public class MainActivity extends Activity {
         web.saveState(out);
     }
 
+    void syncBack() {
+        if (Build.VERSION.SDK_INT < 33 || backCb == null) return;
+        boolean want = web.canGoBack();
+        if (want == backOn) return;
+        OnBackInvokedDispatcher d = getOnBackInvokedDispatcher();
+        if (want) d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, (OnBackInvokedCallback) backCb);
+        else d.unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCb);
+        backOn = want;
+    }
+
+    /* Android 12 a starší */
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {

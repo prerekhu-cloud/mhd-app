@@ -94,6 +94,7 @@ export default {
    }
 
    /* ---------- překlad rozhraní aplikace (jednou za jazyk, uloží se pro všechny) ---------- */
+   if (p === '/ai/nahlasit' && req.method === 'POST') return aiReport(req, env, json, fail);
    if (p === '/tr' && req.method === 'POST') return trPost(req, env, json, fail);
    if (p.startsWith('/tr/') && req.method === 'GET') return trPack(p.slice(4), req, env, ctx, h, fail);
 
@@ -264,6 +265,22 @@ const kvSet = (env, k, v) => env.DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?)
    ===================================================================== */
 const TR_LANGS = {en: 'English', de: 'German', sk: 'Slovak', pl: 'Polish', uk: 'Ukrainian', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese (Portugal)', nl: 'Dutch', hu: 'Hungarian', ro: 'Romanian', hr: 'Croatian', sl: 'Slovenian', sr: 'Serbian (Latin script)', bs: 'Bosnian', mk: 'Macedonian', bg: 'Bulgarian', el: 'Greek', sq: 'Albanian', ru: 'Russian', be: 'Belarusian', lt: 'Lithuanian', lv: 'Latvian', et: 'Estonian', fi: 'Finnish', sv: 'Swedish', da: 'Danish', no: 'Norwegian (Bokmål)', is: 'Icelandic', ga: 'Irish', cy: 'Welsh', mt: 'Maltese', lb: 'Luxembourgish', ca: 'Catalan', eu: 'Basque', gl: 'Galician', tr: 'Turkish'};
 const TR_HITS = new Map();
+
+/* Nahlášení odpovědi pana Linky (pravidla Google Play pro generativní AI): dotaz a odpověď se uloží do D1
+   tabulky reports. Prohlížení: Cloudflare → D1 → mhdgo → Console: SELECT * FROM reports ORDER BY t DESC */
+const REP_HITS = new Map();
+async function aiReport(req, env, json, fail) {
+ if (!env.DB) return fail(503, 'Nahlášení není na serveru zapnuté (chybí vazba D1 s názvem DB).');
+ if (limit(REP_HITS, req, 10, false, env)) return fail(429, 'Příliš mnoho nahlášení, zkuste to za pár minut.');
+ const raw = await req.text();
+ if (raw.length > 20000) return fail(413, 'Příliš dlouhé.');
+ let b; try { b = JSON.parse(raw); } catch (_) { return fail(400, 'Neplatný JSON.'); }
+ const s = (x, n) => String(x || '').slice(0, n);
+ const a = s(b && b.a, 8000); if (!a.trim()) return fail(400, 'Chybí odpověď.');
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, why TEXT, q TEXT, a TEXT, lang TEXT)').run();
+ await env.DB.prepare('INSERT INTO reports (t, why, q, a, lang) VALUES (?, ?, ?, ?, ?)').bind(Date.now(), s(b.why, 40), s(b.q, 2000), a, s(b.lang, 8)).run();
+ return json({ok: true});
+}
 const trKey = async (lang, s) => 'tr:' + lang + ':' + (await sha(s)).slice(0, 24);
 async function trPost(req, env, json, fail) {
  if (!env.DB) return fail(503, 'Překlady nejsou na serveru zapnuté (chybí vazba D1 s názvem DB).');

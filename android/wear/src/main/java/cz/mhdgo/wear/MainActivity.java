@@ -25,6 +25,8 @@ import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -42,6 +44,9 @@ public class MainActivity extends Activity {
     static final int HOME = 0, NEAR = 1, FAV = 2;
     static final int TX = 0xFFF2F2F2, MUT = 0xFF9A9A9A, WARM = 0xFFF2A15C, CARD = 0xFF1E1E20, LATE = 0xFFFF6B5E, OK = 0xFF5CCB8A;
     int screen = HOME;
+    /* Zpět (Wear OS 4+): gesto se zachytí jen mimo úvodní obrazovku, na ní ho dostane systém (zavře aplikaci) */
+    private Object backCb;
+    private boolean backOn;
     ScrollView sv; LinearLayout box; boolean round;
     Location here;
     final Handler h = new Handler(Looper.getMainLooper());
@@ -82,6 +87,18 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() { super.onPause(); try { unregisterReceiver(rx); } catch (Exception ignored) {} h.removeCallbacks(tick); }
+
+    @SuppressWarnings("deprecation")
+    void syncBack() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (backCb == null) backCb = (OnBackInvokedCallback) () -> { screen = HOME; render(); sv.scrollTo(0, 0); };
+        boolean want = screen != HOME;
+        if (want == backOn) return;
+        OnBackInvokedDispatcher d = getOnBackInvokedDispatcher();
+        if (want) d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, (OnBackInvokedCallback) backCb);
+        else d.unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCb);
+        backOn = want;
+    }
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() { if (screen != HOME) { screen = HOME; render(); sv.scrollTo(0, 0); } else super.onBackPressed(); }
@@ -187,6 +204,7 @@ public class MainActivity extends Activity {
     }
 
     void render() {
+        syncBack();
         box.removeAllViews();
         if (!Store.paired(this)) { pairScreen(); return; }
         JSONObject d = Store.load(this);

@@ -72,6 +72,8 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
    - `https://mhdgo-linka.prerekhu.workers.dev/push/stav` vrátí `"db":true` a `"vapid":true`. Za minutu tam má být i `"cronOk":true`.
    - Překlad: v aplikaci **Nastavení → Jazyk** vyber třeba English. Texty, které nejsou ve vestavěném slovníku, worker
      přeloží přes `POST /tr` a uloží do `DB`. `https://mhdgo-linka.prerekhu.workers.dev/tr/en` pak vrací uložené překlady.
+   - Nahlášené odpovědi pana Linky (tlačítko *Nahlásit* u odpovědi, vyžaduje ho Google Play): Cloudflare →
+     **D1 → mhdgo → Console**, dotaz `SELECT * FROM reports ORDER BY t DESC`.
    - Když v aplikaci zapneš upozornění na spojení, do minuty má `/push/stav` ukazovat `"live":"ok"`. Pokud tam je `"chyba: …"`, chybí vazba `LIVE` z kroku 5.
 
 **Co je otestované (lokálně, s náhradní databází SQLite a bez skutečného odeslání do Googlu):**
