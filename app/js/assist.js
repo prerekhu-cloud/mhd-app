@@ -75,11 +75,21 @@
   if (p.osm_key === 'place' || /^(city|district|locality)$/.test(p.type || '')) return {ic: 'fa-city', what: /^(city|town|village)$/.test(p.osm_value) ? 'obec' : /^(suburb|quarter|neighbourhood|hamlet|isolated_dwelling)$/.test(p.osm_value) ? 'část obce' : ''};
   return {ic: 'fa-location-dot', what: ''};
  };
+ /* české názvy cizích měst → místní (Photon zná jen místní, anglické a pár dalších názvů; Nominatim zná i české) */
+ const EXO = {viden: 'Wien', vidni: 'Wien', bratislava: 'Bratislava', krakov: 'Kraków', varsava: 'Warszawa', vratislav: 'Wrocław', katovice: 'Katowice', opoli: 'Opole', ratibor: 'Racibórz', hlivice: 'Gliwice',
+  gdansk: 'Gdańsk', stetin: 'Szczecin', poznan: 'Poznań', lodz: 'Łódź', budapest: 'Budapest', drazdany: 'Dresden', lipsko: 'Leipzig', berlin: 'Berlin', mnichov: 'München', norimberk: 'Nürnberg', rezno: 'Regensburg',
+  pasov: 'Passau', zhorelec: 'Görlitz', zitava: 'Zittau', kamenice: 'Chemnitz', bamberk: 'Bamberg', hamburk: 'Hamburg', brema: 'Bremen', 'koln nad rynem': 'Köln', kolin: 'Köln', cachy: 'Aachen', frankfurt: 'Frankfurt am Main',
+  linec: 'Linz', salcburk: 'Salzburg', 'styrsky hradec': 'Graz', innsbruck: 'Innsbruck', 'sankt polten': 'Sankt Pölten', korneuburg: 'Korneuburg', kosice: 'Košice', zilina: 'Žilina',
+  lublan: 'Ljubljana', zahreb: 'Zagreb', belehrad: 'Beograd', bukurest: 'București', sofie: 'София', ateny: 'Athens', rim: 'Roma', milan: 'Milano', benatky: 'Venezia', florencie: 'Firenze', neapol: 'Napoli',
+  terst: 'Trieste', turin: 'Torino', janov: 'Genova', parize: 'Paris', pariz: 'Paris', londyn: 'London', brusel: 'Bruxelles', antverpy: 'Antwerpen', amsterodam: 'Amsterdam', haag: 'Den Haag',
+  curych: 'Zürich', zeneva: 'Genève', basilej: 'Basel', kodan: 'København', stockholm: 'Stockholm', oslo: 'Oslo', helsinky: 'Helsinki', lisabon: 'Lisboa', madrid: 'Madrid', barcelona: 'Barcelona', kyjev: 'Київ', lvov: 'Львів',
+  vilnius: 'Vilnius', riga: 'Rīga', tallinn: 'Tallinn', dublin: 'Dublin', edinburgh: 'Edinburgh', bern: 'Bern', lucemburk: 'Luxembourg', monako: 'Monaco', bruggy: 'Brugge', gent: 'Gent', strasburk: 'Strasbourg', stuttgart: 'Stuttgart'};
+ const exo = q => { const f = MG.fold(String(q).trim()); if (EXO[f]) return EXO[f]; const m = /^(\S+(?: \S+)?)(\s.*)$/.exec(f); return m && EXO[m[1]] ? EXO[m[1]] + m[2] : q; };
  const photonQ = async (q, n, ref, plain) => {
   /* bez parametru lang: Photon 1.x zrušil jazykové indexy a hodnotu „default“ odmítá (HTTP 400) – jazyk určí hlavička prohlížeče */
-  const u = MG.cfg.PHOTON + '?q=' + encodeURIComponent(q) + '&limit=' + (n + 5) + '&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4);
   /* Evropa zapnutá (MG.euOn): bez omezení na ČR – Photon řadí podle blízkosti k uživateli */
   const eu = !!(MG.euOn && MG.euOn());
+  const u = MG.cfg.PHOTON + '?q=' + encodeURIComponent(eu ? exo(q) : q) + '&limit=' + (n + 5) + '&lat=' + ref.lat.toFixed(4) + '&lon=' + ref.lon.toFixed(4);
   const j = await tfetch(plain || eu ? u : u + '&bbox=12.09,48.55,18.86,51.06', 4000);
   const seen = new Set(), out = [];
   for (const f of (j.features || [])) {
@@ -103,7 +113,8 @@
  };
  const nominatimQ = async (q, n) => {
   const wait = nomAt + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); nomAt = Date.now();
-  const j = await tfetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=cz&accept-language=cs&limit=' + n + '&q=' + encodeURIComponent(q), 8000);
+  const eu = !!(MG.euOn && MG.euOn());
+  const j = await tfetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1' + (eu ? '' : '&countrycodes=cz') + '&accept-language=cs&limit=' + n + '&q=' + encodeURIComponent(q), 8000);
   return (j || []).map(x => { const a = x.address || {}, city = a.city || a.town || a.village || a.municipality || '', road = a.road || a.pedestrian || a.square || '', hn = a.house_number || '';
    const street = road ? road + (hn ? ' ' + hn : '') : hn ? city + ' ' + hn : '';
    const name = x.name && x.name !== road && x.name !== city ? x.name : street || city || String(x.display_name || '').split(',')[0];
@@ -113,7 +124,7 @@
  const AG_KIND = {PointAddress: ['fa-house', 'adresa'], StreetAddress: ['fa-house', 'adresa'], Subaddress: ['fa-house', 'adresa'], StreetName: ['fa-road', 'ulice'],
   Locality: ['fa-city', 'obec'], PostalLoc: ['fa-city', 'obec'], POI: ['fa-location-dot', '']};
  const arcgisQ = async (q, n, ref) => {
-  const j = await tfetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&forStorage=false&langCode=CS&sourceCountry=CZE&maxLocations=' + n +
+  const j = await tfetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&forStorage=false&langCode=CS' + (MG.euOn && MG.euOn() ? '' : '&sourceCountry=CZE') + '&maxLocations=' + n +
    '&outFields=Addr_type,PlaceName,Place_addr,City,Type&location=' + ref.lon.toFixed(4) + ',' + ref.lat.toFixed(4) + '&singleLine=' + encodeURIComponent(q), 4000);
   const seen = new Set();
   return (j.candidates || []).filter(c => c.location && isFinite(c.location.y) && c.score >= 75).map(c => {

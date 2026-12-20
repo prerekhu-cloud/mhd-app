@@ -30,7 +30,8 @@ function OfflineCard() {
  const st = offState(), job = offJob();
  const [m, setM] = React.useState(null), [sel, setSel] = React.useState(null), [open, setOpen] = React.useState(false), [err, setErr] = React.useState(''), [use, setUse] = React.useState(null);
  React.useEffect(() => { manifest().then(setM).catch(() => setErr('Seznam oblastí se nepodařilo načíst – zkontrolujte připojení.')); offUsage().then(setUse); }, [st.base && st.base.at, (st.areas || []).join()]);
- const cur = sel || (st.areas && st.areas.length ? st.areas : suggestAreas());
+ /* vybrané oblasti: jen to, co si uživatel sám zvolil (nebo už stáhl) – okres podle polohy se jen zvýrazní a nabídne */
+ const cur = sel || st.areas || [];
  if (!offSupported()) return <div className="card"><div className="set-row"><span><b>Offline režim</b><small>V tomto prohlížeči nejde – otevřete mhdGO z webové adresy nebo v aplikaci.</small></span></div></div>;
  const sug = new Set(suggestAreas());
  const toggle = i => setSel(cur.includes(i) ? cur.filter(x => x !== i) : [...cur, i]);
@@ -43,9 +44,15 @@ function OfflineCard() {
   <div className="set-row"><span><b>Offline režim</b><small>{st.base ? 'Staženo: jízdní řády celé ČR' + (D.core ? ' (platné do ' + dmy(MG.ymdAdd(st.base.d0, st.base.nd - 1)) + ')' : '') + (st.areas.length ? ' + adresy v ' + st.areas.length + (st.areas.length === 1 ? ' oblasti' : ' oblastech') : '') + (use ? ' · v zařízení ' + MB(use) : '') : 'Odjezdy a hledání spojení i bez internetu'}</small></span>
    {st.base && !job ? <button className="btn ghost sm" onClick={() => { if (confirm('Smazat stažená offline data?')) offRemoveAll(); }}><Ic n="fa-trash-can" /> Smazat</button> : null}</div>
   <p className="off-note">Bez připojení pak fungují odjezdy ze zastávek a hledání spojení podle jízdního řádu (bez zpoždění a poloh vozidel) a hledání adres ve vybraných oblastech. Mapa potřebuje internet. Novější jízdní řády se stáhnou samy.</p>
-  <button className="btn ghost sm off-pick" onClick={() => setOpen(!open)}><Ic n="fa-map-location-dot" /> Oblasti ({cur.length ? cur.map(a => okresy[a] && okresy[a].name).filter(Boolean).join(', ') : 'jen jízdní řády'}) <Ic n={open ? 'fa-chevron-up' : 'fa-chevron-down'} /></button>
+  <div className="off-sel">
+   <div className="off-sel-t"><b>Adresy a místa offline</b><small>Jízdní řády celé ČR se stahují vždy. Navíc si vyberte okresy, ve kterých chcete hledat adresy i bez internetu.</small></div>
+   <div className="off-chips">{cur.length ? cur.map(a => okresy[a] ? <span key={a} className="off-chip"><Ic n="fa-location-dot" />{okresy[a].name}{st.got[a] ? <Ic n="fa-circle-check" className="ok" /> : null}<button aria-label={'Odebrat ' + okresy[a].name} title="Odebrat" onClick={() => toggle(a)}><Ic n="fa-xmark" /></button></span> : null)
+    : <span className="off-none">Zatím žádný okres – jen jízdní řády</span>}</div>
+   {[...sug].filter(a => !cur.includes(a) && okresy[a]).map(a => <button key={a} className="off-here" onClick={() => toggle(a)}><Ic n="fa-location-crosshairs" /><span>Jste v okrese <b>{okresy[a].name}</b>{m && m.ok[a] ? ' · ' + MB(m.ok[a].s) : ''}</span><em><Ic n="fa-plus" /> Přidat</em></button>)}
+  </div>
+  <button className="btn ghost sm off-pick" onClick={() => setOpen(!open)}><Ic n="fa-map-location-dot" /> {open ? 'Skrýt seznam okresů' : 'Vybrat další okresy'} <Ic n={open ? 'fa-chevron-up' : 'fa-chevron-down'} /></button>
   {open ? <div className="off-list">{kraje.map((k, ki) => { const ok = okresy.filter(o => o.kraj === ki); if (!ok.length) return null; return <div key={ki} className="off-kraj"><div className="off-kt">{k.name}</div>
-   {ok.map(o => <label key={o.id} className={'off-ok' + (cur.includes(o.id) ? ' on' : '')}><input type="checkbox" checked={cur.includes(o.id)} onChange={() => toggle(o.id)} /><span>{o.name}{sug.has(o.id) ? <em> · tady</em> : null}</span><small>{m && m.ok[o.id] ? MB(m.ok[o.id].s) : ''}{st.got[o.id] ? ' ✓' : ''}</small></label>)}</div>; })}</div> : null}
+   {ok.map(o => <label key={o.id} className={'off-ok' + (cur.includes(o.id) ? ' on' : '') + (sug.has(o.id) ? ' here' : '')}><input type="checkbox" checked={cur.includes(o.id)} onChange={() => toggle(o.id)} /><span>{o.name}{sug.has(o.id) ? <em className="off-here-b"><Ic n="fa-location-crosshairs" /> vaše poloha</em> : null}</span><small>{m && m.ok[o.id] ? MB(m.ok[o.id].s) : ''}{st.got[o.id] ? ' ✓' : ''}</small></label>)}</div>; })}</div> : null}
   {job ? <div className="off-prog"><div className="rd-bar"><i style={{width: pct + '%'}} /></div><span>Stahuji… {pct} %</span><button className="btn ghost sm" onClick={offStop}>Zastavit</button></div>
    : <div className="off-acts">
     {!fresh || !st.base ? <button className="btn sm" disabled={!m} onClick={() => go(false)}><Ic n="fa-cloud-arrow-down" /> {st.base ? 'Uložit změny' : 'Stáhnout'}{m ? ' (' + MB((st.base && st.base.built === m.built ? 0 : baseS) + areaS) + ')' : ''}</button>
@@ -108,7 +115,7 @@ export default function Settings({help}) {
   <div className="card about">
    <p><Brand /> – spojení a více. Vytvořil PŘ, s využitím AI.</p>
    {typeof __MHDGO_BUILD__ !== 'undefined' ? <p className="ver">Verze ze dne {__MHDGO_BUILD__}</p> : null}
-   <p className="ver"><a href="https://mhdgo.vercel.app/soukromi.html" target="_blank" rel="noopener">Ochrana soukromí</a> · mhdGO není oficiální aplikací žádného dopravce.</p>
+   <p className="ver"><a href="https://mhdgo.vercel.app/soukromi.html" target="_blank" rel="noopener">Ochrana soukromí</a> · <a href="https://github.com/prerekhu-cloud/mhd-app" target="_blank" rel="noopener">Kód (MIT) a kontakt</a> · mhdGO není oficiální aplikací žádného dopravce.</p>
    <button className="btn ghost sm src-btn" onClick={() => setSrc(!src)}><Ic n="fa-database" /> Zdroje <Ic n={src ? 'fa-chevron-up' : 'fa-chevron-down'} /></button>
    {src ? <div className="src-list">
     <p><b>Jízdní řády:</b> CIS JŘ (Ministerstvo dopravy), obnovují se každý týden{D.core ? ', aktuální do ' + MG.ymdAdd(D.core.d0, D.core.nd - 1).split('-').reverse().map(Number).join('. ') : ''}.</p>

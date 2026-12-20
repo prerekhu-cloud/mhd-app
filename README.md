@@ -214,5 +214,13 @@ Sdílené jádro je v `app/js/` (`util.js`, `krovak.js`, `data.js`, `live.js`, `
 verze bez mapy je `app/lite.html`, `app/css/lite.css`, `app/js/lite.js` a `python3 app/build.py` z ní vytvoří `mhdgo-lite.html`.
 Lokálně: `python3 -m http.server` v kořeni repozitáře a otevřít `http://localhost:8000/mhdgo.html`.
 
+## Licence a kontakt
+
+Kód aplikace je pod licencí **MIT** (soubor [LICENSE](LICENSE)). Komponenty v `web/src/bits/` mají vlastní licenci
+(React Bits, MIT + Commons Clause). Data (jízdní řády, mapy, živé polohy) pod licenci kódu nespadají.
+Kontakt, chyby a nápady: [GitHub Issues](https://github.com/prerekhu-cloud/mhd-app/issues).
+
+Spojení mimo Česko počítá komunitní služba [Transitous](https://transitous.org/) ([zdroje dat](https://transitous.org/sources/)).
+
 Licence dat: CIS JŘ (veřejná data), PID (CC BY 4.0), OpenStreetMap (ODbL), Wikidata (CC0), Wikipedie/Commons (CC BY-SA, autoři u fotografií).
 Počasí: Open-Meteo (CC BY 4.0). Pěší trasy: Valhalla nad OpenStreetMap. Hledání adres: Photon (komoot), Nominatim (OSM), záloha Esri World Geocoding (výsledky se neukládají).

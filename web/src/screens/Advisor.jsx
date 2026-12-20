@@ -45,25 +45,39 @@ function History({open, onClose}) {
  </Sheet>;
 }
 
-/* nahlášení nevhodné nebo chybné odpovědi (pravidla Google Play pro generativní AI) – dotaz a odpověď jdou workeru */
-function Report({x, q}) {
- const [st, setSt] = useState(x.rep ? 'ok' : '');
- if (st === 'ok') return <div className="lk-rep done"><Ic n="fa-flag" /> Nahlášeno, díky. Odpověď prověříme.</div>;
- if (st === 'ask') return <div className="lk-rep"><span>Proč ji nahlašujete?</span>
-  {[['nevhodna', 'Nevhodná'], ['chybna', 'Chybná'], ['jine', 'Jiný důvod']].map(([k, t]) => <button key={k} className="chip xs" onClick={async () => {
-   setSt('send');
-   try { const r = await fetch(String(MG.cfg.AI_WORKER).replace(/\/?$/, '/') + 'ai/nahlasit', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({why: k, q: q || '', a: x.t, lang: MG.lang || 'cs'})}); if (!r.ok) throw 0; x.rep = true; setSt('ok'); }
-   catch (_) { setSt('err'); }
-  }}>{t}</button>)}
-  <button className="chip xs" onClick={() => setSt('')}>Zrušit</button></div>;
- return <button className="lk-rep-b" disabled={st === 'send'} onClick={() => setSt('ask')} title="Nahlásit odpověď"><Ic n="fa-flag" />{st === 'err' ? 'Nepodařilo se odeslat – zkusit znovu' : st === 'send' ? 'Odesílám…' : 'Nahlásit'}</button>;
+/* lišta pod odpovědí jako u AI rádců: kopírovat, přečíst nahlas, nahlásit
+   (nahlášení nevhodné nebo chybné odpovědi vyžadují pravidla Google Play pro generativní AI – dotaz a odpověď jdou workeru) */
+const plain = t => String(t || '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
+function MsgActs({x, q, talking, onSpeak}) {
+ const [rep, setRep] = useState(x.rep ? 'ok' : ''), [copied, setCopied] = useState(false);
+ const copy = async () => {
+  try { await navigator.clipboard.writeText(plain(x.t)); } catch (_) { const ta = document.createElement('textarea'); ta.value = plain(x.t); document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (__) {} ta.remove(); }
+  setCopied(true); setTimeout(() => setCopied(false), 1600);
+ };
+ const report = async k => {
+  setRep('send');
+  try { const r = await fetch(String(MG.cfg.AI_WORKER).replace(/\/?$/, '/') + 'ai/nahlasit', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({why: k, q: q || '', a: x.t, lang: MG.lang || 'cs'})}); if (!r.ok) throw 0; x.rep = true; setRep('ok'); }
+  catch (_) { setRep('err'); }
+ };
+ return <>
+  <div className="lk-ma" role="toolbar" aria-label="Akce s odpovědí">
+   <button className={'lk-mb' + (copied ? ' on' : '')} title={copied ? 'Zkopírováno' : 'Kopírovat'} aria-label="Kopírovat" onClick={copy}><Ic n={copied ? 'fa-check' : 'fa-copy'} s={copied ? 'solid' : 'regular'} /></button>
+   {canSpeak() ? <button className={'lk-mb' + (talking ? ' on' : '')} title={talking ? 'Zastavit čtení' : 'Přečíst nahlas'} aria-label={talking ? 'Zastavit čtení' : 'Přečíst nahlas'} onClick={onSpeak}><Ic n={talking ? 'fa-stop' : 'fa-volume-high'} /></button> : null}
+   <button className={'lk-mb' + (rep === 'ok' ? ' on' : '')} title={rep === 'ok' ? 'Nahlášeno' : 'Nahlásit odpověď'} aria-label="Nahlásit odpověď" disabled={rep === 'ok' || rep === 'send'} onClick={() => setRep(rep === 'ask' ? '' : 'ask')}><Ic n="fa-flag" s={rep === 'ok' ? 'solid' : 'regular'} /></button>
+   {copied ? <span className="lk-ma-t">Zkopírováno</span> : null}
+  </div>
+  {rep === 'ask' || rep === 'err' || rep === 'send' ? <div className="lk-rep"><span>{rep === 'err' ? 'Nepodařilo se odeslat – zkusit znovu?' : rep === 'send' ? 'Odesílám…' : 'Proč ji nahlašujete?'}</span>
+   {rep !== 'send' ? <>{[['nevhodna', 'Nevhodná'], ['chybna', 'Chybná'], ['jine', 'Jiný důvod']].map(([k, t]) => <button key={k} className="chip xs" onClick={() => report(k)}>{t}</button>)}
+    <button className="chip xs" onClick={() => setRep('')}>Zrušit</button></> : null}</div>
+   : rep === 'ok' ? <div className="lk-rep done"><Ic n="fa-circle-check" /> Nahlášeno, díky. Odpověď prověříme.</div> : null}
+ </>;
 }
 
 export default function Advisor({q}) {
  const nav = useNav(), off = useOffline();
  /* konverzace přetrvá, dokud se aplikace úplně nezavře (stav žije v paměti); po novém spuštění je pan Linka čistý */
  const [, force] = useState(0), [ready, setReady] = useState(null), [text, setText] = useState(''), [tries, setTries] = useState(0);
- const [hist, setHist] = useState(false), [loud, setLoud] = useStored('ai-loud', false), [mic, setMic] = useState(false), [talk, setTalk] = useState(false);
+ const [hist, setHist] = useState(false), [loud, setLoud] = useStored('ai-loud', false), [mic, setMic] = useState(false), [talk, setTalk] = useState(-1);
  const logRef = useRef(null), mascot = useRef(null), inp = useRef(null), asked = useRef(false), spokenQ = useRef(false), lastSaid = useRef(-1);
  const lang = (MG.lang || 'cs');
  useEffect(() => { AI.onChange = () => force(x => x + 1); return () => { AI.onChange = null; stopSpeak(); stopListen(); }; }, []);
@@ -80,23 +94,24 @@ export default function Advisor({q}) {
  useEffect(() => {
   if (AI.busy || !last || last.r !== 'a' || !last.t || lastSaid.current === AI.log.length) return;
   if (!(loud || spokenQ.current)) return;
-  lastSaid.current = AI.log.length; spokenQ.current = false; setTalk(true); speak(last.t, lang, () => setTalk(false));
+  lastSaid.current = AI.log.length; spokenQ.current = false; const li = AI.log.length - 1; setTalk(li); speak(last.t, lang, () => setTalk(t => t === li ? -1 : t));
  }, [AI.busy, AI.log.length]);
- const send = (t, byVoice) => { t = (t || text).trim(); if (!t || off) return; if (AI.busy) return; stopSpeak(); setTalk(false); spokenQ.current = !!byVoice; setText(''); if (inp.current) inp.current.style.height = 'auto'; AI.send(t); };
+ const send = (t, byVoice) => { t = (t || text).trim(); if (!t || off) return; if (AI.busy) return; stopSpeak(); setTalk(-1); spokenQ.current = !!byVoice; setText(''); if (inp.current) inp.current.style.height = 'auto'; AI.send(t); };
  const dictate = async () => {
   if (mic) { stopListen(); return; }
-  stopSpeak(); setTalk(false); setMic(true);
+  stopSpeak(); setTalk(-1); setMic(true);
   try { const t = await listen(lang, part => setText(part)); setMic(false); if (t && t.trim()) send(t, true); else setText(''); }
   catch (e) { setMic(false); MG.toast && MG.toast(e.message || 'Hlas se nepodařilo rozpoznat'); }
  };
  const empty = !AI.log.length;
  return <div className="page advisor">
   <PageHead icon={<img className="lk-av" src={LINKA_IMG} alt="" />} title="Pan Linka" eyebrow={<>AI rádce <Brand /></>} onClose={nav.pop}
-   actions={<>
-    {canSpeak() ? <button className={'ib' + (loud ? ' on' : '')} title={loud ? 'Odpovědi nahlas: zapnuto' : 'Odpovědi nahlas: vypnuto'} aria-label="Odpovědi nahlas" aria-pressed={!!loud} onClick={() => { if (loud || talk) { stopSpeak(); setTalk(false); } setLoud(!loud); }}><Ic n={loud ? 'fa-volume-high' : 'fa-volume-xmark'} /></button> : null}
-    <button className="ib" title="Historie konverzací" aria-label="Historie konverzací" onClick={() => setHist(true)}><Ic n="fa-clock-rotate-left" /></button>
-    <button className="ib" title="Nová konverzace" aria-label="Nová konverzace" onClick={() => { stopSpeak(); setTalk(false); AI.reset(); }}><Ic n="fa-pen-to-square" /></button>
-   </>} />
+   actions={<div className="lk-tools" role="toolbar" aria-label="Pan Linka">
+    <button className="lk-tb lk-new" title="Nová konverzace" aria-label="Nová konverzace" onClick={() => { stopSpeak(); setTalk(-1); AI.reset(); }}><Ic n="fa-plus" /><span>Nový chat</span></button>
+    <span className="lk-sep" aria-hidden="true" />
+    <button className="lk-tb" title="Historie konverzací" aria-label="Historie konverzací" onClick={() => setHist(true)}><Ic n="fa-clock-rotate-left" /></button>
+    {canSpeak() ? <button className={'lk-tb' + (loud ? ' on' : '')} title={loud ? 'Odpovědi nahlas: zapnuto' : 'Odpovědi nahlas: vypnuto'} aria-label="Odpovědi nahlas" aria-pressed={!!loud} onClick={() => { if (loud || talk >= 0) { stopSpeak(); setTalk(-1); } setLoud(!loud); }}><Ic n={loud ? 'fa-volume-high' : 'fa-volume-xmark'} /></button> : null}
+   </div>} />
   {off ? <div className="ai-off" role="status"><Ic n="fa-cloud" /> Jste offline. Pan Linka bude fungovat, až budete zase online.</div> : null}
   {ready === null ? <Spinner label="Připojuji pana Linku…" /> : <>
    {empty ? <div className="lk-hello lk-scroll" ref={logRef} data-lenis-prevent>
@@ -115,8 +130,8 @@ export default function Advisor({q}) {
       {x.err ? <div className="err">{x.err}</div> : null}
       {!x.st && x.act && x.act.length ? <Acts acts={x.act} /> : null}
       {x.src && x.src.length ? <div className="srcs"><small>Zdroje</small>{x.src.slice(0, 6).map((s, k) => <a key={k} href={s.url} target="_blank" rel="noopener">{s.title.slice(0, 60)}</a>)}</div> : null}
-      {!x.st && x.t && !AI.busy ? <Report x={x} q={(AI.log.slice(0, i).reverse().find(y => y.r === 'u') || {}).t} /> : null}
-      {!x.st && x.t && canSpeak() && i === AI.log.length - 1 && !AI.busy ? <button className="lk-say" onClick={() => { if (talk) { stopSpeak(); setTalk(false); } else { setTalk(true); speak(x.t, lang, () => setTalk(false)); } }}><Ic n={talk ? 'fa-stop' : 'fa-volume-high'} />{talk ? 'Zastavit čtení' : 'Přečíst nahlas'}</button> : null}
+      {!x.st && x.t && !(AI.busy && i === AI.log.length - 1) ? <MsgActs x={x} q={(AI.log.slice(0, i).reverse().find(y => y.r === 'u') || {}).t} talking={talk === i}
+       onSpeak={() => { if (talk === i) { stopSpeak(); setTalk(-1); } else { stopSpeak(); setTalk(i); speak(x.t, lang, () => setTalk(t => t === i ? -1 : t)); } }} /> : null}
      </div></div>)}
    </div>}
    <div className={'lk-bar' + (mic ? ' rec' : '')}>

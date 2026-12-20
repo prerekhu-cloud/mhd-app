@@ -3,14 +3,14 @@
    Podmínky použití: projekt musí mít otevřenou licenci, být nekomerční a šetrný (při mnoha uživatelích
    nebo víc než ~720 hledáních denně je třeba se s provozovateli domluvit v jejich kanálu na Matrixu),
    v aplikaci musí být vidět odkaz na https://transitous.org/sources/ a uvedení OpenStreetMap.
-   Z prohlížeče se aplikace identifikuje hlavičkou Referer (mhdgo.vercel.app) – kontakt je na webu.
-   Dokud podmínky nejsou splněné, je Evropa vypnutá (EU_DEFAULT); zapnout se dá pro zkoušku
-   adresou …#eu=1 (vypnout #eu=0). Uvnitř ČR se dál používají vlastní jízdní řády aplikace. */
+   Z prohlížeče se aplikace identifikuje hlavičkou Referer (mhdgo.vercel.app) – kontakt (GitHub) je
+   v aplikaci v Nastavení → O aplikaci a na stránce soukromi.html. Kód je pod licencí MIT (LICENSE).
+   Vypnout se dá adresou …#eu=0 (zapnout #eu=1). Uvnitř ČR se dál používají vlastní jízdní řády aplikace. */
 import {MG, D} from './core.js';
 
 const API = 'https://api.transitous.org/api/';
 export const EU_SOURCES = 'https://transitous.org/sources/';
-const EU_DEFAULT = false;
+const EU_DEFAULT = true;
 
 { const m = typeof location !== 'undefined' && location.hash.match(/[#&]eu=([01])/);
   if (m) { const c = MG.store.get('config', {}) || {}; c.eu = m[1] === '1'; MG.store.set('config', c); try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} } }
