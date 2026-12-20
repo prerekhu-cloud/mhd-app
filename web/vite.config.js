@@ -15,7 +15,7 @@ const BUILD = new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', day: 
 const mapbox = {name: 'mhdgo-mapbox-token', transform: (code, id) => id.includes('/app/js/util.js') ? code.replace("'@MAPBOX@'", JSON.stringify(TOKEN)) : null};
 export default defineConfig({
  plugins: [react(), mapbox, viteSingleFile()],
- define: {__MHDGO_BUILD__: JSON.stringify(BUILD)},
+ define: {__MHDGO_BUILD__: JSON.stringify(BUILD), __I18N_PACKS__: fs.readFileSync(new URL('./src/i18n/packs.json', import.meta.url), 'utf8')},
  server: {fs: {allow: ['..']}, port: 5174},
  build: {outDir: TOKEN ? '../dist/web' : 'dist', emptyOutDir: true, assetsInlineLimit: 100000000, chunkSizeWarningLimit: 4000, target: 'es2020'}
 });

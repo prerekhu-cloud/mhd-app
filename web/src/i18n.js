@@ -1,14 +1,15 @@
 /* Překlad rozhraní mhdGO.
    Aplikace je psaná česky; vybraný jazyk se aplikuje na hotové stránce: překladač sleduje změny v DOM
    (MutationObserver) a nahrazuje jen texty, které patří k rozhraní – tedy ty z web/src/i18n/src.json
-   (vytažené ze zdrojových kódů při sestavení) a z ručního slovníku. Názvy zastávek, linek a obcí
-   tak zůstávají česky. Co ruční slovník nemá, přeloží jednou za jazyk worker pana Linky (/tr,
-   Cloudflare Workers AI) a výsledek se uloží – na serveru pro všechny, v zařízení pro offline. */
+   (vytažené ze zdrojových kódů při sestavení). Názvy zastávek, linek a obcí tak zůstávají česky.
+   Překlady jsou hotové slovníky v data/i18n/<jazyk>.json (žádný překlad za běhu): stáhnou se při volbě
+   jazyka a uloží do zařízení, takže fungují i offline. Nejviditelnější texty jsou navíc přímo v aplikaci
+   (i18n/dict.js), aby byly přeložené hned při prvním spuštění. Chybějící překlady hlásí npm run i18n:check. */
 import {MG} from './core.js';
 import SRC from './i18n/src.json';
 import DICT from './i18n/dict.js';
 
-export const LANGS = [
+const LANGS0 = [
  ['cs', 'Čeština'], ['en', 'English'], ['de', 'Deutsch'], ['sk', 'Slovenčina'], ['pl', 'Polski'], ['uk', 'Українська'],
  ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pt', 'Português'], ['nl', 'Nederlands'], ['hu', 'Magyar'],
  ['ro', 'Română'], ['hr', 'Hrvatski'], ['sl', 'Slovenščina'], ['sr', 'Srpski'], ['bs', 'Bosanski'], ['mk', 'Македонски'],
@@ -17,7 +18,11 @@ export const LANGS = [
  ['is', 'Íslenska'], ['ga', 'Gaeilge'], ['cy', 'Cymraeg'], ['mt', 'Malti'], ['lb', 'Lëtzebuergesch'], ['ca', 'Català'],
  ['eu', 'Euskara'], ['gl', 'Galego'], ['tr', 'Türkçe']
 ];
-export const langName = c => (LANGS.find(l => l[0] === c) || [c, c])[1];
+export const LANGS = LANGS0.filter(l => l[0] === 'cs' || __I18N_PACKS__.includes(l[0]));
+/* jazyky s hotovým slovníkem v data/i18n (kontroluje npm run i18n:check) */
+export const PACKS = __I18N_PACKS__;
+export const LANGS_ALL = LANGS0;
+export const langName = c => (LANGS0.find(l => l[0] === c) || [c, c])[1];
 MG.langName = langName;
 
 const SRCSET = new Set(SRC);
@@ -38,19 +43,13 @@ for (const s of SRCSET) {
  TPL.push(t); if (!TIDX.has(w)) TIDX.set(w, []); TIDX.get(w).push(t);
 }
 
-const S = {lang: 'cs', map: null, got: {}, cache: new Map(), want: new Set(), sent: new Set(), timer: 0, obs: null, fails: 0};
+const S = {lang: 'cs', map: null, got: {}, cache: new Map(), obs: null};
 export const lang = () => S.lang;
 
 const store = (k, v) => { if (v === undefined) return MG.store.get(k, null); MG.store.set(k, v); };
-const workerBase = () => { const u = (MG.cfg && MG.cfg.AI_WORKER) || ''; return u ? (u.endsWith('/') ? u : u + '/') : ''; };
 
 /* --- překlad jednoho textu --- */
-function lookup(k) {
- const v = S.map[k];
- if (v != null) return v;
- if (!S.sent.has(k)) { S.want.add(k); schedule(); }
- return null;
-}
+const lookup = k => { const v = S.map[k]; return v != null ? v : null; };
 function trCore(s) {
  if (SRCSET.has(s)) return lookup(s);
  const words = wordsOf(s); if (!words.length) return null;
@@ -147,41 +146,15 @@ function observe(on) {
  } else if (!on && S.obs) { S.obs.disconnect(); S.obs = null; }
 }
 
-/* --- dopřekládání přes worker --- */
-function schedule() { if (!S.timer && S.lang !== 'cs') S.timer = setTimeout(fetchMissing, 400); }
-async function fetchMissing() {
- S.timer = 0;
- const base = workerBase(); if (!base || S.fails > 3 || (navigator.onLine === false)) return;
- const items = [...S.want].filter(k => !S.sent.has(k)).slice(0, 60);
- if (!items.length) return;
- items.forEach(k => { S.want.delete(k); S.sent.add(k); });
- const L = S.lang;
- try {
-  const r = await fetch(base + 'tr', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({lang: L, items})});
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const j = await r.json();
-  if (L !== S.lang) return;
-  merge(j.tr || {});
-  S.fails = 0;
- } catch (_) { S.fails++; items.forEach(k => S.sent.delete(k)); }
- if (S.want.size) schedule();
-}
-let saveT = 0;
-function merge(o) {
- let n = 0;
- for (const k in o) if (typeof o[k] === 'string' && o[k] && SRCSET.has(k) && S.map[k] == null) { S.map[k] = S.got[k] = o[k]; n++; }
- if (!n) return;
- S.cache.clear();
- clearTimeout(saveT); saveT = setTimeout(() => store('i18n-' + S.lang, S.got), 800);
- retranslate();
-}
+/* --- slovník jazyka: z data/i18n, uložený v zařízení --- */
+const PKEY = L => 'i18n2-' + L;
 async function loadPack(L) {
- const base = workerBase(); if (!base) return;
  try {
-  const r = await fetch(base + 'tr/' + L, {cache: 'no-cache'});
-  if (!r.ok) return;
-  const j = await r.json();
-  if (L === S.lang) merge(j.tr || {});
+  const j = await MG.fetchJSON('i18n/' + L + '.json', {timeout: 20000});
+  if (!j || typeof j !== 'object') return;
+  store(PKEY(L), j);
+  if (L !== S.lang) return;
+  S.got = j; S.map = Object.assign({}, j, DICT[L] || {}); S.cache.clear(); retranslate();
  } catch (_) {}
 }
 function retranslate() { if (document.body) { if (S.obs) S.obs.takeRecords(); doTree(document.body); } }
@@ -192,10 +165,10 @@ export function setLang(L, quiet) {
  const prev = S.lang; S.lang = L; MG.lang = L;
  if (!quiet) MG.store.set('lang', L);
  document.documentElement.lang = L;
- S.cache.clear(); S.want.clear(); S.sent.clear(); S.fails = 0;
+ S.cache.clear();
  if (L === 'cs') { S.map = null; if (prev !== 'cs') { observe(false); doTree(document.body); } }
  else {
-  S.got = store('i18n-' + L) || {};
+  S.got = store(PKEY(L)) || {};
   S.map = Object.assign({}, S.got, DICT[L] || {});
   observe(true); retranslate();
   loadPack(L);
@@ -207,7 +180,10 @@ export function setLang(L, quiet) {
 export const locale = () => ({cs: 'cs-CZ', en: 'en-GB', no: 'nb-NO'})[S.lang] || S.lang;
 
 export function initI18n() {
- const L = MG.store.get('lang', 'cs');
+ /* staré strojové překlady (worker /tr) pryč */
+ try { for (const l of LANGS0) if (localStorage.getItem('mhdgo-i18n-' + l[0]) != null) localStorage.removeItem('mhdgo-i18n-' + l[0]); } catch (_) {}
+ let L = MG.store.get('lang', 'cs');
+ if (!LANGS.some(l => l[0] === L)) L = 'cs';
  MG.lang = 'cs';
  if (L && L !== 'cs') { const go = () => setLang(L, true); if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, {once: true}); }
 }

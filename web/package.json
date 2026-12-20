@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/i18n-extract.mjs && vite build && cp dist/index.html ../mhdgo.html && cp dist/index.html ../index.html",
-    "build:mapbox": "node scripts/i18n-extract.mjs && MHDGO_WITH_TOKEN=1 vite build && cp ../dist/web/index.html ../dist/mhdgo.html"
+    "i18n:check": "node scripts/i18n-extract.mjs && node scripts/i18n-check.mjs -v",
+    "build": "node scripts/i18n-extract.mjs && node scripts/i18n-check.mjs && vite build && cp dist/index.html ../mhdgo.html && cp dist/index.html ../index.html",
+    "build:mapbox": "node scripts/i18n-extract.mjs && node scripts/i18n-check.mjs && MHDGO_WITH_TOKEN=1 vite build && cp ../dist/web/index.html ../dist/mhdgo.html"
   },
   "dependencies": {
     "@gsap/react": "2.1.2",

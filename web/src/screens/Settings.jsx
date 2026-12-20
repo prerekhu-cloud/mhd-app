@@ -93,7 +93,7 @@ function LangCard() {
  return <div className="card lang-card">
   <div className="set-row"><span><b>Jazyk</b><small translate="no">{l === 'cs' ? 'Language · Sprache · Język · Мова' : ''}</small></span>
    <label className="lang-sel" translate="no"><Ic n="fa-globe" /><select value={l} aria-label="Language" onChange={e => setL(setLang(e.target.value))}>{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select><Ic n="fa-chevron-down" /></label></div>
-  {l !== 'cs' ? <p className="off-note">Hlavní texty jsou přeložené ručně, ostatní strojově a postupně se doplňují. Názvy zastávek, linek a obcí zůstávají česky. Pan Linka odpovídá ve zvoleném jazyce.</p> : null}
+  {l !== 'cs' ? <p className="off-note">Celé rozhraní je přeložené přímo v aplikaci a funguje i offline. Názvy zastávek, linek a obcí zůstávají česky. Pan Linka odpovídá ve zvoleném jazyce.</p> : null}
  </div>;
 }
 
