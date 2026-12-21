@@ -5,7 +5,7 @@ import {MG, D, mbToken} from '../core.js';
 import {vehiclesIn} from '../vehicles.js';
 import {Ic} from '../ui.jsx';
 import {polesUp, loadWires, wiresReady, segUnderWire} from '../trolej.js';
-import {vehicleSpec, modelId, modelUrl as genModelUrl} from '../models3d.js';
+import {vehicleSpec, modelId, cabFront, modelUrl as genModelUrl} from '../models3d.js';
 import {loadTrakce, trakceReady} from '../trakce.js';
 import {Motion, routeAt, project, backOff} from '../motion.js';
 export {routeAt};
@@ -61,7 +61,7 @@ export function carFeats(spec, at, s0, opt) {
   if (a && b && MG.dist(a[0], a[1], b[0], b[1]) > .5) q = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, MG.bearing(a[0], a[1], b[0], b[1])];
   else q = at(cc);
   if (!q) return;
-  const flip = i === secs.length - 1 && i > 0 && c.v === 'head';
+  const flip = i === secs.length - 1 && i > 0 && cabFront(c.v);
   const id = modelId(spec, c, spec.poles && opt.up && (c.v === 'solo' || c.v === 'a1'));
   out.push({type: 'Feature', properties: {m: id, k: opt.key || '', u: spec.kind === 'metro' && !opt.ride ? 1 : 0, rot: [0, 0, ((flip ? q[2] + 180 : q[2]) + ROT0) % 360]}, geometry: {type: 'Point', coordinates: [q[1], q[0]]}});
  });

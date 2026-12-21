@@ -44,6 +44,7 @@ const nf3 = () => [sec('head', 10.6), sec('midp', 10.2), sec('head', 10.6)];
 const nf5 = () => [sec('head', 8.4), sec('mid', 4.6), sec('midp', 5.4), sec('mid', 4.6), sec('head', 8.4)];
 const t3x2 = () => [sec('t3', 15.1, .9), sec('t3', 15.1)];
 const emu = (n, len) => Array.from({length: n}, (_, i) => sec(i === 0 || i === n - 1 ? 'head' : 'mid', len || 24, .7));
+const mix = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
 const locoTrain = (n) => [sec('loco', 18.9, .8)].concat(Array.from({length: n}, () => sec('car', 26.4, .8)));
 export function vehicleSpec(L, p, j, live) {
  if (!L) return null;
@@ -55,21 +56,32 @@ export function vehicleSpec(L, p, j, live) {
  if (L.k === 'vlak') {
   const liv = /RegioJet/i.test(ag) ? 'rj' : /arriva/i.test(ag) ? 'arriva' : /Leo Express/i.test(ag) ? 'le' : 'cd';
   const num = String((p && p.n && p.n[j || 0]) || (live && live.num) || ''), cat = String(L.cat || (live && live.cat) || (num && +num < 2000 ? 'R' : ''));
-  let secs;
-  if (liv === 'le') secs = emu(5, 21.4);
-  else if (/^SC/.test(cat)) secs = emu(7, 25.9);
-  else if (liv === 'rj' || /^(Ex|EC|IC|EN|NJ|rj|RJ)/.test(cat)) secs = locoTrain(7);
-  else if (/^(R|RE)\b/.test(cat)) secs = locoTrain(liv === 'arriva' ? 4 : 5);
-  else if (/^Sp\b/.test(cat)) secs = emu(3);
-  else if (cat) secs = emu(2);
-  else {
+  const el = ELEC(p, live), dsl = el === false, h = mix(num || String(L.n || '') + String(L.i || ''));
+  const U = (ps, len, gap) => ps.map(v => sec(v, len, gap == null ? .7 : gap));
+  const longCat = /^(Ex|EC|IC|EN|NJ|rj|RJ|LE|SC)/.test(cat), R = /^(R|RE)\b/.test(cat), Sp = /^Sp\b/.test(cat);
+  /* poloha první zastávky (CityElefant jezdí hlavně kolem Prahy, Brna a Ostravy) */
+  let ll = null; try { const D = MGD(), A = D && p && p.s && p.s.length && D.pl.get(p.s[0]); if (A) ll = [A.lat, A.lon]; } catch (_) {}
+  const nearC = (la, lo, km) => !!ll && dist(ll[0], ll[1], la, lo) < km * 1000;
+  let far = false;
+  if (!cat) {
    /* bez kategorie: podle vzdálenosti zastávek (dálkový vlak staví zřídka) */
-   let far = false; try { if (p && p.s && p.s.length > 2) { const a = p.s[0], b = p.s[p.s.length - 1], D = MGD(); if (D) { const A = D.pl.get(a), B = D.pl.get(b); if (A && B) far = dist(A.lat, A.lon, B.lat, B.lon) / (p.s.length - 1) > 9000; } } } catch (_) {}
-   secs = far ? locoTrain(5) : emu(2);
+   try { if (p && p.s && p.s.length > 2) { const a = p.s[0], b = p.s[p.s.length - 1], D = MGD(); if (D) { const A = D.pl.get(a), B = D.pl.get(b); if (A && B) far = dist(A.lat, A.lon, B.lat, B.lon) / (p.s.length - 1) > 9000; } } } catch (_) {}
   }
-  /* trať bez trolejového vedení → motorová jednotka / motorová lokomotiva (bez pantografu) */
-  const el = ELEC(p, live), dsl = el === false;
-  if (dsl && secs[0].v !== 'loco' && secs.length > 3) secs = emu(3, 23.8);
+  /* typ soupravy: kategorie, dopravce, elektrizace trati a číslo vlaku (stálé přiřazení pro stejný vlak) */
+  let secs;
+  if (/^SC/.test(cat) && !dsl) secs = U(['pen', 'penm', 'penp', 'penm', 'penp', 'penm', 'pen'], 26);
+  else if (liv === 'le' && !dsl && (longCat || R || !cat)) secs = U(['fl', 'flm', 'flp', 'flm', 'fl'], 21.4, .3);
+  else if (longCat || far || (liv === 'rj' && !/^(Os|Sp)\b/.test(cat))) secs = locoTrain(far ? 5 : 7);
+  else if (R) secs = dsl ? (h % 3 === 0 ? U(['sh', 'sh'], 25.4) : locoTrain(3)) : liv === 'cd' && h % 4 === 0 ? U(['pan', 'panm', 'pan'], 26.3) : locoTrain(liv === 'arriva' ? 4 : 5);
+  else if (dsl) {
+   /* osobní a spěšné vlaky na neelektrizovaných tratích: motorové vozy a jednotky */
+   if (liv !== 'cd') secs = U(Sp ? ['rs1', 'rs1'] : ['rs1'], 25.5);
+   else { const k = h % 20; secs = k < 7 ? U(Sp || h % 3 === 0 ? ['rb', 'rb'] : ['rb'], 14) : k < 12 ? U(['rs'], 25.2) : k < 16 ? U(['nv', 'nv'], 14.2) : U(Sp ? ['sh', 'sh'] : ['sh'], 25.4); }
+  } else {
+   /* elektrizované: patrové CityElefanty kolem Prahy, Brna a Ostravy, jinde RegioPanter */
+   const ce = liv === 'cd' && (nearC(50.083, 14.435, 60) ? h % 5 !== 0 : (nearC(49.195, 16.608, 40) || nearC(49.835, 18.29, 40)) && h % 2 === 0);
+   secs = ce ? U(['dd', 'ddm', 'dd'], 26.6) : liv === 'cd' ? (Sp ? U(['pan', 'panm', 'pan'], 26.3) : U(['pan', 'pan'], 27)) : emu(Sp ? 3 : 2);
+  }
   return mk((secs[0].v === 'loco' || secs.length > 3 ? 'trainl' : 'train') + (dsl ? 'd' : ''), liv, secs, dsl ? {dsl: true} : null);
  }
  if (L.k === 'tram') {
@@ -149,13 +161,16 @@ function outline(W, H, rf, rb, step) {
 function body(M, o) {
  const P = outline(o.W, o.H, o.rf, o.rb, .2), n = P.length;
  const ins = (y, pt) => o.inset(y, pt);
- const at = (pt, y) => { const d = ins(y, pt); return [pt.x - pt.nx * d, y, pt.z - pt.nz * d]; };
+ /* inset = zúžení kolmo k obrysu, shift = posun čela podélně ke středu (sklon čelního skla bez překřížení boků) */
+ const at = (pt, y) => { const d = ins(y, pt), s = o.shift ? o.shift(y, pt) : 0; return [pt.x - pt.nx * d, y, pt.z - pt.nz * d - Math.sign(pt.z) * s]; };
  for (const b of o.bands) {
   for (let k = 0; k < n; k++) {
    const a = P[k], c = P[(k + 1) % n];
    const mid = {x: (a.x + c.x) / 2, z: (a.z + c.z) / 2, side: a.side === c.side ? a.side : (Math.abs(a.nz) > Math.abs(a.nx) ? a.side : c.side), y: (b.y0 + b.y1) / 2};
    const m = typeof b.mat === 'function' ? b.mat(mid) : b.mat; if (!m) continue;
-   const nrm = (pt) => { const d0 = ins(b.y0, pt), d1 = ins(b.y1, pt), t = Math.atan2(d1 - d0, b.y1 - b.y0); return [pt.nx * Math.cos(t), Math.sin(t), pt.nz * Math.cos(t)]; };
+   /* normála z tečny podél pásu (svisle) a tečny podél obrysu */
+   const nrm = (pt) => { const A = at(pt, b.y0), B = at(pt, b.y1), a = B[0] - A[0], bb = B[1] - A[1], c = B[2] - A[2];
+    const v = [pt.nx * bb, -(pt.nx * a + pt.nz * c), pt.nz * bb], l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
    M.quad(m, at(a, b.y0), at(c, b.y0), at(c, b.y1), at(a, b.y1), [nrm(a), nrm(c), nrm(c), nrm(a)]);
   }
  }
@@ -253,41 +268,100 @@ function pantograph(M, roof, z0, top, up, wHead) {
  for (const sx of [-1, 1]) M.box('dark', [sx * (wh / 2 + .12), hy - .06, hz], [.28, .06, .12]);
 }
 
-/* vůz vlaku nebo metra: head = čelní vůz jednotky (nos na +Z), mid = vložený vůz, loco = lokomotiva, car = osobní vůz */
+/* typy vlakových vozů (článek v identifikátoru modelu) – ilustrační tvary podle typických vozidel:
+   cab 1 = stanoviště vpředu, 2 = na obou koncích; nose = délka čela (m), ws = sklon čelního skla, tp = zúžení špice,
+   ws0 = výška, od které se čelo sklání, rf = zaoblení čela v půdorysu, roof = výška střechy, low = nízká podlaha,
+   dd = patrový vůz, pant = pantograf na voze, ax = dvounápravový vůz bez podvozků, tilt = naklápěcí skříň, dp = rozteč oken */
+const RT = {
+ head: {cab: 1}, mid: {}, loco: {}, car: {},
+ pen: {cab: 1, nose: 5.6, ws: 2.0, tp: .5, ws0: .75, rf: 1.38, roof: 3.75, tilt: 1, dp: 1.9},                 /* Pendolino (ČD 680) */
+ penm: {roof: 3.75, tilt: 1, dp: 1.9}, penp: {roof: 3.75, tilt: 1, dp: 1.9, pant: 1},
+ pan: {cab: 1, nose: 2.6, ws: 1.35, tp: .22, rf: 1.15, roof: 4.15, low: 1, pant: 1},                           /* RegioPanter (ČD 640/650) */
+ panm: {roof: 4.15, low: 1},
+ dd: {cab: 1, nose: 1.9, ws: .75, tp: .12, rf: .75, roof: 4.62, dd: 1, pant: 1},                               /* CityElefant (ČD 471) */
+ ddm: {roof: 4.62, dd: 1},
+ fl: {cab: 1, nose: 2.5, ws: 1.3, tp: .2, rf: 1.1, roof: 4.15, low: 1},                                        /* FLIRT (Leo Express 480) */
+ flm: {roof: 4.15, low: 1}, flp: {roof: 4.15, low: 1, pant: 1},
+ rb: {cab: 2, nose: .55, ws: .3, tp: .04, rf: .3, roof: 3.45, ax: 1, dp: 1.45},                                /* motorový vůz 810 */
+ rs: {cab: 2, nose: 1.3, ws: .6, tp: .1, rf: .6, roof: 3.95},                                                  /* RegioSpider (ČD 841) */
+ sh: {cab: 2, nose: 3.0, ws: 1.5, tp: .3, ws0: .95, rf: 1.3, roof: 4.1, low: 1},                               /* RegioShark (ČD 844) */
+ nv: {cab: 1, nose: 1.6, ws: .8, tp: .14, rf: .8, roof: 3.75, low: 1},                                         /* RegioNova (ČD 814) */
+ rs1: {cab: 2, nose: 1.7, ws: .9, tp: .15, rf: .9, roof: 3.95, low: 1}                                         /* RS1 (Arriva, Leo Express) */
+};
+/* vůz se stanovištěm jen vpředu: na konci soupravy se otočí čelem ven */
+export const cabFront = (v) => !!(RT[v] && RT[v].cab === 1);
+
+/* vůz vlaku nebo metra: čelní vůz jednotky (nos na +Z), vložený vůz, lokomotiva (loco), osobní vůz (car) a typy z RT */
 function railCar(M, kind, part, len) {
- const metro = kind === 'metro', dsl = /d$/.test(kind), long = /^trainl/.test(kind), loco = part === 'loco', coachCar = part === 'car';
- const W = metro ? 1.355 : 1.42, H = len / 2, hRoof = metro ? 3.55 : loco ? 4.1 : 3.95;
- const y = metro ? {sk: .28, low: .75, str: 1.0, win0: 1.12, win1: 2.42, ws0: .95, top: hRoof - .35} : {sk: .45, low: 1.0, str: 1.3, win0: 1.42, win1: 2.6, ws0: 1.2, top: hRoof - .45};
- const doors = metro ? [7.1, 2.4, -2.4, -7.1] : coachCar ? [H - 1.3, -H + 1.3] : loco ? [] : part === 'head' ? [H - 3.6, -H + 2.0] : [H - 2.0, -H + 2.0];
- const dw = metro ? 1.4 : 1.25, bog = metro ? [H - 2.6, -H + 2.6] : [H - 3.1, -H + 3.1];
+ const T = RT[part] || {}, metro = kind === 'metro', dsl = /d$/.test(kind), loco = part === 'loco', coachCar = part === 'car', dd = !!T.dd;
+ const W = metro ? 1.355 : T.tilt ? 1.4 : 1.42, H = len / 2, hRoof = metro ? 3.55 : loco ? 4.1 : T.roof || 3.95;
+ const y = metro ? {sk: .28, low: .75, str: 1.0, win0: 1.12, win1: 2.42, ws0: .95, top: hRoof - .35}
+  : T.low ? {sk: .35, low: .72, str: .98, win0: 1.1, win1: 2.5, ws0: T.ws0 || 1.0, top: hRoof - .45}
+  : {sk: .45, low: 1.0, str: 1.3, win0: 1.42, win1: 2.6, ws0: T.ws0 || 1.2, top: hRoof - .45};
+ const cabF = !!T.cab || loco, cabB = loco || T.cab === 2;
+ /* dveře (z souřadnice středů, +Z = vpředu) podle typu vozu */
+ const doors = metro ? [7.1, 2.4, -2.4, -7.1] : coachCar ? [H - 1.3, -H + 1.3] : loco ? []
+  : /^pen/.test(part) ? [-H + 1.8] : /^pan/.test(part) || part === 'sh' ? [H * .33, -H * .33] : part === 'rs1' ? [H * .25, -H * .25]
+  : part === 'dd' ? [H - 6.2, -H + 2.6] : part === 'ddm' ? [H - 2.6, -H + 2.6] : part === 'fl' ? [H - 5.4] : /^fl/.test(part) ? [-H + 2.4]
+  : part === 'rb' ? [H - 1.9, -H + 1.9] : part === 'rs' ? [H - 3.0, -H + 3.0] : part === 'nv' ? [-H + 3.4]
+  : cabF ? [H - 3.6, -H + 2.0] : [H - 2.0, -H + 2.0];
+ const dw = metro ? 1.4 : 1.25, bog = metro ? [H - 2.6, -H + 2.6] : T.ax ? [H - 3.4, -H + 3.4] : [H - 3.1, -H + 3.1];
+ const nose = cabF ? (metro ? 1.4 : loco ? 1.6 : T.nose != null ? T.nose : 3.0) : 0;
+ const endCab = (z) => z > 0 ? cabF : cabB;
+ /* dlouhá špice (Pendolino, RegioShark): boky čela mají barvu čela, ne oken */
+ const noseZ = q => nose > 2.4 && (q.side === 'L' || q.side === 'R') && endCab(q.z) && Math.abs(q.z) > H - nose * .7;
  const isDoor = q => (q.side === 'R' || q.side === 'L') && near(q.z, doors, dw);
- const cabF = part === 'head' || loco, cabB = loco, cab = q => (q.side === 'F' && cabF) || (q.side === 'B' && cabB), gang = q => (q.side === 'F' || q.side === 'B') && !cab(q);
- const nose = cabF ? (metro ? 1.4 : loco ? 1.6 : 3.0) : 0;
- const sideWin = q => loco ? Math.abs(q.z) > H - 2.0 && Math.abs(q.z) < H - .9 : !pillar(q.z, metro ? 1.6 : 2.1, .5, .22);
- const bands = [
-  {y0: y.sk, y1: y.low, mat: q => cab(q) ? (Math.abs(q.x) > W - .45 ? (q.side === 'B' && !loco ? 'tail' : 'light') : 'front') : gang(q) ? 'dark' : near(q.z, bog, 2.6) ? 'dark' : isDoor(q) ? 'door' : 'lower'},
+ const cab = q => (q.side === 'F' && cabF) || (q.side === 'B' && cabB) || noseZ(q), gang = q => (q.side === 'F' || q.side === 'B') && !cab(q);
+ const lamp = q => (q.side === 'F' || q.side === 'B') && Math.abs(q.x) > W * .42 && Math.abs(q.x) < W * .86;
+ const sideWin = q => loco ? Math.abs(q.z) > H - 2.0 && Math.abs(q.z) < H - .9 : !pillar(q.z, metro ? 1.6 : T.dp || 2.1, .5, .22);
+ const low0 = q => cab(q) ? (lamp(q) && !noseZ(q) ? (q.side === 'B' && !cabB ? 'tail' : 'light') : 'front') : gang(q) ? 'dark' : near(q.z, bog, T.ax ? 1.4 : 2.6) ? 'dark' : isDoor(q) ? 'door' : 'lower';
+ let bands;
+ if (dd) {
+  /* patrový vůz: dolní a horní řada oken, čelní sklo nahoře */
+  const w0 = 1.02, w1 = 1.9, w2 = 2.5, w3 = 3.55;
+  bands = [
+   {y0: .35, y1: .72, mat: low0},
+   {y0: .72, y1: .95, mat: q => cab(q) ? 'front' : gang(q) ? 'dark' : isDoor(q) ? 'door' : 'lower'},
+   {y0: .95, y1: w0, mat: q => cab(q) ? 'front' : gang(q) ? 'dark' : isDoor(q) ? 'door' : 'stripe'},
+   {y0: w0, y1: w1, mat: q => cab(q) ? 'front' : gang(q) ? 'dark' : isDoor(q) ? 'glass' : sideWin(q) ? 'glass' : 'frame'},
+   {y0: w1, y1: w2, mat: q => cab(q) ? 'front' : gang(q) ? 'dark' : isDoor(q) && q.y < 2.2 ? 'door' : 'stripe'},
+   {y0: w2, y1: w3, mat: q => cab(q) ? 'glass' : gang(q) ? 'dark' : sideWin(q) ? 'glass' : 'frame'},
+   {y0: w3, y1: hRoof - .5, mat: q => cab(q) ? 'front' : gang(q) ? 'dark' : 'body'},
+   {y0: hRoof - .5, y1: hRoof, mat: q => cab(q) ? 'front' : 'roof'}
+  ];
+ } else bands = [
+  {y0: y.sk, y1: y.low, mat: low0},
   {y0: y.low, y1: y.str - .1, mat: q => cab(q) ? 'front' : gang(q) ? 'dark' : isDoor(q) ? 'door' : 'lower'},
   {y0: y.str - .1, y1: y.win0, mat: q => cab(q) ? 'front' : gang(q) ? 'dark' : isDoor(q) ? 'door' : 'stripe'},
-  {y0: y.win0, y1: y.win1, mat: q => cab(q) ? 'glass' : gang(q) ? 'dark' : isDoor(q) ? 'glass' : loco ? (sideWin(q) ? 'glass' : near(q.z, [0], 7) && q.y > 1.6 ? 'equip' : 'body') : sideWin(q) ? 'glass' : 'frame'},
-  {y0: y.win1, y1: y.top, mat: q => cab(q) ? (q.y > y.win1 + .25 ? 'front' : 'dark') : gang(q) ? 'dark' : isDoor(q) && q.y < y.win1 + .2 ? 'door' : 'body'},
-  {y0: y.top, y1: hRoof, mat: q => cab(q) ? 'front' : 'roof'}
+  {y0: y.win0, y1: y.win1, mat: q => noseZ(q) ? (Math.abs(q.z) > H - nose * .45 ? 'front' : 'glass') : cab(q) ? 'glass' : gang(q) ? 'dark' : isDoor(q) ? 'glass' : loco ? (sideWin(q) ? 'glass' : near(q.z, [0], 7) && q.y > 1.6 ? 'equip' : 'body') : sideWin(q) ? 'glass' : 'frame'},
+  {y0: y.win1, y1: y.top, mat: q => noseZ(q) ? 'body' : cab(q) ? (q.y > y.win1 + .25 ? 'front' : 'dark') : gang(q) ? 'dark' : isDoor(q) && q.y < y.win1 + .2 ? 'door' : 'body'},
+  {y0: y.top, y1: hRoof, mat: q => cab(q) && !noseZ(q) ? 'front' : 'roof'}
  ];
- body(M, {W, H, rf: cabF ? (metro ? .7 : 1.1) : .25, rb: cabB ? 1.1 : .25, bands, crown: metro ? .02 : .05,
-  inset: (yy, q) => { let d = 0; if (yy > y.top) d += Math.pow((yy - y.top) / (hRoof - y.top), 1.6) * (metro ? .25 : .42);
-   const c = q.z > 0 ? cabF : cabB;
-   if (nose && c) { const ff = clamp((Math.abs(q.z) - (H - nose)) / nose, 0, 1); if (yy > y.ws0) d += Math.pow((yy - y.ws0) / (hRoof - y.ws0), 1.2) * (metro ? .4 : loco ? .55 : 1.25) * ff; d += .12 * ff * ff; }
-   return d; }});
- for (const z of bog) { M.box('dark', [0, .42, z], [2.3, .6, 2.9]); for (const sx of [-1, 1]) for (const dz of [-.95, .95]) M.wheel('tire', [sx * .78, .44, z + dz], .44, .16); }
+ const top = dd ? hRoof - .5 : y.top, ws0 = dd ? 2.4 : y.ws0, ws = metro ? .4 : loco ? .55 : T.ws != null ? T.ws : 1.25, tp = T.tp != null ? T.tp : .12;
+ const rfC = metro ? .7 : T.rf || 1.1, noseF = q => clamp((Math.abs(q.z) - (H - nose)) / nose, 0, 1);
+ body(M, {W, H, rf: cabF ? rfC : .25, rb: cabB ? rfC : .25, bands, crown: metro ? .02 : .05,
+  inset: (yy, q) => { let d = 0; if (yy > top) d += Math.pow((yy - top) / (hRoof - top), 1.6) * (metro ? .25 : dd ? .38 : .42);
+   if (T.tilt && yy > 1.6) d += (yy - 1.6) / (hRoof - 1.6) * .2;
+   if (nose && endCab(q.z)) { const ff = noseF(q); d += tp * ff * ff + (yy > ws0 ? Math.pow((yy - ws0) / (hRoof - ws0), 1.4) * tp * .8 * ff : 0); }
+   /* boky se nesmí překřížit přes osu vozu */
+   return Math.min(d, (q.side === 'L' || q.side === 'R') ? W * .55 : rfC * .8); },
+  shift: (yy, q) => nose && endCab(q.z) && yy > ws0 ? Math.pow((yy - ws0) / (hRoof - ws0), 1.2) * ws * noseF(q) : 0});
+ if (T.ax) for (const z of bog) { M.box('dark', [0, .5, z], [2.1, .5, 1.6]); for (const sx of [-1, 1]) M.wheel('tire', [sx * .78, .46, z], .46, .16); }
+ else for (const z of bog) { M.box('dark', [0, .42, z], [2.3, .6, 2.9]); for (const sx of [-1, 1]) for (const dz of [-.95, .95]) M.wheel('tire', [sx * .78, .44, z + dz], .44, .16); }
  if (metro) return;
  if (dsl) {
   /* motorová: chladiče a výfuk na střeše, bez pantografu */
   if (loco) { M.box('equip', [0, hRoof + .1, 0], [1.7, .3, 9]); for (const z of [-2.6, 0, 2.6]) M.box('dark', [0, hRoof + .27, z], [1.3, .05, 1.6]); M.box('dark', [.35, hRoof + .42, 3.9], [.3, .4, .3]); }
+  else if (T.ax) { M.box('equip', [0, hRoof + .06, 0], [1.2, .14, 2.2]); M.box('dark', [.45, hRoof + .3, -.6], [.2, .5, .2]); }
+  else if (cabB) { M.box('equip', [0, hRoof + .1, 0], [1.6, .3, 4.2]); M.box('dark', [0, hRoof + .26, 0], [1.2, .04, 3.2]); M.box('dark', [.4, hRoof + .42, -2.6], [.24, .4, .24]); }
   else if (!coachCar) { M.box('equip', [0, hRoof + .08, -H + 5.5], [1.6, .28, 3.2]); M.box('dark', [0, hRoof + .23, -H + 5.5], [1.2, .04, 2.4]); M.box('dark', [.4, hRoof + .38, -H + 3.6], [.24, .36, .24]); }
   return;
  }
- /* elektrická: lokomotiva jede se zvednutým zadním pantografem, přední je stažený; jednotka má pantograf na čelním voze */
+ /* elektrická: lokomotiva jede se zvednutým zadním pantografem, přední je stažený; jednotka má pantograf na čelním
+    nebo označeném vloženém voze */
  if (loco) { M.box('equip', [0, hRoof + .05, 0], [1.5, .22, 6]); pantograph(M, hRoof, H - 3.0, WIRE_H.rail, false, 1.95); pantograph(M, hRoof, -H + 4.0, WIRE_H.rail, true, 1.95); }
- else { M.box('equip', [0, hRoof + .02, 0], [1.6, .2, 4]); if (part === 'head') pantograph(M, hRoof, -H + 6, WIRE_H.rail, true, 1.95); }
+ else if (part === 'head' || T.pant) { M.box('equip', [0, hRoof + .02, 0], [1.6, .2, 4]); pantograph(M, hRoof, part === 'head' || T.cab ? -H + 6 : 0, WIRE_H.rail, true, 1.95); }
+ else M.box('equip', [0, hRoof + .02, 0], [1.6, .2, 4]);
 }
 
 /* ---------- GLB ---------- */
