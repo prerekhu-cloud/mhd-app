@@ -97,7 +97,28 @@ export function decodePoly(str, prec) {
 /* trasa vybraného spojení na mapu: hledání vrací jen zastávky (šetrné k Transitous), tvar úseků se dotáhne
    jedním dotazem až při otevření mapy; když nevyjde, trasa vede přes zastávky */
 const GEO = new Map();
+/* úsek z národního zdroje jen přes zastávky (dálkový vlak bez zastavení = přímka): méně než bod na 4 km */
+const sparse = l => { if (l.walk || !l.pts) return !l.walk; const d = MG.dist(l.from.lat, l.from.lon, l.to.lat, l.to.lon); return d > 3000 && l.pts.length - 1 < d / 4000; };
+async function legShape(l) {
+ /* stejná trať (nástup i výstup do 600 m) – nejlépe tentýž spoj, jinak nejbližší spoj po stejné trati */
+ const t = new Date(l.sdep || l.dep).getTime(), q = 'v6/plan?fromPlace=' + (+l.from.lat).toFixed(6) + ',' + (+l.from.lon).toFixed(6) + '&toPlace=' + (+l.to.lat).toFixed(6) + ',' + (+l.to.lon).toFixed(6) +
+  '&time=' + encodeURIComponent(new Date(t - 15 * 60000).toISOString()) + '&numItineraries=5&detailedLegs=true&detailedTransfers=false&language=' + lang();
+ const j = await get(q, 30000); let best = null, bd = 3 * 3600000;
+ for (const x of (j.itineraries || []).map(normIt)) for (const r of x.rides) {
+  if (!r.pts || r.pts.length < 2 || MG.dist(r.from.lat, r.from.lon, l.from.lat, l.from.lon) > 600 || MG.dist(r.to.lat, r.to.lon, l.to.lat, l.to.lon) > 600) continue;
+  const d = Math.abs(new Date(r.sdep || r.dep).getTime() - t); if (d < bd) { bd = d; best = r.pts; }
+ }
+ return best;
+}
 export async function euGeom(it, from, to) {
+ /* spojení z národního zdroje: tvar tratě jen tam, kde zdroj dal jen zastávky (nejvýš 2 úseky, šetrně k Transitous) */
+ if (it.src) {
+  if (GEO.has(it.key)) return GEO.get(it.key);
+  const out = it.legs.map(l => l.pts); let n = 0;
+  for (let k = 0; k < it.legs.length && n < 2; k++) { if (!sparse(it.legs[k])) continue; n++; try { const p = await legShape(it.legs[k]); if (p) out[k] = p; } catch (_) {} }
+  GEO.set(it.key, out); if (GEO.size > 20) GEO.delete(GEO.keys().next().value);
+  return out;
+ }
  if (it.legs.every(l => l.pts && l.pts.length > 1)) return it.legs.map(l => l.pts);
  if (GEO.has(it.key)) return GEO.get(it.key);
  const q = 'v6/plan?fromPlace=' + (+from.lat).toFixed(6) + ',' + (+from.lon).toFixed(6) + '&toPlace=' + (+to.lat).toFixed(6) + ',' + (+to.lon).toFixed(6) +

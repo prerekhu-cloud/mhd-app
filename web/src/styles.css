@@ -977,3 +977,7 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .fh-btns .ib.txt { font: 700 12.5px var(--num); width: auto; min-width: 36px; padding: 0 8px; }
 .mapscr.flying .joy, .mapscr.flying .map-back { display: none; }
 @media (prefers-reduced-motion: reduce) { .fly-mk.man i { animation: none; } }
+
+/* spojení z oficiálního národního zdroje */
+.eu-src { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; margin-right: 8px; font-size: 11px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%; }
+.eu-src i { color: #2e8b57; font-size: 10px; }

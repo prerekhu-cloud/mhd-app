@@ -16,6 +16,7 @@ import {shareSearch, sameRides, rebuildConn} from '../share.js';
 import {loadDisrupt, disruptFor} from '../disrupt.js';
 import {townStops} from '../towns.js';
 import {needsEU, euPlan} from '../eu.js';
+import {natPlan, mergeIts} from '../nat.js';
 import {EuResults} from './Europe.jsx';
 
 /* souhrn chůze a čekání: „3 min na zastávku • 2 min na přestup + 2 min čekání • 6 min do cíle“ */
@@ -110,7 +111,10 @@ function ConnSearch() {
    /* cesta mimo ČR: evropské jízdní řády (Transitous) */
    if (needsEU(from, S.to)) {
     setEu(null); set(s => ({...s, from, res: null}));
-    const r = await euPlan(from, S.to, ymd, t);
+    /* Transitous + oficiální národní zdroj země (Švýcarsko, Norsko, Belgie, Londýn) najednou */
+    const [r0, nat] = await Promise.all([euPlan(from, S.to, ymd, t).catch(e => ({its: [], next: null, prev: null, err: e})), natPlan(from, S.to, ymd, t).catch(() => null)]);
+    if (r0.err && !(nat && nat.its.length)) throw r0.err;
+    const r = {...r0, its: mergeIts(r0.its, nat && nat.its), nat: nat && nat.its.length ? nat.src : null};
     if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
     setEu({...r, from, to: S.to}); ctx.conn = {from, to: S.to}; setBusy(false);
     if (!r.its.length) setMsg('Spojení nenalezeno. Zkus jiný čas nebo bližší místo.');

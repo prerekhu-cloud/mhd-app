@@ -47,7 +47,8 @@ export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
   const st = S.current; let raf = 0, last = performance.now(), offs = [];
   const el = st.el = document.createElement('div'); el.className = 'fly-wrap';
   const mapNow = () => is3d ? get3d() : get2d();
-  const detach = () => { offs.forEach(f => f()); offs = []; if (st.mk) { try { st.mk.remove(); } catch (_) {} st.mk = null; } if (st.map && st.map._fly) { st.map._riding = false; st.map._fly = false; } st.map = null; };
+  /* 3D mapa už může být zrušená (přepnutí na 2D) – úklid nesmí spadnout */
+  const detach = () => { offs.forEach(f => { try { f(); } catch (_) {} }); offs = []; if (st.mk) { try { st.mk.remove(); } catch (_) {} st.mk = null; } if (st.map && st.map._fly) { st.map._riding = false; st.map._fly = false; } st.map = null; };
   const pauseByUser = () => { if (!st.paused && !st.done) { st.paused = true; setHud(h => ({...h, paused: true})); } };
   const attach = m => {
    detach(); st.map = m; st.need = true;
@@ -57,11 +58,11 @@ export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
     m._riding = true; m._fly = true;
     const h = e => { if (e && e.originalEvent) pauseByUser(); };
     for (const ev of ['dragstart', 'rotatestart', 'pitchstart']) { m.on(ev, h); offs.push(() => m.off(ev, h)); }
-    const w = () => pauseByUser(); m.getCanvas().addEventListener('wheel', w, {passive: true}); offs.push(() => m.getCanvas().removeEventListener('wheel', w));
+    const w = () => pauseByUser(), cv = m.getCanvas(); if (cv) { cv.addEventListener('wheel', w, {passive: true}); offs.push(() => cv.removeEventListener('wheel', w)); }
    } else {
     st.mk = L.marker(p0, {icon: L.divIcon({className: 'fly-ic', html: el, iconSize: [0, 0]}), pane: 'veh', interactive: false, zIndexOffset: 3000}).addTo(m);
     const h = () => pauseByUser(); m.on('dragstart', h); offs.push(() => m.off('dragstart', h));
-    const w = () => pauseByUser(); m.getContainer().addEventListener('wheel', w, {passive: true}); offs.push(() => m.getContainer().removeEventListener('wheel', w));
+    const w = () => pauseByUser(), ct = m.getContainer(); ct.addEventListener('wheel', w, {passive: true}); offs.push(() => ct.removeEventListener('wheel', w));
    }
   };
   const put = p => { if (!st.mk) return; if (is3d) st.mk.setLngLat([p[1], p[0]]); else st.mk.setLatLng(p); };

@@ -5,9 +5,12 @@ import {Ic, LineBadge, Empty, Spinner, VehBadgeIc, PageHead} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useNow} from '../hooks.js';
 import {euNearby, hmTz, minsTo, EU_SOURCES} from '../eu.js';
+import {NAT_SRC} from '../nat.js';
 
 /* povinné uvedení zdroje (podmínky Transitous a OpenStreetMap) */
-export const EuCredit = () => <p className="eu-credit"><Ic n="fa-earth-europe" /> Spojení a odjezdy mimo ČR: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> · <a href={EU_SOURCES} target="_blank" rel="noopener">zdroje dat</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>;
+export const EuCredit = ({src}) => { const ns = (Array.isArray(src) ? src : src ? [src] : []).filter((x, i, a) => NAT_SRC[x] && a.indexOf(x) === i);
+ return <p className="eu-credit"><Ic n="fa-earth-europe" /> Spojení a odjezdy mimo ČR: <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> · <a href={EU_SOURCES} target="_blank" rel="noopener">zdroje dat</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+  {ns.map(k => <React.Fragment key={k}> · {MG.tf(NAT_SRC[k].area)}: <a href={NAT_SRC[k].url} target="_blank" rel="noopener">{NAT_SRC[k].name}</a></React.Fragment>)}</p>; };
 
 const Delay = ({rt, d}) => !rt ? <span className="dp plan" title="Bez živých dat – podle jízdního řádu">plán</span> : d > .5 ? <span className={'dp ' + (d <= 3 ? 'mid' : 'bad')}>+{d} min</span> : <span className="dp ok">včas</span>;
 const tag = iso => { const m = minsTo(iso); return m <= 0 ? 'teď' : m < 90 ? 'za ' + m + ' min' : ''; };
@@ -45,7 +48,7 @@ export function EuCard({it, from, to}) {
    </div>
    <div className="cc-legs">{it.rides.map((l, i) => <EuLeg key={i} l={l} />)}</div>
   </div>
-  <div className="cc-foot"><span className="cc-walk">{it.walk ? <><Ic n="fa-person-walking" /> {MG.tf('{0} min pěšky', it.walk)}</> : null}</span><button className="eu-more" onClick={go}>Detail <Ic n="fa-chevron-right" /></button></div>
+  <div className="cc-foot"><span className="cc-walk">{it.walk ? <><Ic n="fa-person-walking" /> {MG.tf('{0} min pěšky', it.walk)}</> : null}</span>{it.src && NAT_SRC[it.src] ? <span className="eu-src" title={MG.tf('Spojení přímo z oficiálního zdroje: {0}', NAT_SRC[it.src].name)}><Ic n="fa-circle-check" /> {NAT_SRC[it.src].name}</span> : null}<button className="eu-more" onClick={go}>Detail <Ic n="fa-chevron-right" /></button></div>
  </div>;
 }
 
@@ -63,7 +66,7 @@ export default function EuConnDetail({it, from, to}) {
   <div className="map-btns"><button className="btn pink" onClick={map}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button><button className="btn fly-b" onClick={() => nav.openMap({eu: {it, from, to}, fly: 1})} title="Průlet trasou: pěšky na zastávku, jízda a pěšky do cíle"><Ic n="fa-play" /> Průlet</button></div>
   {leave ? <div className="leave"><Ic n="fa-person-walking" /><span>Vyjděte v <b>{hmTz(leave, tz0)}</b>{mIn >= 0 && mIn < 120 ? (mIn === 0 ? ' – teď' : ' – za ' + mIn + ' min') : ''}</span></div> : null}
   <EuDetail it={it} />
-  <EuCredit />
+  <EuCredit src={it.src} />
  </div>;
 }
 
@@ -73,7 +76,7 @@ export function EuResults({r, busy, onMore}) {
   <div className="eu-note"><Ic n="fa-earth-europe" /> Cesta mimo ČR – spojení z evropských jízdních řádů</div>
   {r.its.length ? <div className="list">{r.its.map(it => <EuCard key={it.key} it={it} from={r.from} to={r.to} />)}</div> : <Empty icon="fa-route" title="Spojení nenalezeno">Zkus jiný čas nebo bližší místo.</Empty>}
   {r.next ? <button className="more-btn" disabled={busy} onClick={() => onMore(r.next)}>{busy ? <span className="spin" /> : <Ic n="fa-angles-down" />} Další spoje</button> : null}
-  <EuCredit />
+  <EuCredit src={r.its.map(it => it.src)} />
  </div>;
 }
 

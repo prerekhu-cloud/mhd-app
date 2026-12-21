@@ -17,6 +17,7 @@ import {Motion} from '../motion.js';
 import Ride3D from './Ride3D.jsx';
 import {rideGeometry, walkGeometry} from '../routes.js';
 import {euGeom, legStops, hmTz} from '../eu.js';
+import {NAT_SRC} from '../nat.js';
 import {vehiclesIn} from '../vehicles.js';
 import Fly, {prepFly} from '../Fly.jsx';
 
@@ -421,7 +422,7 @@ export default function MapScreen({overlay}) {
      stopDot({lat: l.from.lat, lon: l.from.lon, name: l.from.name, t: hmTz(l.dep, l.from.tz)}, l.L.c, true);
      stopDot({lat: l.to.lat, lon: l.to.lon, name: l.to.name, t: hmTz(l.arr, l.to.tz)}, l.L.c, true);
     });
-    setInfo({kind: 'eu', title: ((from && from.name) || '') + ' → ' + ((to && to.name) || ''), steps: it.rides.map(l => ({L: l.L, from: hmTz(l.dep, l.from.tz) + ' ' + l.from.name, to: hmTz(l.arr, l.to.tz) + ' ' + l.to.name}))});
+    setInfo({kind: 'eu', src: it.src, title: ((from && from.name) || '') + ' → ' + ((to && to.name) || ''), steps: it.rides.map(l => ({L: l.L, from: hmTz(l.dep, l.from.tz) + ' ' + l.from.name, to: hmTz(l.arr, l.to.tz) + ' ' + l.to.name}))});
     /* průlet i mimo ČR: časy v místním čase zastávek */
     const fs = [], isR = it.legs.map(l => !l.walk), r0 = isR.indexOf(true), rN = isR.lastIndexOf(true); let prevEnd = null;
     it.legs.forEach((l, k) => {
@@ -536,7 +537,7 @@ export default function MapScreen({overlay}) {
    <button className="mc-handle" onClick={() => setMin(v => !v)} aria-label={min ? 'Vysunout panel' : 'Zasunout panel'} aria-expanded={!min}><Ic n="fa-chevron-down" /></button>
    <div className="mc-scroll" data-lenis-prevent>
    <div className="mc-h"><b>{info.title}</b>{flyOk && (info.kind === 'conn' || info.kind === 'eu') ? <button className="mc-fly" onClick={startFly} title="Průlet trasou: pěšky na zastávku, jízda a pěšky do cíle" aria-label="Průlet trasou"><Ic n="fa-play" /> Průlet</button> : null}{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
-   {note && info.kind === 'eu' ? <div className="mc-note">Spojení a trasy mimo ČR: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous a jeho zdroje dat</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+   {note && info.kind === 'eu' ? <div className="mc-note">{info.src && NAT_SRC[info.src] ? <>Spojení: <a href={NAT_SRC[info.src].url} target="_blank" rel="noopener">{NAT_SRC[info.src].name}</a></> : <>Spojení a trasy mimo ČR: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous a jeho zdroje dat</a></>} · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
     : note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech. Trasy byly vytvořeny s pomocí AI.</div> : null}
    {info.steps ? info.steps.map((s, i) => <div key={i} className="mc-step"><LineBadge L={s.L} p={s.p} j={s.j} /><span>{s.dep != null ? hm(s.dep) + ' ' : ''}{s.from} → {s.arr != null ? hm(s.arr) + ' ' : ''}{s.to}</span></div>) : null}
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
