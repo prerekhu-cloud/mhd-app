@@ -11,7 +11,7 @@ Kam|To|Nach|Kam|Dokąd|Куди
 Odjezdy|Departures|Abfahrten|Odchody|Odjazdy|Відправлення
 Spojení|Connections|Verbindungen|Spojenia|Połączenia|Маршрути
 Mapa|Map|Karte|Mapa|Mapa|Мапа
-Pan Linka|Mr Linka|Herr Linka|Pán Linka|Pan Linka|Пан Лінка
+Pan Linka|Mr Line|Herr Linie|Pán Linka|Pan Linia|Пан Лінія
 Nastavení|Settings|Einstellungen|Nastavenia|Ustawienia|Налаштування
 Hledat|Search|Suchen|Hľadať|Szukaj|Шукати
 Hledat spojení|Find connections|Verbindung suchen|Hľadať spojenie|Szukaj połączenia|Знайти маршрут
@@ -68,9 +68,9 @@ Dobré ráno|Good morning|Guten Morgen|Dobré ráno|Dzień dobry|Доброго 
 Dobrý den|Hello|Guten Tag|Dobrý deň|Dzień dobry|Добрий день
 Dobrý večer|Good evening|Guten Abend|Dobrý večer|Dobry wieczór|Добрий вечір
 Dobrou noc|Good night|Gute Nacht|Dobrú noc|Dobranoc|На добраніч
-Dobrý den, jsem pan Linka!|Hello, I'm Mr Linka!|Guten Tag, ich bin Herr Linka!|Dobrý deň, som pán Linka!|Dzień dobry, jestem Pan Linka!|Добрий день, я пан Лінка!
-Zeptejte se pana Linky…|Ask Mr Linka…|Fragen Sie Herrn Linka…|Opýtajte sa pána Linku…|Zapytaj Pana Linkę…|Запитайте пана Лінку…
-Zeptat se pana Linky|Ask Mr Linka|Herrn Linka fragen|Opýtať sa pána Linku|Zapytaj Pana Linkę|Запитати пана Лінку
+Dobrý den, jsem pan Linka!|Hello, I'm Mr Line!|Guten Tag, ich bin Herr Linie!|Dobrý deň, som pán Linka!|Dzień dobry, jestem Pan Linia!|Добрий день, я пан Лінія!
+Zeptejte se pana Linky…|Ask Mr Line…|Fragen Sie Herrn Linie…|Opýtajte sa pána Linku…|Zapytaj Pana Linię…|Запитайте пана Лінію…
+Zeptat se pana Linky|Ask Mr Line|Herrn Linie fragen|Opýtať sa pána Linku|Zapytaj Pana Linię|Запитати пана Лінію
 Nová konverzace|New conversation|Neues Gespräch|Nová konverzácia|Nowa rozmowa|Нова розмова
 Historie konverzací|Conversation history|Gesprächsverlauf|História konverzácií|Historia rozmów|Історія розмов
 Přečíst nahlas|Read aloud|Vorlesen|Prečítať nahlas|Przeczytaj na głos|Прочитати вголос
@@ -264,7 +264,7 @@ Poloha není dostupná|Location unavailable|Standort nicht verfügbar|Poloha nie
 Povolit polohu|Allow location|Standort erlauben|Povoliť polohu|Zezwól na lokalizację|Дозволити геолокацію
 Použít moji polohu|Use my location|Meinen Standort verwenden|Použiť moju polohu|Użyj mojej lokalizacji|Використати моє місцезнаходження
 Offline – jen uložená data|Offline – saved data only|Offline – nur gespeicherte Daten|Offline – len uložené dáta|Offline – tylko zapisane dane|Офлайн – лише збережені дані
-Pan Linka je offline|Mr Linka is offline|Herr Linka ist offline|Pán Linka je offline|Pan Linka jest offline|Пан Лінка офлайн
+Pan Linka je offline|Mr Line is offline|Herr Linie ist offline|Pán Linka je offline|Pan Linia jest offline|Пан Лінія офлайн
 Dopravce|Operator|Verkehrsunternehmen|Dopravca|Przewoźnik|Перевізник
 Jízdní řády:|Timetables:|Fahrpläne:|Cestovné poriadky:|Rozkłady jazdy:|Розклади:
 Modely vozidel jsou ilustrační|Vehicle models are illustrative|Fahrzeugmodelle sind illustrativ|Modely vozidiel sú ilustračné|Modele pojazdów są poglądowe|Моделі транспорту ілюстративні

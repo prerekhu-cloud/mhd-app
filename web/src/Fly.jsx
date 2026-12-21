@@ -1,11 +1,15 @@
 /* Průlet trasou: panáček dojde z adresy na zastávku, vozidlo projede svůj úsek (při přestupu panáček přejde
    nebo se chvíli čeká), nakonec panáček dojde ze zastávky do cíle. Kamera letí za ním – na 2D mapě shora,
    na 3D mapě šikmo ve směru cesty. Hodiny ukazují čas podle jízdního řádu.
+   Na 3D mapě jde 3D postavička (animovaná chůze, při čekání stojí) a jede 3D model vozidla daného druhu; obojí
+   je zvětšené tak, aby bylo na obrazovce vidět při každém přiblížení. Na 2D mapě (a bez modelů) jsou to ikony.
    Úsek: {k: 'walk'|'ride'|'wait', pts: [[lat, lon], …], a, b (čas začátku a konce), fmt(čas) → text, min, cap, sub, L, p, j, lab} */
 import React, {useEffect, useRef, useState} from 'react';
 import L from 'leaflet';
 import {MG, KIND_IC} from './core.js';
 import {Ic, LineBadge} from './ui.jsx';
+import {modelUrl, personId, PERSON_FR} from './models3d.js';
+import {specOf, carFeats} from './screens/Map3D.jsx';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const wrap = d => ((d % 360) + 540) % 360 - 180;
@@ -36,19 +40,80 @@ function zoomOf(s) {
  const z = Math.log2(156543 * Math.cos(s.P[0][0] * Math.PI / 180) * pxs / v);
  return Math.round(clamp(z, s.k === 'walk' ? 15.5 : 9, s.k === 'walk' ? 18 : 16.5) * 2) / 2;
 }
+/* bod ve vzdálenosti d (m) od začátku úseku; za koncem / před začátkem pokračuje rovně (zadní vozy na začátku jízdy) */
+function posD(s, d) {
+ if (!s.len) return s.P[0];
+ if (d >= 0 && d <= s.len) return posAt(s, d / s.len);
+ const st = d < 0, A = st ? s.P[0] : s.P[s.P.length - 1], B = posAt(s, st ? Math.min(1, 20 / s.len) : Math.max(0, 1 - 20 / s.len));
+ const f = (st ? -d : d - s.len) / (MG.dist(A[0], A[1], B[0], B[1]) || 1);
+ return [A[0] + (A[0] - B[0]) * f, A[1] + (A[1] - B[1]) * f];
+}
+/* ---------- 3D modely průletu ---------- */
+const EMI = ['interpolate', ['linear'], ['measure-light', 'brightness'], .1, .5, .3, 0];
+/* zvětšení modelu podle přiblížení: px = pixelů na metr modelu → stejná velikost na obrazovce, nejméně skutečná */
+const mpp = (lat, z) => 156543.03 * Math.cos(lat * Math.PI / 180) / Math.pow(2, z);
+const scaleOf = (px, lat, z) => Math.max(1, px * mpp(lat, z));
+const scaleExpr = (px, lat) => { const e = ['interpolate', ['linear'], ['zoom']]; for (let z = 5; z <= 22; z++) { const v = +scaleOf(px, lat, z).toFixed(3); e.push(z, ['literal', [v, v, v]]); } return e; };
+const MAN_PX = 40 / 1.8;                                              /* postavička asi 40 px (v náklonu víc) */
+const vehPx = len => Math.min(145, 52 + 2.3 * len) / len;            /* autobus asi 80 px, vlak nejvýš 145 px */
+/* vozidlo úseku: druh, dopravce a město jako u jízdy vozidlem; dlouhé vlaky zkrácené na čelo, jeden vůz a konec */
+function flySpec(s) {
+ let sp = null;
+ try { sp = specOf({L: s.L, p: s.p, j: s.j}); } catch (_) {}
+ if (!sp && s.L && s.L.k !== 'lod' && s.L.k !== 'lan') try { sp = specOf({L: {...s.L, k: 'mhd'}}); } catch (_) {}
+ if (!sp || !sp.secs || !sp.secs.length) return null;
+ if (sp.secs.length > 3) { const secs = [sp.secs[0], sp.secs[1], sp.secs[sp.secs.length - 1]]; sp = {...sp, secs, len: secs.reduce((x, c) => x + c.len + c.gap, 0)}; }
+ return sp;
+}
+let FLYN = 0;
+function drop3d(m, g) {
+ for (const sid of [g.id + 'p', g.id + 'v']) {
+  let src = null;
+  try { src = m.getSource(sid); if (m.getLayer(sid)) m.removeLayer(sid); if (src) m.removeSource(sid); } catch (_) {}
+  try { if (src && src.models) for (const x of src.models) x.destroy && x.destroy(); } catch (_) {}
+ }
+}
+/* zdroje typu „model“: postavička (snímky chůze + postoj) a vozy všech jízd; poloha se mění přímo každý snímek */
+function setup3d(m, segs) {
+ if (m._noModelSrc || typeof m.addSource !== 'function') return null;
+ const g = {id: 'fly' + (++FLYN), segV: new Map(), vk: -1, lat: segs[0].P[0][0]}, vids = [];
+ segs.forEach((s, i) => {
+  if (s.k !== 'ride') return; const sp = flySpec(s); if (!sp) return;
+  const ids = carFeats(sp, () => [0, 0, 0], 0, {up: true, ride: 1}).map(f => f.properties.m);
+  if (ids.length) { g.segV.set(i, {sp, base: vids.length, n: ids.length, px: vehPx(sp.len)}); vids.push(...ids); }
+ });
+ const pids = []; for (let k = 0; k < PERSON_FR; k++) pids.push(personId(k)); pids.push(personId(-1));
+ const mk = (sid, ids, px) => {
+  const models = {}; ids.forEach((k, i) => { models['f' + i] = {uri: modelUrl(k), position: [0, -85], orientation: [0, 0, 0]}; });
+  m.addSource(sid, {type: 'model', models});
+  m.addLayer({id: sid, type: 'model', source: sid, slot: 'middle', paint: {'model-scale': scaleExpr(px, g.lat), 'model-cast-shadows': true, 'model-emissive-strength': EMI}});
+ };
+ try { mk(g.id + 'p', pids, MAN_PX); if (vids.length) mk(g.id + 'v', vids, 1); }
+ catch (e) { console.warn('průlet: 3D modely nejdou', e); drop3d(m, g); return null; }
+ return g;
+}
+/* poses[i] = [lat, lon, natočení modelu]; ostatní modely zdroje se odloží mimo záběr */
+function pose3(m, sid, poses) {
+ const src = m.getSource(sid); if (!src || !src.models) return;
+ for (const md of src.models) {
+  const q = poses[+String(md.id).slice(1)];
+  if (q) { md.position.lng = q[1]; md.position.lat = q[0]; md.orientation = [0, 0, q[2]]; }
+  else if (md.position.lat !== -85) { md.position.lng = 0; md.position.lat = -85; }
+ }
+}
 const markHtml = s => s.k === 'ride'
  ? '<div class="fly-mk veh" style="--lc:' + s.L.c + ';--lt:' + (s.L.tc || '#fff') + '"><i class="fa-solid ' + (KIND_IC[s.L.k] || 'fa-bus') + '"></i><b>' + MG.h(s.lab || s.L.n || '') + '</b></div>'
  : '<div class="fly-mk man' + (s.k === 'wait' ? ' wait' : '') + '"><i class="fa-solid ' + (s.k === 'wait' ? 'fa-person' : 'fa-person-walking') + '"></i></div>';
 
 export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
  const S = useRef(null), [hud, setHud] = useState({i: 0, f: 0, paused: false, done: false, speed: 1});
- if (!S.current) S.current = {i: 0, t: 0, until: 0, paused: false, speed: 1, done: false, mk: null, map: null, el: null, b: null, z: null, lastME: 0, lastHud: 0, flip: false, need: true};
+ if (!S.current) S.current = {i: 0, t: 0, until: 0, paused: false, speed: 1, done: false, mk: null, map: null, el: null, b: null, z: null, lastME: 0, lastHud: 0, flip: false, need: true, g: null, gTry: 0, ph: 0, hb: null, endPosed: false};
  useEffect(() => {
   const st = S.current; let raf = 0, last = performance.now(), offs = [];
   const el = st.el = document.createElement('div'); el.className = 'fly-wrap';
   const mapNow = () => is3d ? get3d() : get2d();
   /* 3D mapa už může být zrušená (přepnutí na 2D) – úklid nesmí spadnout */
-  const detach = () => { offs.forEach(f => { try { f(); } catch (_) {} }); offs = []; if (st.mk) { try { st.mk.remove(); } catch (_) {} st.mk = null; } if (st.map && st.map._fly) { st.map._riding = false; st.map._fly = false; } st.map = null; };
+  const detach = () => { offs.forEach(f => { try { f(); } catch (_) {} }); offs = []; if (st.g && st.map) drop3d(st.map, st.g); st.g = null; st.gTry = 0; if (st.mk) { try { st.mk.remove(); } catch (_) {} st.mk = null; } if (st.map && st.map._fly) { st.map._riding = false; st.map._fly = false; } st.map = null; };
   const pauseByUser = () => { if (!st.paused && !st.done) { st.paused = true; setHud(h => ({...h, paused: true})); } };
   const attach = m => {
    detach(); st.map = m; st.need = true;
@@ -66,7 +131,32 @@ export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
    }
   };
   const put = p => { if (!st.mk) return; if (is3d) st.mk.setLngLat([p[1], p[0]]); else st.mk.setLatLng(p); };
-  const setMark = s => { el.innerHTML = markHtml(s); st.flip = false; };
+  const has3 = s => !!st.g && (s.k !== 'ride' || st.g.segV.has(segs.indexOf(s)));
+  const setMark = s => { el.innerHTML = has3(s) ? '' : markHtml(s); st.flip = false; };
+  /* 3D: postavička jde (snímek chůze podle ušlé vzdálenosti), na přestup čeká a v cíli stojí; vozidlo jede po trase,
+     vozy rozestavěné podle zvětšení modelu a natočené podle trasy (v zatáčce se souprava lomí) */
+  const show3 = (m, s, fe, dtR, moving) => {
+   const g = st.g; if (!g) return;
+   const P = [], V = [], z = m.getZoom(), p = posD(s, fe * s.len), v = s.k === 'ride' ? g.segV.get(segs.indexOf(s)) : null;
+   if (v && !st.done) {
+    if (g.vk !== st.i) { g.vk = st.i; try { m.setPaintProperty(g.id + 'v', 'model-scale', scaleExpr(v.px, g.lat)); } catch (_) {} }
+    const S = scaleOf(v.px, g.lat, z), d0 = fe * s.len;
+    const at = c => { const d = d0 + (c - d0) * S, q = posD(s, d), a = posD(s, d - 4 * S), b = posD(s, d + 4 * S); return [q[0], q[1], MG.dist(a[0], a[1], b[0], b[1]) > .5 ? brg(a, b) : (st.hb || 0)]; };
+    carFeats(v.sp, at, d0, {up: true, ride: 1}).forEach((f, k) => { V[v.base + k] = [f.geometry.coordinates[1], f.geometry.coordinates[0], f.properties.rot[2]]; });
+    const a = posD(s, d0 - 10), b = posD(s, d0 + 10); if (MG.dist(a[0], a[1], b[0], b[1]) > 1) st.hb = brg(a, b);
+   } else if (s.k !== 'ride' || st.done) {
+    let fr = -1;
+    if (s.k === 'walk' && s.len > 2 && !st.done) {
+     const ah = posD(s, fe * s.len + Math.max(3, s.len * .03));
+     if (MG.dist(p[0], p[1], ah[0], ah[1]) > .3) { const tb = brg(p, ah); st.hb = st.hb == null ? tb : st.hb + wrap(tb - st.hb) * Math.min(1, dtR * 8); }
+     if (moving) { const S = scaleOf(MAN_PX, g.lat, z), sp = s.len / s.dur * st.speed; st.ph = (st.ph + dtR * clamp(sp / (1.5 * S), .9, 2.4)) % 1; }
+     fr = Math.floor(st.ph * PERSON_FR) % PERSON_FR;
+    }
+    P[fr < 0 ? PERSON_FR : fr] = [p[0], p[1], ((st.hb || 0) + 180 + 360) % 360];
+   }
+   pose3(m, g.id + 'p', P); pose3(m, g.id + 'v', V);
+   try { m.triggerRepaint(); } catch (_) {}
+  };
   /* přelet kamery na začátek úseku (nebo zpět k panáčkovi po pauze) */
   const moveTo = (s, p, now) => {
    const m = st.map, z = zoomOf(s);
@@ -99,10 +189,11 @@ export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
    const dtR = Math.min(.1, (now - last) / 1000); last = now;
    const m = mapNow(); if (!m) return;
    if (m !== st.map) { attach(m); setMark(segs[st.i]); }
-   if (st.done) return;
+   if (is3d && !st.g && st.gTry < 3 && m.getSource && m.getSource('rt')) { st.gTry++; st.g = setup3d(m, segs); if (st.g) setMark(segs[st.i]); else st.gTry = 3; }
+   if (st.done) { if (st.g && !st.endPosed) { st.endPosed = true; const sl = segs[segs.length - 1]; show3(m, sl, 1, dtR, false); } return; }
    let s = segs[st.i];
    if (st.need) { st.need = false; setMark(s); moveTo(s, posAt(s, st.t / s.dur), now); setHud(h => ({...h, i: st.i})); }
-   if (now < st.until) { put(posAt(s, st.t / s.dur)); return; }
+   if (now < st.until) { put(posAt(s, st.t / s.dur)); if (is3d) show3(m, s, st.t / s.dur, dtR, false); return; }
    if (!st.paused) {
     st.t += dtR * st.speed;
     if (st.t >= s.dur) {
@@ -117,6 +208,7 @@ export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
    }
    const f = st.t / s.dur, fe = s.k === 'ride' ? ramp(f, s.len > 300 ? .12 : 0) : ramp(f, .04), p = posAt(s, fe);
    put(p);
+   if (is3d) show3(m, s, fe, dtR, !st.paused);
    if (is3d) {
     if (!st.paused) {
      const look = s.k === 'ride' ? Math.max(60, s.len / s.dur * 1.6) : 35, ah = posAt(s, Math.min(1, fe + (s.len ? look / s.len : 0)));
@@ -136,7 +228,7 @@ export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
 
  const st = S.current, s = segs[Math.min(hud.i, segs.length - 1)];
  const clock = s ? s.fmt(s.a + (s.b - s.a) * (hud.done ? 1 : hud.f)) : '';
- const toggle = () => { if (st.done) { st.i = 0; st.t = 0; st.done = false; st.paused = false; st.need = true; setHud(h => ({...h, i: 0, f: 0, done: false, paused: false})); return; } st.paused = !st.paused; if (!st.paused) st.need = true; setHud(h => ({...h, paused: st.paused})); };
+ const toggle = () => { if (st.done) { st.i = 0; st.t = 0; st.done = false; st.endPosed = false; st.paused = false; st.need = true; setHud(h => ({...h, i: 0, f: 0, done: false, paused: false})); return; } st.paused = !st.paused; if (!st.paused) st.need = true; setHud(h => ({...h, paused: st.paused})); };
  const next = () => { if (st.done) return; if (st.i < segs.length - 1) { st.i++; st.t = 0; st.need = true; st.paused = false; setHud(h => ({...h, i: st.i, f: 0, paused: false})); } else { st.t = segs[st.i].dur; } };
  const speed = () => { st.speed = st.speed >= 4 ? 1 : st.speed * 2; setHud(h => ({...h, speed: st.speed})); };
  return <div className="fly-hud glass" role="region" aria-label="Průlet trasou">

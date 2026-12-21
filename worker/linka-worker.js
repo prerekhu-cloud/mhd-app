@@ -312,7 +312,7 @@ async function trAI(env, lang, items) {
   'Rules:\n- Keep placeholders such as {0} and {1} exactly as they are, and keep leading or trailing symbols (·, –, ×, brackets, colons, ellipsis).\n' +
   '- Do not translate brand and system names: mhdGO, Mapbox, Wear OS, Android, iPhone, IDOS, CIS JŘ, PID, ODIS, IDS JMK, GTFS, OpenStreetMap, Open-Meteo, Oběhy.\n' +
   '- Keep Czech proper names of towns, stops, regions and companies untranslated.\n' +
-  '- "pan Linka" is the name of the app mascot: translate only the title "pan" (Mr), keep "Linka".\n' +
+  '- "pan Linka" is the name of the app mascot ("Mr Line"): translate both the title and the word for a public-transport line, e.g. Mr Line, Herr Linie, Señor Línea, Signor Linea, Monsieur Ligne, Pan Linia; decline it naturally.\n' +
   '- Many strings are fragments of a longer sentence; translate them so that they still fit together. Use short, natural wording used in transport apps in that language.\n' +
   '- Reply with only a JSON array of strings: the same number of items in the same order as the input array.';
  const out = [];

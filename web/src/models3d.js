@@ -364,6 +364,62 @@ function railCar(M, kind, part, len) {
  else M.box('equip', [0, hRoof + .02, 0], [1.6, .2, 4]);
 }
 
+/* ---------- postavička pro průlet trasou ----------
+   stylizovaný chodec (batoh, tričko, kalhoty, tenisky) ve snímcích kroku: „person.p.w0“ … „w7“ = fáze chůze,
+   „person.p.s“ = stojí. Končetiny jsou trubky se zaoblenými klouby; předek na +Z jako u vozidel. */
+const v3 = {sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+ dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }};
+/* trubka z bodu a do b (poloměr r0 → r1, průřez rozšířený napříč o sx) */
+function tube(M, m, a, b, r0, r1, sx, n) {
+ n = n || 10; sx = sx || 1;
+ const d = v3.nrm(v3.sub(b, a)); let u = Math.abs(d[0]) < .9 ? [1, 0, 0] : [0, 1, 0]; u = v3.nrm(v3.sub(u, v3.mul(d, v3.dot(u, d)))); const w = v3.cross(d, u);
+ const ring = (c, r, al) => v3.add(c, v3.add(v3.mul(u, Math.cos(al) * r * sx), v3.mul(w, Math.sin(al) * r))), nr = al => v3.nrm(v3.add(v3.mul(u, Math.cos(al) / sx), v3.mul(w, Math.sin(al))));
+ for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, n0 = nr(a0), n1 = nr(a1); M.quad(m, ring(a, r0, a0), ring(b, r1, a0), ring(b, r1, a1), ring(a, r0, a1), [n0, n0, n1, n1]); }
+}
+/* koule (kloub, hlava); sy = protažení svisle, top = jen horní část (vlasy) do zadané výšky 0…1 */
+function ball(M, m, c, r, sy, top, sx) {
+ sy = sy || 1; sx = sx || 1; const NA = 12, NB = 8, b1 = top != null ? Math.round(NB * top) : NB;
+ const P = (i, k) => { const th = i / NB * Math.PI, ph = k / NA * Math.PI * 2, n = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]; return {p: [c[0] + n[0] * r * sx, c[1] + n[1] * r * sy, c[2] + n[2] * r], n}; };
+ for (let i = 0; i < b1; i++) for (let k = 0; k < NA; k++) {
+  const A = P(i, k), B = P(i, k + 1), C = P(i + 1, k + 1), E = P(i + 1, k);
+  if (i === 0) M.tri(m, A.p, C.p, E.p, [A.n, C.n, E.n]); else if (i === NB - 1) M.tri(m, A.p, B.p, E.p, [A.n, B.n, E.n]); else M.quad(m, A.p, B.p, C.p, E.p, [A.n, B.n, C.n, E.n]);
+ }
+}
+const DEG = Math.PI / 180;
+function person(M, ph) {
+ const W = ph == null ? 0 : Math.sin(ph * Math.PI * 2), C = ph == null ? 0 : Math.cos(ph * Math.PI * 2);
+ const hipY = .95 - .035 * Math.abs(W), lean = ph == null ? 0 : .035;
+ const dir = (a) => [0, -Math.cos(a), Math.sin(a)];
+ for (const s of [1, -1]) {
+  /* noha: stehno se kývá dopředu / dozadu, koleno se ohýbá, když noha jde vpřed */
+  const th = s * 27 * DEG * W, kb = (5 + 42 * Math.max(0, s * C)) * DEG;
+  const hip = [s * .095, hipY, 0], knee = v3.add(hip, v3.mul(dir(th), .45)), ank = v3.add(knee, v3.mul(dir(th - kb), .43));
+  tube(M, 'pants', hip, knee, .078, .064, 1, 10); ball(M, 'pants', knee, .064); tube(M, 'pants', knee, ank, .062, .05, 1, 10);
+  const fa = (th - kb) * .45;   /* chodidlo jen napůl sleduje bérec */
+  M.box('shoe', [s * .095, ank[1] - .035, ank[2] + .055], [.105, .085, .25], -fa);
+  M.box('sole', [s * .095, ank[1] - .08, ank[2] + .055], [.11, .02, .26], -fa);
+  /* ruka: kývá se proti noze na stejné straně, loket mírně pokrčený */
+  const ar = -s * 24 * DEG * W, sh = [s * .2, hipY + .47, lean * .8], el = v3.add(sh, v3.mul(dir(ar), .28)), hd = v3.add(el, v3.mul(dir(ar + (14 + 10 * Math.max(0, -s * W)) * DEG), .26));
+  el[0] += s * .02; hd[0] += s * .025;
+  ball(M, 'shirt', sh, .072); tube(M, 'shirt', sh, el, .062, .052, 1, 8); ball(M, 'skin', el, .046); tube(M, 'skin', el, hd, .046, .038, 1, 8); ball(M, 'skin', hd, .05, 1.15);
+ }
+ /* pánev, trup (lehce v předklonu při chůzi), krk, hlava s vlasy, batoh */
+ tube(M, 'pants', [0, hipY - .09, 0], [0, hipY + .06, 0], .14, .15, 1.3, 12);
+ ball(M, 'pants', [0, hipY - .09, 0], .14, .45, null, 1.3);
+ tube(M, 'shirt', [0, hipY + .04, 0], [0, hipY + .5, lean], .155, .175, 1.32, 12);
+ ball(M, 'shirt', [0, hipY + .5, lean], .175, .42, null, 1.32);
+ tube(M, 'skin', [0, hipY + .52, lean], [0, hipY + .63, lean * 1.2], .052, .05, 1, 8);
+ const head = [0, hipY + .75, lean * 1.4 + .01];
+ ball(M, 'skin', head, .118, 1.1);
+ ball(M, 'hair', [head[0], head[1] + .012, head[2] - .012], .126, 1.1, .45);
+ M.box('pack', [0, hipY + .3, lean * .6 - .225], [.3, .38, .15]);
+ M.box('pack2', [0, hipY + .2, lean * .6 - .305], [.22, .16, .03]);
+ for (const s of [1, -1]) M.box('pack2', [s * .12, hipY + .32, lean * .6 - .13], [.035, .42, .05]);
+}
+const PERSON = {body: '#e8742a', shirt: '#e8742a', pants: '#2d3f66', skin: '#e2ad88', hair: '#3b2a1e', shoe: '#f2f3f5', sole: '#3a3f46', pack: '#2ea86a', pack2: '#1f7a4c'};
+export const PERSON_FR = 8;
+export const personId = (k) => 'person.p.' + (k == null || k < 0 ? 's' : 'w' + k);
+
 /* ---------- GLB ---------- */
 const MATS = {
  glass: {c: '#24303b', m: .35, r: .1}, frame: {r: .5}, dark: {c: '#16191d', r: .8}, tire: {c: '#141414', r: .9}, rim: {c: '#9aa1a8', m: .6, r: .35},
@@ -397,6 +453,7 @@ function toGLB(M, liv) {
 
 /* model podle identifikátoru (viz modelId) → bajty GLB */
 export function buildModel(id) {
+ if (/^person\./.test(id)) { const M = Mesh(), f = id.split('.')[2] || 's'; person(M, f === 's' ? null : (+f.slice(1) || 0) / PERSON_FR); return toGLB(M, PERSON); }
  const [kind, livRaw, vr] = id.split('.'), M = Mesh(), m = /^([a-z0-9]+)~(\d+)(U?)$/.exec(vr || '') || [], part = m[1] || 'solo', len = m[2] ? +m[2] / 10 : 12, up = m[3] === 'U';
  const tint = /^metro[0-9a-f]{6}$/i.test(livRaw) ? '#' + livRaw.slice(5) : null;
  const liv = Object.assign({}, LIVERIES[tint ? 'metro' : livRaw] || LIVERIES.def);

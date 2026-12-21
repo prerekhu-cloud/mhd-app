@@ -3052,7 +3052,8 @@ MG.jtsk = function(ex, ny, H){
   if (cx.stop != null && D.st.get(cx.stop)) out.push('V aplikaci má otevřené odjezdy ze zastávky ' + D.st.get(cx.stop).name + '.');
   if (cx.conn && cx.conn.from && cx.conn.to) out.push('Naposledy hledal spojení ' + cx.conn.from.name + ' → ' + cx.conn.to.name + '.');
   const F = A.favs(); out.push(F.length ? 'Moje místa: ' + F.map(f => f.label + (f.name && f.name !== f.label ? ' (' + f.name + ')' : '')).join('; ') + '.' : 'Moje místa: zatím žádná.');
-  if (MG.lang && MG.lang !== 'cs') out.push('Uživatel má aplikaci v jazyce ' + (MG.langName ? MG.langName(MG.lang) : MG.lang) + ' (' + MG.lang + '). Odpovídej výhradně v tomto jazyce, přirozeně a stručně jako rodilý mluvčí (stejný formát jednoho řádku na spojení); názvy zastávek, linek a obcí ponech v češtině.');
+  if (MG.lang && MG.lang !== 'cs') out.push('Uživatel má aplikaci v jazyce ' + (MG.langName ? MG.langName(MG.lang) : MG.lang) + ' (' + MG.lang + '). Odpovídej výhradně v tomto jazyce, přirozeně a stručně jako rodilý mluvčí (stejný formát jednoho řádku na spojení); názvy zastávek, linek a obcí ponech v češtině.' +
+   (MG.tf && MG.tf('Pan Linka') !== 'Pan Linka' ? ' V tomto jazyce se jmenuješ „' + MG.tf('Pan Linka') + '“ – tak se představuj a tak o sobě mluv (ne pan Linka).' : ''));
   if (D.core) out.push('Jízdní řády v aplikaci platí ' + D.core.d0 + ' až ' + MG.ymdAdd(D.core.d0, D.core.nd - 1) + '.');
   return '[Kontext z aplikace, doplněný automaticky]\n' + out.join('\n');
  }
