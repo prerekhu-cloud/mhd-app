@@ -17,6 +17,8 @@ const DOW_V = ['v neděli', 'v pondělí', 'v úterý', 've středu', 've čtvrt
 const whenTxt = ms => {
  const P = x => MG.pragueParts(new Date(x)), a = P(ms), n = P(Date.now()), dd = Math.round((Date.parse(a.ymd + 'T12:00:00Z') - Date.parse(n.ymd + 'T12:00:00Z')) / 864e5);
  const dw = DOW_V[new Date(a.ymd + 'T12:00:00Z').getUTCDay()], t = 'v ' + hmOf(ms);
+ if (MG.lang && MG.lang !== 'cs') { const T = k => MG.t ? MG.t(k) : k, h = hmOf(ms);   /* jiný jazyk: den podle Intl */
+  return dd === 0 ? T('Dnes') + ' ' + h : dd === 1 ? T('Zítra') + ' ' + h : MG.dayFmt(a.ymd, dd > 1 && dd < 7 ? {weekday: 'long'} : {weekday: 'long', day: 'numeric', month: 'numeric'}) + ' ' + h; }
  return dd === 0 ? 'dnes ' + t : dd === 1 ? 'zítra ' + t : dd > 1 && dd < 7 ? dw + ' ' + t : dw + ' ' + a.d + '. ' + a.mo + '. ' + t;
 };
 
@@ -37,7 +39,7 @@ export function AlertSheet({R, c, onClose}) {
  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
  const save = async () => {
   setBusy(true); setErr('');
-  try { MG.store.set('al-lead', lead); MG.store.set('al-exit', exit); const a = await ALERTS.set(R, c, {lead, exit}); MG.toast && MG.toast(a && a.srv ? 'Upozornění zapnuto – přijde i při zavřené aplikaci' : 'Upozornění zapnuto' + (a && a.why ? ' (server oznámení: ' + a.why + ')' : ''), a && a.srv ? 2600 : 6000); onClose(); }
+  try { MG.store.set('al-lead', lead); MG.store.set('al-exit', exit); const a = await ALERTS.set(R, c, {lead, exit}); MG.toast && MG.toast(a && a.srv ? 'Upozornění zapnuto – přijde i při zavřené aplikaci' : (a && a.why ? MG.tf('Upozornění zapnuto (server oznámení: {0})', a.why) : 'Upozornění zapnuto'), a && a.srv ? 2600 : 6000); onClose(); }
   catch (e) { setErr(String(e.message || e)); }
   setBusy(false);
  };

@@ -77,12 +77,38 @@ function normIt(it) {
   return {walk, mode: l.mode, L: walk ? null : lineOf(l), head: l.headsign || (l.tripTo && l.tripTo.name) || '', agency: l.agencyName || '', url: l.agencyUrl || '',
    from: normPl(l.from), to: normPl(l.to), dep: l.startTime, arr: l.endTime, sdep: l.scheduledStartTime, sarr: l.scheduledEndTime,
    rt: !!l.realTime, dDep: delayMin(l.startTime, l.scheduledStartTime), dArr: delayMin(l.endTime, l.scheduledEndTime), dur: Math.round((l.duration || 0) / 60), dist: l.distance || 0,
-   cancelled: !!(l.cancelled), stops: (l.intermediateStops || []).map(s => ({name: s.name, t: s.departure || s.arrival, tz: s.tz}))};
+   cancelled: !!(l.cancelled), stops: (l.intermediateStops || []).map(s => ({name: s.name, t: s.departure || s.arrival, tz: s.tz, lat: s.lat, lon: s.lon})),
+   pts: l.legGeometry && l.legGeometry.points ? decodePoly(l.legGeometry.points, l.legGeometry.precision || 6) : null};
  });
  const rides = legs.filter(l => !l.walk);
  return {dep: it.startTime, arr: it.endTime, dur: Math.round((it.duration || 0) / 60), xfers: Math.max(0, rides.length - 1), legs, rides,
   walk: legs.filter(l => l.walk).reduce((s, l) => s + l.dur, 0), key: rides.map(l => l.L.n + '@' + l.sdep).join('|') || it.startTime};
 }
+
+/* zakódovaná lomená čára (Google polyline s přesností z odpovědi, MOTIS: 6) → [[lat, lon], …] */
+export function decodePoly(str, prec) {
+ const f = Math.pow(10, prec || 6), out = []; let i = 0, lat = 0, lon = 0;
+ while (i < str.length) {
+  for (const k of [0, 1]) { let r = 0, sh = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32 && i < str.length); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lon += d; else lat += d; }
+  out.push([lat / f, lon / f]);
+ }
+ return out;
+}
+/* trasa vybraného spojení na mapu: hledání vrací jen zastávky (šetrné k Transitous), tvar úseků se dotáhne
+   jedním dotazem až při otevření mapy; když nevyjde, trasa vede přes zastávky */
+const GEO = new Map();
+export async function euGeom(it, from, to) {
+ if (it.legs.every(l => l.pts && l.pts.length > 1)) return it.legs.map(l => l.pts);
+ if (GEO.has(it.key)) return GEO.get(it.key);
+ const q = 'v6/plan?fromPlace=' + (+from.lat).toFixed(6) + ',' + (+from.lon).toFixed(6) + '&toPlace=' + (+to.lat).toFixed(6) + ',' + (+to.lon).toFixed(6) +
+  '&time=' + encodeURIComponent(it.dep) + '&numItineraries=3&detailedLegs=true&detailedTransfers=false&language=' + lang();
+ const j = await get(q, 30000), m = (j.itineraries || []).map(normIt).find(x => x.key === it.key);
+ const r = m && m.legs.length === it.legs.length ? m.legs.map(l => l.pts) : null;
+ GEO.set(it.key, r); if (GEO.size > 20) GEO.delete(GEO.keys().next().value);
+ return r;
+}
+/* body úseku bez tvaru: nástup, mezizastávky, výstup */
+export const legStops = l => [[l.from.lat, l.from.lon], ...l.stops.filter(s => isFinite(s.lat)).map(s => [s.lat, s.lon]), [l.to.lat, l.to.lon]].filter(p => isFinite(p[0]) && isFinite(p[1]));
 
 /* ---------- odjezdy kolem bodu (jeden dotaz pro všechny zastávky v okolí) ---------- */
 const NEAR = new Map();

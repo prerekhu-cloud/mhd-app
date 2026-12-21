@@ -52,6 +52,8 @@ const MG = window.MG = window.MG || {};
  MG.ymdAdd = (ymd, n) => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
  MG.dayDiff = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
  MG.dowName = ymd => ['neděle','pondělí','úterý','středa','čtvrtek','pátek','sobota'][new Date(ymd + 'T12:00:00Z').getUTCDay()];
+ /* den v jazyce aplikace (Intl): MG.dayFmt('2026-12-24', {weekday: 'short', day: 'numeric', month: 'numeric'}) */
+ MG.dayFmt = (ymd, opt) => { const d = new Date(ymd + 'T12:00:00Z'); try { return new Intl.DateTimeFormat(MG.locale ? MG.locale() : 'cs-CZ', Object.assign({timeZone: 'UTC'}, opt)).format(d); } catch (_) { return d.toISOString().slice(0, 10); } };
  MG.toast = (msg, ms) => { const t = MG.$('toast'); if (!t) return; t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), ms || 2600); };
  MG.err = (tag, e) => { try { console.warn('[mhdGO]', tag, e) } catch (_) {} };
  window.addEventListener('error', e => MG.err('chyba', e.error || e.message));

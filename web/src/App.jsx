@@ -10,6 +10,7 @@ import Home from './screens/Home.jsx';
 import Search from './screens/Search.jsx';
 import StopBoard from './screens/StopBoard.jsx';
 import ConnDetail from './screens/ConnDetail.jsx';
+import EuConnDetail from './screens/Europe.jsx';
 import Favorites from './screens/Favorites.jsx';
 import More from './screens/More.jsx';
 import Advisor from './screens/Advisor.jsx';
@@ -256,7 +257,7 @@ export default function App() {
   else if (go === 'domu' || go === 'prace') {
    const lab = go === 'domu' ? 'Domů' : 'Práce', f = C.favs().find(x => x.label === lab);
    if (f) C.mePoint().then(me => nav.connTo({kind: 'fav', name: f.label, lat: f.lat, lon: f.lon, st: f.st}, me || undefined));
-   else { goTab('favs'); MG.toast && MG.toast('Uložte si v Oblíbených místo ' + lab, 4000); }
+   else { goTab('favs'); MG.toast && MG.toast(MG.tf('Uložte si v Oblíbených místo {0}', MG.tf(lab)), 4000); }
   } else if (go === 'upozorneni') push({type: 'alerts'});
   else if (go === 'trasa') {
    const f = favConns().find(x => x.id === id);
@@ -278,7 +279,7 @@ export default function App() {
  }, [ready]);
  let page = null;
  if (top) {
-  const P = {stop: StopBoard, conn: ConnDetail, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account, board: Board}[top.type];
+  const P = {stop: StopBoard, conn: ConnDetail, euconn: EuConnDetail, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account, board: Board}[top.type];
   page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '') + ':' + (top.oid || 0)} {...top} /> : null;
  } else {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];

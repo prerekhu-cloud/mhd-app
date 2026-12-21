@@ -1,7 +1,8 @@
 /* Evropa (mimo ČR): výsledky spojení a odjezdy z okolí z Transitous – vzhled jako české karty */
 import React, {useEffect, useState} from 'react';
 import {MG, fmtDur, fmtDist, walkMin} from '../core.js';
-import {Ic, LineBadge, Empty, Spinner, VehBadgeIc} from '../ui.jsx';
+import {Ic, LineBadge, Empty, Spinner, VehBadgeIc, PageHead} from '../ui.jsx';
+import {useNav} from '../App.jsx';
 import {useNow} from '../hooks.js';
 import {euNearby, hmTz, minsTo, EU_SOURCES} from '../eu.js';
 
@@ -23,27 +24,46 @@ function EuDetail({it}) {
    <div key={i} className="eu-ride" style={{'--lc': l.L.c}}>
     <div className="eu-rh"><VehBadgeIc k={l.L.k} size="sm" /><LineBadge L={l.L} bare /><span className="eu-head">{l.head ? 'směr ' + l.head : ''}</span><Delay rt={l.rt} d={l.dDep} /></div>
     <div className="eu-st"><b>{hmTz(l.dep, l.from.tz)}</b><span>{l.from.name}{l.from.track ? <small> · nástupiště {l.from.track}</small> : null}</span></div>
-    {l.stops.length ? <details className="eu-mid"><summary>{l.stops.length} {l.stops.length === 1 ? 'mezizastávka' : l.stops.length < 5 ? 'mezizastávky' : 'mezizastávek'}</summary>{l.stops.map((s, k) => <div key={k} className="eu-st mid"><b>{hmTz(s.t, s.tz)}</b><span>{s.name}</span></div>)}</details> : null}
+    {l.stops.length ? <details className="eu-mid"><summary>{MG.tf(l.stops.length === 1 ? '{0} mezizastávka' : l.stops.length < 5 ? '{0} mezizastávky' : '{0} mezizastávek', l.stops.length)}</summary>{l.stops.map((s, k) => <div key={k} className="eu-st mid"><b>{hmTz(s.t, s.tz)}</b><span>{s.name}</span></div>)}</details> : null}
     <div className="eu-st"><b>{hmTz(l.arr, l.to.tz)}</b><span>{l.to.name}{l.to.track ? <small> · nástupiště {l.to.track}</small> : null}</span></div>
     {l.agency ? <small className="eu-ag">{l.url ? <a href={l.url} target="_blank" rel="noopener">{l.agency}</a> : l.agency}</small> : null}
    </div>)}
  </div>;
 }
 
-export function EuCard({it}) {
+/* karta spojení mimo ČR – klepnutí otevře detail jako u českých spojení */
+export function EuCard({it, from, to}) {
  useNow(30000);
- const [open, setOpen] = useState(false), f = it.rides[0], z = it.rides[it.rides.length - 1];
+ const nav = useNav(), f = it.rides[0], z = it.rides[it.rides.length - 1];
  const tz0 = f ? f.from.tz : null, tz1 = z ? z.to.tz : null, tg = tag(it.dep);
- return <div className={'ccard eu' + (open ? ' open' : '')}>
-  <div role="button" tabIndex={0} className="eu-hit" onClick={() => setOpen(!open)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(!open); } }}>
+ const go = () => nav.open('euconn', {it, from, to});
+ return <div className="ccard eu">
+  <div role="button" tabIndex={0} className="eu-hit" onClick={go} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>
    <div className="cc-top">
     <div className="cc-t">{tg ? <small className="cc-tag">{tg}</small> : null}<b>{hmTz(it.dep, tz0)}</b><i>–</i><b>{hmTz(it.arr, tz1)}</b></div>
-    <div className="cc-d"><b>{fmtDur(it.dur)}</b><small>{it.xfers ? it.xfers + '× přestup' : 'přímo'}</small></div>
+    <div className="cc-d"><b>{fmtDur(it.dur)}</b><small>{it.xfers ? MG.tf('{0}× přestup', it.xfers) : 'přímo'}</small></div>
    </div>
-   {!open ? <div className="cc-legs">{it.rides.map((l, i) => <EuLeg key={i} l={l} />)}</div> : null}
+   <div className="cc-legs">{it.rides.map((l, i) => <EuLeg key={i} l={l} />)}</div>
   </div>
-  {open ? <EuDetail it={it} /> : null}
-  <div className="cc-foot"><span className="cc-walk">{it.walk ? <><Ic n="fa-person-walking" /> {it.walk} min pěšky</> : null}</span><button className="eu-more" onClick={() => setOpen(!open)}>{open ? 'Méně' : 'Detail'} <Ic n={open ? 'fa-chevron-up' : 'fa-chevron-down'} /></button></div>
+  <div className="cc-foot"><span className="cc-walk">{it.walk ? <><Ic n="fa-person-walking" /> {MG.tf('{0} min pěšky', it.walk)}</> : null}</span><button className="eu-more" onClick={go}>Detail <Ic n="fa-chevron-right" /></button></div>
+ </div>;
+}
+
+/* detail spojení mimo ČR: stejná stránka jako u českých spojení – hlavička, trasa na mapě, jízdy se zastávkami */
+export default function EuConnDetail({it, from, to}) {
+ const nav = useNav(); useNow(30000);
+ if (!it) return null;
+ const f = it.rides[0], z = it.rides[it.rides.length - 1], tz0 = f ? f.from.tz : null, tz1 = z ? z.to.tz : null;
+ const w0 = it.legs[0] && it.legs[0].walk ? it.legs[0].dur : 0, leave = f && w0 > 0 ? new Date(new Date(f.dep).getTime() - (w0 + 1) * 60000).toISOString() : null, mIn = leave ? minsTo(leave) : null;
+ const map = () => nav.openMap({eu: {it, from, to}});
+ return <div className="page conn eu-conn">
+  <PageHead eyebrow={(from && from.name ? from.name : '') + ' → ' + (to && to.name ? to.name : '')} title={hmTz(it.dep, tz0) + ' – ' + hmTz(it.arr, tz1)} onClose={nav.pop}
+   sub={fmtDur(it.dur) + ' · ' + (it.xfers ? MG.tf('{0}× přestup', it.xfers) : MG.tf('přímo'))}
+   actions={<button className="ib" title="Na mapě" aria-label="Na mapě" onClick={map}><Ic n="fa-map" /></button>} />
+  <button className="btn pink wide" onClick={map}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button>
+  {leave ? <div className="leave"><Ic n="fa-person-walking" /><span>Vyjděte v <b>{hmTz(leave, tz0)}</b>{mIn >= 0 && mIn < 120 ? (mIn === 0 ? ' – teď' : ' – za ' + mIn + ' min') : ''}</span></div> : null}
+  <EuDetail it={it} />
+  <EuCredit />
  </div>;
 }
 
@@ -51,7 +71,7 @@ export function EuResults({r, busy, onMore}) {
  if (!r) return null;
  return <div className="results eu-res">
   <div className="eu-note"><Ic n="fa-earth-europe" /> Cesta mimo ČR – spojení z evropských jízdních řádů</div>
-  {r.its.length ? <div className="list">{r.its.map(it => <EuCard key={it.key} it={it} />)}</div> : <Empty icon="fa-route" title="Spojení nenalezeno">Zkus jiný čas nebo bližší místo.</Empty>}
+  {r.its.length ? <div className="list">{r.its.map(it => <EuCard key={it.key} it={it} from={r.from} to={r.to} />)}</div> : <Empty icon="fa-route" title="Spojení nenalezeno">Zkus jiný čas nebo bližší místo.</Empty>}
   {r.next ? <button className="more-btn" disabled={busy} onClick={() => onMore(r.next)}>{busy ? <span className="spin" /> : <Ic n="fa-angles-down" />} Další spoje</button> : null}
   <EuCredit />
  </div>;

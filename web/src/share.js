@@ -25,17 +25,21 @@ export function parseShare(s) {
  try { const o = JSON.parse(unb64(s)); return o && o.v === 1 && o.f && o.t && Array.isArray(o.r) && o.r.length ? o : null; } catch (_) { return null; }
 }
 
-/* „linkou 201“, „vlakem R 506“, „metrem B“ */
-const byLine = L => (L.k === 'vlak' ? 'vlakem ' : L.k === 'metro' ? 'metrem ' : L.k === 'lan' ? 'lanovkou ' : L.k === 'lod' ? 'lodí ' : 'linkou ') + D.lineText(L);
+/* texty sdílení jako celé věty se zástupnými místy {n} – překládají se v jazyce aplikace (i18n.js → MG.t) */
+const T = s => (MG.t ? MG.t(s) : s);
+const fmt = (s, ...a) => T(s).replace(/\{(\d+)\}/g, (x, n) => a[n] != null ? a[n] : x);
+/* „Jedu linkou 201 z …“, „vlakem R 506“, „metrem B“ */
+const goTpl = L => L.k === 'vlak' ? 'Jedu vlakem {0} z {1}{2} v {3}.' : L.k === 'metro' ? 'Jedu metrem {0} z {1}{2} v {3}.' : L.k === 'lan' ? 'Jedu lanovkou {0} z {1}{2} v {3}.' : L.k === 'lod' ? 'Jedu lodí {0} z {1}{2} v {3}.' : 'Jedu linkou {0} z {1}{2} v {3}.';
 
 /* „Jedu vlakem S9 z Opava východ v 15:42. V Ostrava-Třebovice budu v 16:10 (zpoždění 3 min).“ */
 export function shareText(R, c) {
  const rides = c.legs.filter(l => !l.walk), lv = C.connLive(R, c);
  const r0 = rides[0], rN = rides[rides.length - 1], dN = lv[lv.length - 1] && lv[lv.length - 1].x && lv[lv.length - 1].x.d >= 1 ? Math.round(lv[lv.length - 1].x.d) : 0;
  const L0 = D.ln.get(r0.p.l), tDep = C.legTimes(R, r0).dep, tArr = C.legTimes(R, rN).arr;
- return 'Jedu ' + byLine(L0) + ' z ' + D.stName(D.pl.get(r0.p.s[r0.bi]).st) + dayTxt(R.ymd, tDep) + ' v ' + MG.hm(tDep) + '. V ' + D.stName(D.pl.get(rN.p.s[rN.ai]).st) + ' budu v ' + MG.hm(tArr + dN) + (dN ? ' (zpoždění ' + dN + ' min)' : '') + '. Sleduj živě v mhdGO:';
+ return fmt(goTpl(L0), D.lineText(L0), D.stName(D.pl.get(r0.p.s[r0.bi]).st), dayTxt(R.ymd, tDep), MG.hm(tDep)) + ' '
+  + fmt(dN ? 'V {0} budu v {1} (zpoždění {2} min).' : 'V {0} budu v {1}.', D.stName(D.pl.get(rN.p.s[rN.ai]).st), MG.hm(tArr + dN), dN) + ' ' + T('Sleduj živě v mhdGO:');
 }
-const dayTxt = (ymd, t) => ymd === C.clk().ymd && t < 1440 ? '' : ' ' + new Date(msOf(ymd, t)).toLocaleDateString('cs-CZ', {timeZone: 'Europe/Prague', weekday: 'short', day: 'numeric', month: 'numeric'});
+const dayTxt = (ymd, t) => ymd === C.clk().ymd && t < 1440 ? '' : ' ' + new Date(msOf(ymd, t)).toLocaleDateString(MG.locale ? MG.locale() : 'cs-CZ', {timeZone: 'Europe/Prague', weekday: 'short', day: 'numeric', month: 'numeric'});
 const baseUrl = () => /^https?:$/.test(location.protocol) && !/claude|localhost|127\.0\.0\.1/.test(location.host) ? location.origin + location.pathname.replace(/[^/]*$/, '') : APP;
 async function send(text, url, done) {
  try {
@@ -53,7 +57,7 @@ async function sharePlace(p) {
  if (p.st != null && D.st.has(p.st)) return {...o, n: D.stName(p.st), s: p.st};
  let n = p.kind === 'me' ? null : p.kind === 'fav' ? (p.sub || null) : p.name;
  if (!n) n = await C.revAddr(+p.lat, +p.lon);
- if (!n) { const ns = await C.nearestStops(+p.lat, +p.lon, 1, 1500); n = ns.length ? 'poblíž zastávky ' + ns[0][1].name : 'místo na mapě'; }
+ if (!n) { const ns = await C.nearestStops(+p.lat, +p.lon, 1, 1500); n = ns.length ? fmt('poblíž zastávky {0}', ns[0][1].name) : T('místo na mapě'); }
  return {...o, n};
 }
 export async function shareSearch(S, R) {
@@ -64,7 +68,7 @@ export async function shareSearch(S, R) {
  const ymd = R ? R.ymd : S.when ? S.when.ymd : C.clk().ymd, tm = R && R.qt != null ? R.qt : S.when ? S.when.t : Math.ceil(C.clk().m);
  const o = {v: 1, f, t, d: ymd, m: Math.round(tm)};
  const url = baseUrl() + '?hledat=' + b64(JSON.stringify(o));
- const text = 'Spojení ' + f.n + ' → ' + t.n + ',' + dayTxt(ymd, tm) + ' odjezd od ' + MG.hm(tm) + '. Podívej se v mhdGO:';
+ const text = fmt('Spojení {0} → {1},{2} odjezd od {3}.', f.n, t.n, dayTxt(ymd, tm), MG.hm(tm)) + ' ' + T('Podívej se v mhdGO:');
  await send(text, url, 'Odkaz na hledání zkopírován');
 }
 export function parseSearchShare(s) {
@@ -76,7 +80,7 @@ export function openSearchShared(o, nav) {
  const c = C.clk(), past = o.d < c.ymd || (o.d === c.ymd && (o.m || 0) < c.m - 15);
  nav.setSearch(s => ({...s, mode: 'conn', from: pt(o.f), to: pt(o.t), when: past || !o.d ? null : {ymd: o.d, t: o.m || 0}, res: null, sel: 0, filt: {}, walkOnly: false, pick: null, shared: false, go: Date.now()}));
  nav.setTab('search');
- if (past) MG.toast && MG.toast('Sdílené hledání bylo na ' + MG.hm(o.m || 0) + ' – ukazuji spojení od teď', 4500);
+ if (past) MG.toast && MG.toast(fmt('Sdílené hledání bylo na {0} – ukazuji spojení od teď', MG.hm(o.m || 0)), 4500);
 }
 
 export async function shareConn(R, c) {

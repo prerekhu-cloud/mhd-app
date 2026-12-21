@@ -88,7 +88,7 @@ export default function StopBoard({g, near: nearMode}) {
  const wx = MG.app.wx;
  return <div className="page board">
   <PageHead eyebrow="Odjezdy ze zastávky" title={s.name} icon={<Ic n="fa-location-dot" />} onClose={nav.pop}
-   sub={(D.okresy[s.ok] ? 'okres ' + D.okresy[s.ok].name : '') + (dist != null ? ' · ' + fmtDist(dist) + (dist <= 3000 ? ' · pěšky ' + walkMin(dist) + ' min' : '') : '')}
+   sub={(D.okresy[s.ok] ? MG.tf('okres {0}', D.okresy[s.ok].name) : '') + (dist != null ? ' · ' + fmtDist(dist) + (dist <= 3000 ? ' · ' + MG.tf('pěšky {0} min', walkMin(dist)) : '') : '')}
    actions={<>
     <button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({stop: stop})}><Ic n="fa-map-location-dot" /></button>
     <button className={'ib' + (isFav ? ' on' : '')} title="Uložit do Mých míst" aria-label="Uložit" onClick={() => { if (isFav) C.saveFavs(C.favs().filter(f => f.st !== stop)); else C.addFav({name: s.name, lat: s.lat, lon: s.lon, st: stop, icon: 'fa-bus-simple'}, s.name); }}><Ic n="fa-star" s={isFav ? 'solid' : 'regular'} /></button>

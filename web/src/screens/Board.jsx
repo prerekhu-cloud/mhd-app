@@ -61,7 +61,10 @@ export default function Board({sec}) {
   </section>; })}
   {app ? <div className="card brd-hint">
    <b><Ic n="fa-mobile-screen" /> Widgety na ploše</b>
-   <p>Podržte prst na volném místě plochy → <i>Widgety</i> → <i>mhdGO</i> a přetáhněte na plochu <i>Oblíbené linky</i>, <i>Odjezdy z okolí</i> nebo <i>Oblíbené trasy</i>. Velikost widgetu jde změnit podržením.</p>
+   {/* celé věty bez vložených značek – každá se přeloží vcelku */}
+   <p>Podržte prst na volném místě plochy a zvolte Widgety → mhdGO.</p>
+   <p>Na plochu přetáhněte Oblíbené linky, Odjezdy z okolí nebo Oblíbené trasy.</p>
+   <p>Velikost widgetu jde změnit podržením.</p>
    <p>Widgety ukazují odjezdy podle jízdního řádu na 30 hodin dopředu; obnoví se pokaždé, když otevřete mhdGO.</p>
   </div> : hint ? <div className="card brd-hint">
    <b><Ic n="fa-mobile-screen" /> Widgety na plochu telefonu</b>

@@ -38,10 +38,12 @@ function Hero() {
  const nav = useNav(); useNow(1000); useMGEvent('wx');
  const p = MG.pragueParts(MG.now()), w = MG.app.wx, town = useMyTown();
  const dow = DOW[new Date(p.ymd + 'T12:00:00Z').getUTCDay()];
+ /* v jiném jazyce den a datum podle Intl (česky beze změny) */
+ const dl = MG.lang && MG.lang !== 'cs' ? MG.dayFmt(p.ymd, {weekday: 'long', day: 'numeric', month: 'numeric'}) : null;
  return <section className="hero" aria-label="Kam jedete?">
-  <div className="hero-mini"><span>{dow} {p.d}. {p.mo}.</span><b>{p.h}:{MG.pad(p.mi)}</b>{town ? <span className="hero-town"><Ic n="fa-location-dot" /> {town}</span> : null}{w ? <button onClick={() => nav.open('wx')} style={{color: 'inherit', letterSpacing: 'inherit', fontSize: 'inherit'}}><Ic n={w.ic} /> {w.t} °C</button> : null}</div>
+  <div className="hero-mini">{dl ? <span className="notranslate">{dl}</span> : <span>{dow} {p.d}. {p.mo}.</span>}<b>{p.h}:{MG.pad(p.mi)}</b>{town ? <span className="hero-town"><Ic n="fa-location-dot" /> {town}</span> : null}{w ? <button onClick={() => nav.open('wx')} style={{color: 'inherit', letterSpacing: 'inherit', fontSize: 'inherit'}}><Ic n={w.ic} /> {w.t} °C</button> : null}</div>
   <div className="hero-top">
-   <span>{dow} {p.d}. {p.mo}.</span>{town ? <span className="hero-town"><Ic n="fa-location-dot" /> {town}</span> : null}
+   {dl ? <span className="notranslate">{dl}</span> : <span>{dow} {p.d}. {p.mo}.</span>}{town ? <span className="hero-town"><Ic n="fa-location-dot" /> {town}</span> : null}
    <button className="hero-arrow" onClick={() => nav.setTab('search')} aria-label="Hledat spojení" title="Hledat spojení"><Arrow /></button>
   </div>
   <SplitText text={greet()} tag="div" className="hero-hi" delay={35} duration={.7} effect="rise" textAlign="left" trigger="load" />

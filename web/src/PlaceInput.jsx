@@ -6,6 +6,10 @@ import {D, C, MG, stIcon, geo} from './core.js';
 import {Ic, LineBadge} from './ui.jsx';
 import {useDebounced} from './hooks.js';
 import {findTowns} from './towns.js';
+import {t} from './i18n.js';
+/* zobrazený název místa v poli: „Moje poloha“ v jazyce aplikace */
+const nmOf = v => v ? (v.kind === 'me' || v.name === 'Moje poloha' ? t('Moje poloha') : v.name) : '';
+const meHit = f => 'moje poloha'.startsWith(f) || MG.fold(t('Moje poloha')).startsWith(f);
 
 const refOf = (opt) => opt.near && isFinite(opt.near.lat) ? opt.near : geo.me;
 export async function suggestPlaces(q, opt) {
@@ -17,7 +21,7 @@ export async function suggestPlaces(q, opt) {
   if (ref) for (const [d, s] of await C.nearestStops(ref.lat, ref.lon, 4, 1200)) out.push({kind: 'stop', name: s.name, sub: 'poblíž', lat: s.lat, lon: s.lon, st: s.g, ok: s.ok, m: s.m, d});
   return out;
  }
- if (opt.me && 'moje poloha'.startsWith(f)) out.push({kind: 'me', name: 'Moje poloha', sub: 'aktuální poloha'});
+ if (opt.me && meHit(f)) out.push({kind: 'me', name: 'Moje poloha', sub: 'aktuální poloha'});
  for (const x of F) if (MG.fold(x.label + ' ' + x.name).includes(f)) out.push({kind: 'fav', icon: x.icon, name: x.label, sub: x.name, lat: x.lat, lon: x.lon, st: x.st});
  /* obec nebo část obce nahoru (víc zastávek = větší výběr spojení), když název obce sedí na začátek dotazu */
  if (f.length >= 3 && !/\d/.test(f) && !opt.noTowns) {
@@ -25,19 +29,34 @@ export async function suggestPlaces(q, opt) {
   for (const t of (await findTowns(q, 6, ref)).filter(t => t.n >= 2 && (t.f.startsWith(f.replace(/,.*$/, '').trim()) || (t.kind === 'part' && words.every(w => (t.f + ' ' + t.ft).includes(w))))).slice(0, 2))
    out.push(townItem(t));
  }
- for (const s of await C.findStops(q, 7, ref || undefined)) out.push({kind: 'stop', name: s.name, sub: D.okresy[s.ok] ? 'okres ' + D.okresy[s.ok].name : '', lat: s.lat, lon: s.lon, st: s.g, ok: s.ok, m: s.m, d: dd(s)});
+ for (const s of await C.findStops(q, 7, ref || undefined)) out.push({kind: 'stop', name: s.name, sub: D.okresy[s.ok] ? MG.tf('okres {0}', D.okresy[s.ok].name) : '', lat: s.lat, lon: s.lon, st: s.g, ok: s.ok, m: s.m, d: dd(s)});
  return out;
 }
 /* obec / část obce jako místo: cesta vede z (do) kterékoli její zastávky */
 const townItem = t => ({kind: t.kind, name: t.kind === 'part' ? t.town + ', ' + t.name : t.name, town: t.kind === 'part' ? t.town : t.name, part: t.kind === 'part' ? t.name : '', lat: t.lat, lon: t.lon, ok: t.ok,
- sub: (t.kind === 'part' ? 'část obce ' + t.town : 'obec' + (D.okresy[t.ok] ? ', okres ' + D.okresy[t.ok].name : '')) + ' · ' + t.n + ' ' + (t.n < 5 ? 'zastávky' : 'zastávek')});
+ sub: (t.kind === 'part' ? MG.tf('část obce {0}', t.town) : MG.tf('obec') + (D.okresy[t.ok] ? ', ' + MG.tf('okres {0}', D.okresy[t.ok].name) : '')) + ' · ' + t.n + ' ' + MG.tf(t.n < 5 ? 'zastávky' : 'zastávek')});
 /* obce a části obcí (počasí) */
 export async function suggestTowns(q, opt) {
  opt = opt || {}; const out = [], ref = refOf(opt);
- if (opt.me && (!q || 'moje poloha'.startsWith(MG.fold(q)))) out.push({kind: 'me', name: 'Moje poloha', sub: geo.me ? 'aktuální poloha' : 'zjistit polohu'});
+ if (opt.me && (!q || meHit(MG.fold(q)))) out.push({kind: 'me', name: 'Moje poloha', sub: geo.me ? 'aktuální poloha' : 'zjistit polohu'});
  if (!q) return out;
- for (const t of await findTowns(q, 8, ref)) out.push({kind: t.kind, name: t.name, town: t.kind === 'part' ? t.town : t.name, sub: t.kind === 'part' ? 'část obce ' + t.town : D.okresy[t.ok] ? 'okres ' + D.okresy[t.ok].name : 'obec', lat: t.lat, lon: t.lon});
+ for (const t of await findTowns(q, 8, ref)) out.push({kind: t.kind, name: t.name, town: t.kind === 'part' ? t.town : t.name, sub: t.kind === 'part' ? MG.tf('část obce {0}', t.town) : D.okresy[t.ok] ? MG.tf('okres {0}', D.okresy[t.ok].name) : MG.tf('obec'), lat: t.lat, lon: t.lon});
  return out;
+}
+/* obce kdekoli v Evropě (počasí): města, vesnice a jejich části z Photonu (při psaní), po potvrzení i z Nominatimu.
+   Obce z místního seznamu ČR zůstávají nahoře a neopakují se */
+export async function suggestWorldTowns(q, have, opt) {
+ const ref = refOf(opt || {}), live = !(opt && opt.submit);
+ const r = await C.geocode(q, 8, ref || undefined, live).catch(() => []);
+ if (r.failed) return r;
+ const seen = new Set((have || []).filter(x => x.lat != null).map(x => MG.fold(x.town || x.name) + '|' + Math.round(x.lat * 20) + '|' + Math.round(x.lon * 20))), out = [];
+ for (const x of r) {
+  if (live && x.what !== 'obec' && x.what !== 'část obce') continue;
+  const k = MG.fold(x.name) + '|' + Math.round(x.lat * 20) + '|' + Math.round(x.lon * 20);
+  if (seen.has(k)) continue; seen.add(k);
+  out.push({kind: x.what === 'část obce' ? 'part' : 'town', world: 1, name: x.name, town: x.name, part: '', sub: x.sub || '', lat: x.lat, lon: x.lon});
+ }
+ return out.slice(0, 6);
 }
 const lg = d => d == null ? 0 : Math.log10(1 + d / 1500);
 /* instituce a ulice z místního rejstříku (data/mista, z OSM po okresech) – hned, bez čekání na internet */
@@ -117,7 +136,7 @@ export function SugList({items, onPick, hi, foot}) {
 
 /* pole s našeptávačem; value = vybrané místo {name, lat, lon, st?} */
 export default function PlaceInput({value, onPick, placeholder, icon, me, autoFocus, onClear, onEnterEmpty, className, near, towns, go}) {
- const [text, setText] = useState(value ? value.name : '');
+ const [text, setText] = useState(nmOf(value));
  const [focus, setFocus] = useState(false);
  useEffect(() => () => document.body.classList.remove('kb'), []);   /* lišta zpět i když pole zmizí během psaní */
  const [items, setItems] = useState([]);
@@ -127,13 +146,28 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
  textNow.current = text;
  const focusNow = useRef(false); focusNow.current = focus;
  /* „Moje poloha“ se při psaní nepřepisuje novou polohou */
- useEffect(() => { if (focusNow.current && value && value.kind === 'me') return; setText(value ? value.name : ''); }, [value && value.name, value && value.lat]);
+ useEffect(() => { if (focusNow.current && value && value.kind === 'me') return; setText(nmOf(value)); }, [value && value.name, value && value.lat]);
+ /* po změně jazyka přepsat „Moje poloha“ v poli */
+ useEffect(() => { const f = () => { if (!focusNow.current && value && value.kind === 'me') setText(nmOf(value)); }; window.addEventListener('mhdgo-lang', f); return () => window.removeEventListener('mhdgo-lang', f); }, [value]);
  useEffect(() => { if (autoFocus && inp.current) setTimeout(() => inp.current && inp.current.focus(), 250); }, [autoFocus]);
  useEffect(() => {
   if (!focus) return; const my = ++seq.current;
   const v = q.trim();
-  if (towns) { suggestTowns(value && v === value.name ? '' : v, {me, near}).then(r => { if (my === seq.current) { setItems(r); setHi(-1); } }); return; }
-  if (value && v === value.name) { suggestPlaces('', {me, near}).then(r => my === seq.current && setItems(r)); return; }
+  if (towns) {
+   const tq = value && v === nmOf(value) ? '' : v;
+   suggestTowns(tq, {me, near}).then(async r => {
+    if (my !== seq.current) return; setItems(r); setHi(-1);
+    if (tq.length < 3) return;
+    /* svět: až po chvilce klidu při psaní – šetří dotazy */
+    await new Promise(res => setTimeout(res, 160)); if (my !== seq.current) return;
+    setAst('load');
+    const w = await suggestWorldTowns(tq, r, {near}); if (my !== seq.current) return;
+    setAst(w.failed && !r.filter(x => x.kind !== 'me').length ? 'fail' : '');
+    if (!w.failed && w.length) setItems(x => x.concat(w));
+   });
+   return;
+  }
+  if (value && v === nmOf(value)) { suggestPlaces('', {me, near}).then(r => my === seq.current && setItems(r)); return; }
   setAst('');
   Promise.all([suggestPlaces(v, {me, near}), v.length >= 2 ? localAddr(v, {near}) : []]).then(async ([r, loc]) => {
    if (my !== seq.current) return; setItems(mergeAddr(r, loc, /\d|,/.test(v))); setHi(-1);
@@ -151,7 +185,7 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
  /* Enter nebo lupa: vybraná / první položka, jinak dohledat adresu.
     Adresy chodí z internetu později než zastávky – když ještě nedorazily, počkat na ně (jinak by se vybrala zastávka) */
  const submit = async () => {
-  if (value && text === value.name && !(focus && hi >= 0)) { pick(value); return; }
+  if (value && text === nmOf(value) && !(focus && hi >= 0)) { pick(value); return; }
   const v = text.trim();
   if (!towns && hi < 0 && v.length >= 3 && addrFor.current !== v) {
    const my = ++sub.current, num = /\d/.test(v);
@@ -177,6 +211,7 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
   }
   const r = focus ? items[hi >= 0 ? hi : 0] : null;
   if (r) pick(r);
+  else if (towns && text.trim().length >= 2) suggestWorldTowns(text.trim(), [], {near, submit: 1}).then(w => { if (w[0]) pick(w[0]); else MG.toast && MG.toast(w.failed ? 'Místa teď nejdou načíst – zkontrolujte připojení.' : 'Obec jsem nenašel.', 3000); });
   else if (towns) MG.toast && MG.toast('Obec jsem nenašel.', 3000);
   else if (text.trim().length >= 3) suggestAddr(text.trim(), {near}).then(ad => { if (ad[0]) pick(ad[0]); else MG.toast && MG.toast(ad.failed ? 'Adresy teď nejdou načíst – zkontrolujte připojení.' : 'Místo jsem nenašel – zkuste upřesnit (ulice, číslo, obec).', 4000); });
   else if (!text.trim() && go) inp.current && inp.current.focus();
@@ -184,7 +219,7 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
  };
  const pick = async (r) => {
   if (r.kind === 'me') { const p = await C.mePoint(); if (!p) { MG.toast && MG.toast('Poloha není dostupná'); return; } r = p; }
-  setFocus(false); setText(r.name); inp.current && inp.current.blur(); onPick(r);
+  setFocus(false); setText(nmOf(r)); inp.current && inp.current.blur(); onPick(r);
  };
  return <div className={'pin' + (focus ? ' focus' : '') + (className ? ' ' + className : '')}>
   <div className="pin-row">
@@ -192,8 +227,8 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
    <input ref={inp} value={text} placeholder={placeholder} autoComplete="off" enterKeyHint="search"
     onFocus={() => { setFocus(true); if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('kb');
      /* klepnutí na pole s „Moje poloha“: text pryč, rovnou se píše (Moje poloha zůstane první v nabídce) */
-     if (value && value.kind === 'me' && text === value.name) setText(''); }}
-    onBlur={() => { setTimeout(() => { setFocus(false); if (!textNow.current.trim() && value) setText(value.name); }, 160); document.body.classList.remove('kb'); }}
+     if (value && value.kind === 'me' && text === nmOf(value)) setText(''); }}
+    onBlur={() => { setTimeout(() => { setFocus(false); if (!textNow.current.trim() && value) setText(nmOf(value)); }, 160); document.body.classList.remove('kb'); }}
     onChange={e => { setText(e.target.value); }}
     onKeyDown={e => {
      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(0, Math.min(items.length - 1, h + (e.key === 'ArrowDown' ? 1 : -1)))); }
@@ -204,7 +239,7 @@ export default function PlaceInput({value, onPick, placeholder, icon, me, autoFo
    {me ? <button className="ib sm" onPointerDown={e => e.preventDefault()} onClick={() => pick({kind: 'me'})} title="Moje poloha" aria-label="Moje poloha"><Ic n="fa-location-crosshairs" /></button> : null}
    {go ? <button className="pin-go" onPointerDown={e => e.preventDefault()} onClick={submit} title="Hledat spojení" aria-label="Hledat spojení"><Ic n="fa-magnifying-glass" /></button> : null}
   </div>
-  {focus && items.length ? <SugList items={items} onPick={pick} hi={hi} foot={ast === 'load' ? 'Hledám adresy…' : ast === 'fail' ? 'Adresy teď nejdou načíst – zkontrolujte připojení.' : ''} />
-   : focus && text.trim().length > 1 ? <div className="sug"><div className="sg-empty">{ast === 'fail' ? 'Adresy teď nejdou načíst – zkontrolujte připojení.' : ast === 'load' || text.trim() !== q.trim() ? 'Hledám…' : 'Nic jsem nenašel – zkuste upřesnit (ulice, číslo, obec).'}</div></div> : null}
+  {focus && items.length ? <SugList items={items} onPick={pick} hi={hi} foot={ast === 'load' ? (towns ? 'Hledám místa…' : 'Hledám adresy…') : ast === 'fail' ? (towns ? 'Místa teď nejdou načíst – zkontrolujte připojení.' : 'Adresy teď nejdou načíst – zkontrolujte připojení.') : ''} />
+   : focus && text.trim().length > 1 ? <div className="sug"><div className="sg-empty">{ast === 'fail' ? (towns ? 'Místa teď nejdou načíst – zkontrolujte připojení.' : 'Adresy teď nejdou načíst – zkontrolujte připojení.') : ast === 'load' || text.trim() !== q.trim() ? 'Hledám…' : 'Nic jsem nenašel – zkuste upřesnit (ulice, číslo, obec).'}</div></div> : null}
  </div>;
 }

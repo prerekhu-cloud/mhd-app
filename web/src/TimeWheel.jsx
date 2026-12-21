@@ -34,7 +34,7 @@ export function TimeSheet({open, onClose, when, onSet, title, action}) {
   for (let i = 0; i < 60; i++) {
    const y = MG.ymdAdd(now.ymd, i); if (y > last) break;
    const dt = new Date(y + 'T12:00:00Z');
-   out.push([y, i === 0 ? 'Dnes' : i === 1 ? 'Zítra' : DOW[dt.getUTCDay()] + ' ' + dt.getUTCDate() + '. ' + (dt.getUTCMonth() + 1) + '.']);
+   out.push([y, i === 0 ? 'Dnes' : i === 1 ? 'Zítra' : MG.lang && MG.lang !== 'cs' ? MG.dayFmt(y, {weekday: 'short', day: 'numeric', month: 'numeric'}) : DOW[dt.getUTCDay()] + ' ' + dt.getUTCDate() + '. ' + (dt.getUTCMonth() + 1) + '.']);
   }
   return out.length ? out : [[now.ymd, 'Dnes']];
  }, [open, now.ymd]);

@@ -163,7 +163,7 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
     try {
      m.addSource(sid, {type: 'model', models});
      m.addLayer({id: sid, type: 'model', source: sid, slot: 'middle', paint: {'model-scale': rideScale, 'model-cast-shadows': true, 'model-emissive-strength': ['interpolate', ['linear'], ['measure-light', 'brightness'], .1, .5, .3, 0]}});
-    } catch (e) { console.warn('zdroj modelů nejde', e); m._noModelSrc = true; try { m.getSource(sid) && m.removeSource(sid); } catch (_) {} return false; }
+    } catch (e) { console.warn('model source', e); m._noModelSrc = true; try { m.getSource(sid) && m.removeSource(sid); } catch (_) {} return false; }
     rideM = {sig, sid, ent}; return true;
    };
    /* poses[i] = [lat, lon, natočení, model] */

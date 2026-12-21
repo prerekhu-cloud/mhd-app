@@ -10,7 +10,7 @@ import {CarrierBtn, TripSheet} from './Trip.jsx';
 import {shareConn} from '../share.js';
 import {loadDisrupt, disruptFor} from '../disrupt.js';
 
-const czMid = n => !n ? 'bez mezizastávek' : n + (n === 1 ? ' mezizastávka' : n < 5 ? ' mezizastávky' : ' mezizastávek');
+const czMid = n => !n ? MG.tf('bez mezizastávek') : MG.tf(n === 1 ? '{0} mezizastávka' : n < 5 ? '{0} mezizastávky' : '{0} mezizastávek', n);
 
 /* skutečné pěší úseky (Valhalla po chodnících, 1,1 m/s): na první zastávku, přestupy, do cíle */
 function useRealWalks(S, c) {
@@ -50,7 +50,7 @@ export default function ConnDetail({i}) {
  let prev = null, walkBetween = 0;
  return <div className="page conn">
   <PageHead eyebrow={S.from.name + ' → ' + S.to.name} title={MG.hm(dep) + ' – ' + MG.hm(arr)} onClose={nav.pop}
-   sub={fmtDur(arr - dep) + ' · ' + (nX(lv) ? nX(lv) + '× přestup' : 'přímo') + (c.shifted ? ' · upraveno' : '')}
+   sub={fmtDur(arr - dep) + ' · ' + (nX(lv) ? MG.tf('{0}× přestup', nX(lv)) : MG.tf('přímo')) + (c.shifted ? ' · ' + MG.tf('upraveno') : '')}
    actions={<><button className="ib" title="Sdílet cestu" aria-label="Sdílet cestu" onClick={() => shareConn(R, c)}><Ic n="fa-share-nodes" /></button><BellBtn R={R} c={c} className="big" /><button className="ib" title="Na mapě" aria-label="Na mapě" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map" /></button></>} />
   {S.shared ? (() => { const xN = lv[lv.length - 1] && lv[lv.length - 1].x, dN = xN && xN.d >= 1 ? Math.round(xN.d) : 0, lr = rides[rides.length - 1]; return <div className="shared-b"><Ic n="fa-share-nodes" /><span>Sdílená cesta · příjezd do <b>{D.stName(D.pl.get(lr.p.s[lr.ai]).st)}</b> v <b>{MG.hm(arr + dN)}</b>{dN ? ' (zpoždění ' + dN + ' min)' : xN ? ' · včas' : ''}</span></div>; })() : null}
   <button className="btn pink wide" onClick={() => nav.openMap({conn: true})}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button>

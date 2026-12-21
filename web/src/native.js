@@ -115,8 +115,9 @@ export function nativeAlertSet(a, alertText, delays) {
  const dl = delays || a.legs.map(() => null), out = [], now = Date.now(), sh = i => Math.max(0, Math.round(dl[i] || 0)) * 6e4;
  const add = (at, when, until, loud, leg, kind) => {
   if (!(at > now + 5000) || until < now || out.some(o => Math.abs(o.at - at) < 30000)) return;
-  const s = alertText(a, at + 1000, dl), d = dl[leg] != null ? Math.round(dl[leg]) : null, st = d == null ? '' : d <= 0 ? ' · včas' : ' · zpoždění ' + d + ' min';
-  const title = (kind === 'dep' ? (leg ? 'Přestup – odjezd ' : 'Odjezd ') : leg < a.legs.length - 1 ? 'Přestup ' : 'Výstup ') + hmP(when) + st;
+  const T = (k, x) => (MG.t ? MG.t(k) : k).replace('{0}', x);
+  const s = alertText(a, at + 1000, dl), d = dl[leg] != null ? Math.round(dl[leg]) : null, st = d == null ? '' : d <= 0 ? ' · ' + T('včas') : ' · ' + T('zpoždění {0} min', d);
+  const title = T(kind === 'dep' ? (leg ? 'Přestup – odjezd {0}' : 'Odjezd {0}') : leg < a.legs.length - 1 ? 'Přestup {0}' : 'Výstup {0}', hmP(when)) + st;
   out.push({at, when, until, title, body: s.body, loud: !!loud});
  };
  const g0 = a.legs[0];

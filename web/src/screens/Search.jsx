@@ -26,10 +26,10 @@ export function connSummary(res, c, lv) {
  for (let k = 1; k < lv.length; k++) { if (lv[k].guar && lv[k].guar.t === 4) continue;   /* vůz pokračuje jako další linka – žádný přestup */
   const w = walks[k - 1] || 0; xw += w; xt += Math.max(0, lv[k].t.dep - lv[k - 1].t.arr - w); }
  const out = [];
- if (toStop > 0) out.push(toStop + ' min na zastávku');
+ if (toStop > 0) out.push(MG.tf('{0} min na zastávku', toStop));
  xw = Math.round(xw); xt = Math.round(xt);
- if (nX(lv)) out.push(xw > 0 ? xw + ' min na přestup' + (xt > 0 ? ' + ' + xt + ' min čekání' : '') : xt > 0 ? xt + ' min čekání na přestup' : 'přestup ihned');
- if (c.egress > 0) out.push(c.egress + ' min do cíle');
+ if (nX(lv)) out.push(xw > 0 ? (xt > 0 ? MG.tf('{0} min na přestup + {1} min čekání', xw, xt) : MG.tf('{0} min na přestup', xw)) : xt > 0 ? MG.tf('{0} min čekání na přestup', xt) : MG.tf('přestup ihned'));
+ if (c.egress > 0) out.push(MG.tf('{0} min do cíle', c.egress));
  return out.join(' • ');
 }
 /* historie hledání: posledních 10 dotazů i s časem */
@@ -76,7 +76,7 @@ export function ConnCard({res, c, onClick, sel}) {
  return <div role="button" tabIndex={0} className={'ccard' + (sel ? ' sel' : '') + (risk ? ' risk' : '')} onClick={onClick} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}>
   <div className="cc-top">
    <div className="cc-t">{tag ? <small className="cc-tag">{tag}</small> : null}<b>{MG.hm(dep + d0)}</b><i>–</i><b>{MG.hm(arr + dN)}</b></div>
-   <div className="cc-d"><b>{fmtDur(arr + dN - dep - d0)}</b><small>{nX(lv) ? nX(lv) + '× přestup' : 'přímo'}</small></div>
+   <div className="cc-d"><b>{fmtDur(arr + dN - dep - d0)}</b><small>{nX(lv) ? MG.tf('{0}× přestup', nX(lv)) : 'přímo'}</small></div>
   </div>
   <div className="cc-legs">
    {lv.map((x, i) => <div key={i} className="cc-leg">

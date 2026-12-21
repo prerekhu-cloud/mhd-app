@@ -21,7 +21,7 @@ export const isFavLine = (L) => favLines().some(f => f.li === L.i || (String(f.n
 export const toggleFavLine = (L) => {
  const F = favLines(), i = F.findIndex(f => f.li === L.i || (String(f.n) === String(L.n) && f.k === L.k && (f.city || '') === (L.city || '')));
  if (i >= 0) { F.splice(i, 1); saveL(F); MG.toast && MG.toast('Linka odebrána z oblíbených'); return false; }
- F.push({id: 'L' + L.i, li: L.i, n: String(L.n), k: L.k, city: L.city || '', sys: L.sys || ''}); saveL(F); MG.toast && MG.toast('Linka ' + D.lineText(L) + ' je v oblíbených'); return true;
+ F.push({id: 'L' + L.i, li: L.i, n: String(L.n), k: L.k, city: L.city || '', sys: L.sys || ''}); saveL(F); MG.toast && MG.toast(MG.tf('Linka {0} je v oblíbených', D.lineText(L))); return true;
 };
 const ptOf = p => p ? {name: p.name, lat: +(+p.lat).toFixed(6), lon: +(+p.lon).toFixed(6), st: p.st, kind: p.kind === 'me' ? 'me' : p.kind} : null;
 export const connKey = (a, b) => (a && a.kind === 'me' ? 'me' : a ? a.name : '') + '→' + (b ? b.name : '');

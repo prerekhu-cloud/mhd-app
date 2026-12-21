@@ -214,6 +214,9 @@
   '- Odjezdy, spojení, zpoždění, pěší trasy a počasí nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Dobu chůze (na zastávku, při přestupu i do cíle) uváděj přesně tak, jak ji vrátil nástroj (minutes, walk_min), nepřepočítávej ji ani neodhaduj – aplikace ukazuje stejná čísla.\n' +
   '- Jízdní řády jsou z CIS JŘ. Živé zpoždění je známé jen u spojů, které už jedou; delay_estimated znamená odhad z polohy vozidla – uváděj ho s „asi“ nebo „~“. U spojů bez živých dat neříkej, že jedou včas, ale že jedou podle jízdního řádu.\n' +
+  '- Formát odpovědi: začni rovnou odpovědí – bez úvodních frází („rád pomohu“, „podívám se“, „zde jsou spojení“) a bez opakování otázky. Celkem nejvýš asi 70 slov.\n' +
+  '- Spojení: nejvýš 3 možnosti, každá na JEDEN řádek odrážky ve tvaru „**12:44** trolejbus 202 z Nemocnice → **12:50** Divadlo · 9 min pěšky na zastávku“ (u přestupu „· přestup Náměstí na 205“). Pod ně nejvýš jednu krátkou větu s doporučením (která je nejlepší a proč). Pod odpovědí aplikace sama ukáže tlačítko, které spojení otevře – neptej se proto na konci, jestli chce uživatel detaily.\n' +
+  '- Cestu jen pěšky zmiň jen tehdy, když je kratší nebo skoro stejně rychlá jako spojení. Nejbližší zastávky vypisuj jen na přímý dotaz.\n' +
   '- U spojení uveď, kdy vyrazit, odjezd a příjezd, linky a směr, přestupy a pěší úseky. Upozorni na transfer_at_risk. Když má jízda transfer_note, je to návaznost podle jízdního řádu (spoj počká, nebo vůz pokračuje jako další linka) – přestup neoznačuj jako ohrožený ani nenavazující a transfer_note zmiň.\n' +
   '- Jízdné, ceny jízdenek, tarify a nákup jízdenek neřešíš a nemáš o nich údaje. Na takovou otázku jednou větou odpověz, že jízdné mhdGO neuvádí a aktuální ceny a způsob nákupu jsou na webu dopravce nebo integrovaného systému kraje. Ceny nehledej, neodhaduj a neraď, kde nebo jak jízdenku koupit ani jak ji zaplatit.\n' +
   '- „Domů“, „Práce“ a podobné jsou uložená Moje místa – předej je nástrojům rovnou jako místo. „Odsud“ nebo „moje poloha“ je aktuální poloha uživatele.\n' +
@@ -232,7 +235,7 @@
   if (cx.stop != null && D.st.get(cx.stop)) out.push('V aplikaci má otevřené odjezdy ze zastávky ' + D.st.get(cx.stop).name + '.');
   if (cx.conn && cx.conn.from && cx.conn.to) out.push('Naposledy hledal spojení ' + cx.conn.from.name + ' → ' + cx.conn.to.name + '.');
   const F = A.favs(); out.push(F.length ? 'Moje místa: ' + F.map(f => f.label + (f.name && f.name !== f.label ? ' (' + f.name + ')' : '')).join('; ') + '.' : 'Moje místa: zatím žádná.');
-  if (MG.lang && MG.lang !== 'cs') out.push('Uživatel má aplikaci v jazyce ' + (MG.langName ? MG.langName(MG.lang) : MG.lang) + ' (' + MG.lang + '). Odpovídej výhradně v tomto jazyce; názvy zastávek, linek a obcí ponech v češtině.');
+  if (MG.lang && MG.lang !== 'cs') out.push('Uživatel má aplikaci v jazyce ' + (MG.langName ? MG.langName(MG.lang) : MG.lang) + ' (' + MG.lang + '). Odpovídej výhradně v tomto jazyce, přirozeně a stručně jako rodilý mluvčí (stejný formát jednoho řádku na spojení); názvy zastávek, linek a obcí ponech v češtině.');
   if (D.core) out.push('Jízdní řády v aplikaci platí ' + D.core.d0 + ' až ' + MG.ymdAdd(D.core.d0, D.core.nd - 1) + '.');
   return '[Kontext z aplikace, doplněný automaticky]\n' + out.join('\n');
  }

@@ -49,34 +49,41 @@ export const buildLegs = (R, c) => c.legs.filter(l => !l.walk).map((l, i, rs) =>
  };
 });
 
-/* ---------- texty oznámení (stejné jako na serveru) ---------- */
+/* ---------- texty oznámení (stejné jako na serveru) ----------
+   šablony v češtině se překládají do jazyka aplikace (MG.t); server dostane překlady v poli tx */
+export const TXK = ['za {0} min odjezd', 'teď odjezd', 'za {0} min příjezd', 'teď příjezd', 'za {0} min přestup', 'teď přestup', 'za {0} min pokračuje jako {1}', 'teď pokračuje jako {1}',
+ 'včas', 'zpoždění {0} min', 'příjezd do cíle', 'pak {0}', 'Vlak', 'Lanovka', 'Loď', 'Oznámení mhdGO fungují', 'Upozornění na odjezd přijde i po zavření aplikace.'];
+export const txOf = () => { if (!MG.t || !MG.lang || MG.lang === 'cs') return undefined; const o = {}; for (const k of TXK) { const v = MG.t(k); if (v && v !== k) o[k] = v; } return o; };
+const T = (k, ...a) => (MG.t ? MG.t(k) : k).replace(/\{(\d+)\}/g, (x, n) => a[n] != null ? a[n] : x);
 const minOf = ms => Math.floor(ms / 60000);
-const stavTxt = d => d == null ? '' : d <= 0 ? 'včas' : 'zpoždění ' + d + ' min';
+const stavTxt = d => d == null ? '' : d <= 0 ? T('včas') : T('zpoždění {0} min', d);
 const nativeDl = new Map();
-const za = m => m <= 0 ? 'teď' : 'za ' + m + ' min';
+const zaT = (m, ph, x) => T((m <= 0 ? 'teď ' : 'za {0} min ') + ph, m, x);
 const tm = (ms, d) => hmOf(ms) + (d > 0 ? ' (+' + d + ')' : '');
 /* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
    „Bus 243 / 10:57 Opava, Nemocnice → 11:02 Opava, Východní nádraží / pak 201 / 11:04 … → 11:06 …“ */
 const legLine = (g, dd) => tm(g.dep, dd) + ' ' + g.from + ' → ' + tm(g.arr, dd) + ' ' + g.to;
-const nextLab = (g, nx) => (nx.kind !== g.kind ? nx.kind.toLowerCase() + ' ' : '') + nx.line;
+const kindT = k => k ? T(k) : '';
+const lowK = k => { const v = kindT(k); return v === k ? v.toLowerCase() : v; };   /* česky malým písmenem, v překladu jak je (Zug) */
+const nextLab = (g, nx) => (nx.kind !== g.kind ? lowK(nx.kind) + ' ' : '') + nx.line;
 export function alertText(a, now, delays) {
  const L = a.legs, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0), nowM = minOf(now);
  const multi = L.length > 1;
- const trip = i => { const g = L[i], nx = L[i + 1]; return g.kind + ' ' + g.line + '\n' + legLine(g, pos(d(i))) + (nx ? '\npak ' + nextLab(g, nx) + '\n' + legLine(nx, pos(d(i + 1))) : ''); };
+ const trip = i => { const g = L[i], nx = L[i + 1]; return kindT(g.kind) + ' ' + g.line + '\n' + legLine(g, pos(d(i))) + (nx ? '\n' + T('pak {0}', nextLab(g, nx)) + '\n' + legLine(nx, pos(d(i + 1))) : ''); };
  for (let i = 0; i < L.length; i++) {
   const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
-  const head = g.kind + ' ' + g.line;
+  const head = kindT(g.kind) + ' ' + g.line;
   if (nowM <= depM && !g.cont) {
    const m = depM - nowM;
-   return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: za(m) + ' odjezd' + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : head + '\n' + tm(g.dep, pos(di)) + ' ' + g.from + '\n' + tm(g.arr, pos(di)) + ' ' + g.to};
+   return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: zaT(m, 'odjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : head + '\n' + tm(g.dep, pos(di)) + ' ' + g.from + '\n' + tm(g.arr, pos(di)) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, nx = L[i + 1];
-   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: za(m) + (nx ? (nx.cont ? ' pokračuje jako ' + nextLab(g, nx) : ' přestup') : ' příjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : '→ ' + tm(g.arr, pos(di)) + ' ' + g.to};
+   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: (nx ? (nx.cont ? zaT(m, 'pokračuje jako {1}', nextLab(g, nx)) : zaT(m, 'přestup')) : zaT(m, 'příjezd')) + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : '→ ' + tm(g.arr, pos(di)) + ' ' + g.to};
   }
  }
  const g = L[L.length - 1];
- return {phase: 'cil', leg: L.length - 1, m: 0, title: 'příjezd do cíle', body: g.to};
+ return {phase: 'cil', leg: L.length - 1, m: 0, title: T('příjezd do cíle'), body: g.to};
 }
 
 /* živé zpoždění jízdy z dat v aplikaci (vlaky podle čísla, autobusy podle linky a spoje, jinak nejbližší vůz linky) */
@@ -186,13 +193,13 @@ export const ALERTS = {
    try { nativeAlertSet(a, alertText, this.delays(a)); srv = true; } catch (e) { why = String(e.message || e); }
    /* + přes Firebase ze serveru: text se každou minutu obnoví se živým zpožděním (budíky v telefonu zůstávají jako záloha) */
    let fcm = false; const tok = nativeFcm();
-   if (tok && W()) { try { await post('push/cesta', {sub: {fcm: tok}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g))}); fcm = true; } catch (e) { MG.err && MG.err('fcm', e); } }
+   if (tok && W()) { try { await post('push/cesta', {sub: {fcm: tok}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g)), tx: txOf()}); fcm = true; } catch (e) { MG.err && MG.err('fcm', e); } }
    const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm; x.why = why; this.save(L); } return srv;
   }
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
    const sub = await pushSub();
-   await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g))}); srv = true;
+   await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g)), tx: txOf()}); srv = true;
   } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); }
   return srv;
@@ -205,14 +212,14 @@ export const ALERTS = {
   try { const reg = await swReg(); const ns = reg ? await reg.getNotifications({tag: 'mhdgo-' + id}) : []; ns.forEach(n => n.close()); } catch (_) {}
  },
  async test() {
-  if (nativeAlerts() && window.MhdGoAndroid.alertTest) { window.MhdGoAndroid.alertTest('Oznámení mhdGO fungují', 'Takhle vypadá upozornění na odjezd.'); return {k: 'push'}; }
+  if (nativeAlerts() && window.MhdGoAndroid.alertTest) { window.MhdGoAndroid.alertTest(T('Oznámení mhdGO fungují'), T('Takhle vypadá upozornění na odjezd.')); return {k: 'push'}; }
   if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
   let why = '';
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
-   const sub = await pushSub(); await post('push/test', {sub, dark: sysDark()}); return {k: 'push'};
+   const sub = await pushSub(); await post('push/test', {sub, dark: sysDark(), tx: txOf()}); return {k: 'push'};
   } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
-  await showLocal({id: 'test'}, {title: 'Oznámení mhdGO fungují', body: 'Takhle vypadá upozornění na odjezd.'}, true);
+  await showLocal({id: 'test'}, {title: T('Oznámení mhdGO fungují'), body: T('Takhle vypadá upozornění na odjezd.')}, true);
   return {k: 'local', why};
  },
 

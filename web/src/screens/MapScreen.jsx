@@ -16,6 +16,7 @@ import Map3D, {lightPreset, hasModel} from './Map3D.jsx';
 import {Motion} from '../motion.js';
 import Ride3D from './Ride3D.jsx';
 import {rideGeometry, walkGeometry} from '../routes.js';
+import {euGeom, legStops, hmTz} from '../eu.js';
 import {vehiclesIn} from '../vehicles.js';
 
 let grid = null, gridN = 0;
@@ -379,6 +380,23 @@ export default function MapScreen({overlay}) {
     const wg = await Promise.all(walks.map(([a, b]) => walkGeometry(a, b)));
     if (!alive) return; wg.forEach(w => { if (w.pts.length > 1 && (w.len || 0) > 15) line(w.pts, '#2e8b57', {walk: true, w: 5}); });
     setInfo(x => x && x.kind === 'conn' ? {...x, walks: wg.map(w => w.len ? {len: w.len, time: w.time} : null)} : x);
+   } else if (ov.eu) {
+    /* spojení mimo ČR (Transitous): úseky hned přes zastávky, skutečný tvar tratí se dotáhne a překreslí */
+    const {it, from, to} = ov.eu, base = it.legs.map(legStops);
+    if (from && isFinite(from.lat)) { pin(from, 'A'); all.push([from.lat, from.lon]); }
+    if (to && isFinite(to.lat)) { pin(to, 'B'); all.push([to.lat, to.lon]); }
+    base.forEach(pp => all.push(...pp)); fit(all);
+    const gm = await euGeom(it, from, to).catch(() => null);
+    if (!alive) return;
+    it.legs.forEach((l, k) => {
+     const pts = gm && gm[k] && gm[k].length > 1 ? gm[k] : base[k]; if (pts.length < 2) return;
+     if (l.walk) { if (l.dur > 0) line(pts, '#2e8b57', {walk: true, w: 5}); return; }
+     line(pts, l.L.c, {dur: 1 + k * .2});
+     l.stops.forEach(st => { if (isFinite(st.lat)) stopDot({lat: st.lat, lon: st.lon, name: st.name, t: hmTz(st.t, st.tz)}, l.L.c, false); });
+     stopDot({lat: l.from.lat, lon: l.from.lon, name: l.from.name, t: hmTz(l.dep, l.from.tz)}, l.L.c, true);
+     stopDot({lat: l.to.lat, lon: l.to.lon, name: l.to.name, t: hmTz(l.arr, l.to.tz)}, l.L.c, true);
+    });
+    setInfo({kind: 'eu', title: ((from && from.name) || '') + ' → ' + ((to && to.name) || ''), steps: it.rides.map(l => ({L: l.L, from: hmTz(l.dep, l.from.tz) + ' ' + l.from.name, to: hmTz(l.arr, l.to.tz) + ' ' + l.to.name}))});
    } else if (ov.trip) {
     const p = D.pt.get(ov.trip.pi); if (!p) { setLoading(false); return; }
     const Ln = D.ln.get(p.l), from = ov.trip.from || 0, gm = await rideGeometry(p, from, p.s.length - 1);
@@ -477,7 +495,8 @@ export default function MapScreen({overlay}) {
    <button className="mc-handle" onClick={() => setMin(v => !v)} aria-label={min ? 'Vysunout panel' : 'Zasunout panel'} aria-expanded={!min}><Ic n="fa-chevron-down" /></button>
    <div className="mc-scroll" data-lenis-prevent>
    <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
-   {note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech. Trasy byly vytvořeny s pomocí AI.</div> : null}
+   {note && info.kind === 'eu' ? <div className="mc-note">Spojení a trasy mimo ČR: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous a jeho zdroje dat</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+    : note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech. Trasy byly vytvořeny s pomocí AI.</div> : null}
    {info.steps ? info.steps.map((s, i) => <div key={i} className="mc-step"><LineBadge L={s.L} p={s.p} j={s.j} /><span>{s.dep != null ? hm(s.dep) + ' ' : ''}{s.from} → {s.arr != null ? hm(s.arr) + ' ' : ''}{s.to}</span></div>) : null}
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
    </div>

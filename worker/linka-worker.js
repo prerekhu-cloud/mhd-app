@@ -548,7 +548,7 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
  if (!validSub(b.sub, env)) return fail(400, b.sub && b.sub.fcm ? 'Server nemá nastavený Firebase (tajemství FCM_SA).' : 'Neplatný odběr oznámení.');
  const ep = epOf(b.sub);
  if (p === '/push/test') {
-  const st = await sendPush(env, b.sub, {title: 'Oznámení mhdGO fungují', body: 'Upozornění na odjezd přijde i po zavření aplikace.', tag: 'mhdgo-test', dark: !!b.dark, until: Date.now() + 10 * 60e3}, {ttl: 300});
+  const tx = cleanTx(b.tx), st = await sendPush(env, b.sub, {title: Tx(tx, 'Oznámení mhdGO fungují'), body: Tx(tx, 'Upozornění na odjezd přijde i po zavření aplikace.'), tag: 'mhdgo-test', dark: !!b.dark, until: Date.now() + 10 * 60e3}, {ttl: 300});
   return st >= 200 && st < 300 ? json({ok: true}) : fail(502, 'Push služba odpověděla ' + st);
  }
  if (p === '/push/cesta') {
@@ -557,7 +557,7 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
   const lead = Math.min(120, Math.max(0, Math.round(+b.lead || 10)));
   const last = legs[legs.length - 1];
   if (last.arr < Date.now() - 300e3) return fail(400, 'Spojení už proběhlo.');
-  const cfg = {lead, exit: !!b.exit, dark: !!b.dark, legs, dl: Array.isArray(b.dl) ? b.dl.slice(0, 8).map(x => num(x)) : []};
+  const cfg = {lead, exit: !!b.exit, dark: !!b.dark, legs, dl: Array.isArray(b.dl) ? b.dl.slice(0, 8).map(x => num(x)) : [], tx: cleanTx(b.tx)};
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts WHERE ep = ?').bind(ep).first();
   if (n && n.n >= 20) return fail(429, 'Příliš mnoho upozornění najednou.');
   const old = await env.DB.prepare('SELECT f FROM alerts WHERE ep = ? AND id = ?').bind(ep, id).first();
@@ -572,32 +572,39 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
 const TZ = 'Europe/Prague';
 const hm = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: TZ, hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
 const minOf = ms => Math.floor(ms / 60000);
-const stavTxt = d => d == null ? '' : d <= 0 ? 'včas' : 'zpoždění ' + d + ' min';
-const za = m => m <= 0 ? 'teď' : 'za ' + m + ' min';
+/* texty v jazyce aplikace: aplikace posílá překlady šablon v tx (chybí → česky) */
+const TXK = ['za {0} min odjezd', 'teď odjezd', 'za {0} min příjezd', 'teď příjezd', 'za {0} min přestup', 'teď přestup', 'za {0} min pokračuje jako {1}', 'teď pokračuje jako {1}',
+ 'včas', 'zpoždění {0} min', 'příjezd do cíle', 'pak {0}', 'Vlak', 'Lanovka', 'Loď', 'Oznámení mhdGO fungují', 'Upozornění na odjezd přijde i po zavření aplikace.'];
+const cleanTx = tx => { if (!tx || typeof tx !== 'object') return undefined; const o = {}; for (const k of TXK) if (typeof tx[k] === 'string' && tx[k].length <= 120) o[k] = tx[k].replace(/[<>\n]/g, ''); return Object.keys(o).length ? o : undefined; };
+const Tx = (tx, k, ...a) => ((tx && tx[k]) || k).replace(/\{(\d+)\}/g, (x, n) => a[n] != null ? a[n] : x);
 /* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
    „Bus 243 / 10:57 Opava, Nemocnice → 11:02 Opava, Východní nádraží / pak 201 / 11:04 … → 11:06 …“ */
 const tmx = (ms, dd) => hm(ms) + (dd > 0 ? ' (+' + dd + ')' : '');
 const legLine = (g, dd) => tmx(g.dep, dd) + ' ' + g.from + ' → ' + tmx(g.arr, dd) + ' ' + g.to;
-const nextLab = (g, nx) => (nx.kind && nx.kind !== g.kind ? nx.kind.toLowerCase() + ' ' : '') + nx.line;
 export function alertState(cfg, now, delays) {
- const L = cfg.legs, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0);
+ const L = cfg.legs, tx = cfg.tx, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0);
  const nowM = minOf(now), multi = L.length > 1;
- const trip = i => { const g = L[i], nx = L[i + 1]; return (g.kind ? g.kind + ' ' : '') + g.line + '\n' + legLine(g, pos(d(i))) + (nx ? '\npak ' + nextLab(g, nx) + '\n' + legLine(nx, pos(d(i + 1))) : ''); };
+ const stavTxt = d => d == null ? '' : d <= 0 ? Tx(tx, 'včas') : Tx(tx, 'zpoždění {0} min', d);
+ const zaT = (m, ph, x) => Tx(tx, (m <= 0 ? 'teď ' : 'za {0} min ') + ph, m, x);
+ const kindT = k => k ? Tx(tx, k) : '';
+ const lowK = k => { const v = kindT(k); return v === k ? v.toLowerCase() : v; };   /* česky malým písmenem, v překladu jak je (Zug) */
+ const nextLab = (g, nx) => (nx.kind && nx.kind !== g.kind ? lowK(nx.kind) + ' ' : '') + nx.line;
+ const trip = i => { const g = L[i], nx = L[i + 1]; return (g.kind ? kindT(g.kind) + ' ' : '') + g.line + '\n' + legLine(g, pos(d(i))) + (nx ? '\n' + Tx(tx, 'pak {0}', nextLab(g, nx)) + '\n' + legLine(nx, pos(d(i + 1))) : ''); };
  for (let i = 0; i < L.length; i++) {
   const g = L[i], di = d(i), depM = minOf(g.dep) + pos(di), arrM = minOf(g.arr) + pos(di);
   if (nowM <= depM && !g.cont) {   /* cont: vůz pokračuje z předchozí jízdy, cestující sedí dál */
    const m = depM - nowM, st = stavTxt(di);
-   return {phase: i ? 'prestup-odjezd' : 'odjezd', i, m, title: za(m) + ' odjezd' + (st ? ' ' + st : ''),
-    body: multi ? trip(i) : (g.kind ? g.kind + ' ' : '') + g.line + '\n' + tmx(g.dep, pos(di)) + ' ' + g.from + '\n' + tmx(g.arr, pos(di)) + ' ' + g.to};
+   return {phase: i ? 'prestup-odjezd' : 'odjezd', i, m, title: zaT(m, 'odjezd') + (st ? ' ' + st : ''),
+    body: multi ? trip(i) : (g.kind ? kindT(g.kind) + ' ' : '') + g.line + '\n' + tmx(g.dep, pos(di)) + ' ' + g.from + '\n' + tmx(g.arr, pos(di)) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, st = stavTxt(di), nx = L[i + 1];
-   return {phase: nx ? 'jizda-prestup' : 'jizda', i, m, title: za(m) + (nx ? (nx.cont ? ' pokračuje jako ' + nextLab(g, nx) : ' přestup') : ' příjezd') + (st ? ' ' + st : ''),
+   return {phase: nx ? 'jizda-prestup' : 'jizda', i, m, title: (nx ? (nx.cont ? zaT(m, 'pokračuje jako {1}', nextLab(g, nx)) : zaT(m, 'přestup')) : zaT(m, 'příjezd')) + (st ? ' ' + st : ''),
     body: multi ? trip(i) : '→ ' + tmx(g.arr, pos(di)) + ' ' + g.to};
   }
  }
  const g = L[L.length - 1];
- return {phase: 'cil', i: L.length - 1, m: 0, title: 'příjezd do cíle', body: hm(g.arr) + ' ' + g.to};
+ return {phase: 'cil', i: L.length - 1, m: 0, title: Tx(tx, 'příjezd do cíle'), body: hm(g.arr) + ' ' + g.to};
 }
 
 /* ---------- živá zpoždění pro oznámení ---------- */

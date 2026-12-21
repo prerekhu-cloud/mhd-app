@@ -13,7 +13,7 @@ walk(path.join(root, 'web/src'));
 for (const f of ['util.js', 'data.js', 'assist.js', 'live.js', 'raptor.js']) FILES.push(path.join(root, 'app/js', f));
 
 const CZ = /[áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/;
-const WORDS = /\b(a|v|ve|na|do|z|ze|za|od|po|pro|se|je|není|jsou|bez|při|k|ke|o|s|u|min|km|zastávk\w*|spoj\w*|odjezd\w*|příjezd\w*|linka|linky|jízd\w*|vozid\w*|mapa|hledat|zpět|dnes|zítra|včera|teď|nyní|zrušit|uložit|smazat|zavřít|další|předchozí|nastavení|oblíbené|domů|práce|poloha|chůze|pěšky|přestup\w*|výluk\w*|zpoždění|včas)\b/i;
+const WORDS = /\b(a|v|ve|na|do|z|ze|za|od|po|pro|se|je|není|jsou|bez|při|k|ke|o|s|u|min|km|zastávk\w*|spoj\w*|odjezd\w*|příjezd\w*|linka|linky|jízd\w*|vozid\w*|mapa|hledat|zpět|dnes|zítra|včera|teď|nyní|zrušit|uložit|smazat|zavřít|další|předchozí|nastavení|oblíbené|domů|práce|poloha|chůze|pěšky|přestup\w*|výluk\w*|zpoždění|včas|jen|nebo|pak|mhd|zvuk\w*|okres|obec)\b/i;
 const out = new Set();
 const norm = s => s.replace(/\s+/g, ' ').trim();
 function add(s) {
@@ -22,6 +22,7 @@ function add(s) {
  if (/^(https?:|data:|\/|\.|#|fa-|@cf\/|[a-z]+:\/\/)/.test(s) || /^[\w.:#-]+$/.test(s) && !CZ.test(s) && !/^[A-ZÁ-Ž][a-zá-ž]+$/.test(s)) return;
  if (/[<>{};=]|=>|\$\{|\\n|\bfunction\b|\bvar\(|\bpx\b|rgba?\(|^\w+\(/.test(s.replace(/\{\d+\}/g, ''))) return;
  if (!CZ.test(s) && !WORDS.test(s) && !/^[A-ZÁ-Ž][a-zá-ž]{2,}( [a-zá-ž]+)*[.!?…:]?$/.test(s)) return;
+ if (/^[\w-]+\/(\{\d+\}\.json)?$|\.json$/.test(s)) return;   /* cesty k datům (okres/{0}.json) */
  if (/^\{\d+\}$/.test(s) || /^(Bearer|Enter|Escape|Feature|Point|Notification|Praha|Vysočina|Opava|Ostrava|Brno|Plzeň|Olomouc|Liberec|Jihlava|Zlín|Pardubice|Hradec Králové|České Budějovice|Ústí nad Labem|Karlovy Vary|Bus|Tram|Trol)$/.test(s)) return;
  out.add(s);
 }

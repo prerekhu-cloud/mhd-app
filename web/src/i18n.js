@@ -73,6 +73,9 @@ export function tr(text) {
 }
 /* pro kód: t('Text') vrátí překlad, nebo původní text */
 export const t = s => tr(s) || s;
+MG.t = t;
+/* přeložená šablona s hodnotami: MG.tf('Linka {0} je v oblíbených', '201') */
+MG.tf = (k, ...a) => t(k).replace(/\{(\d+)\}/g, (x, n) => a[n] != null ? a[n] : x);
 
 /* --- DOM --- */
 const ORIG = new WeakMap(), MINE = new WeakMap(), AORIG = new WeakMap();
@@ -178,6 +181,7 @@ export function setLang(L, quiet) {
 }
 /* jazyk pro Intl (data, čísla) */
 export const locale = () => ({cs: 'cs-CZ', en: 'en-GB', no: 'nb-NO'})[S.lang] || S.lang;
+MG.locale = locale;
 
 export function initI18n() {
  /* staré strojové překlady (worker /tr) pryč */

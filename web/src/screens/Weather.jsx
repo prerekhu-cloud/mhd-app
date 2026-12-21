@@ -21,11 +21,11 @@ export default function Weather() {
  }, [place.lat, place.lon]);
  const title = where ? where.part || where.city : place.me ? 'Moje poloha' : place.name;
  /* malým písmem vždy okres; u čtvrti i město (u mé polohy tak vždy vidím, v jakém jsem městě) */
- const oi = D.okresAt ? D.okresAt(place.lat, place.lon) : -1, okres = oi >= 0 && D.okresy[oi] ? 'okres ' + D.okresy[oi].name : '';
- const city = [where && where.part ? where.city : '', okres].filter(Boolean).join(' · ');
+ const oi = D.okresAt ? D.okresAt(place.lat, place.lon) : -1, okres = oi >= 0 && D.okresy[oi] ? MG.tf('okres {0}', D.okresy[oi].name) : '';
+ const city = place.sub ? place.sub : [where && where.part ? where.city : '', okres].filter(Boolean).join(' · ');
  return <div className="page wx">
   <PageHead eyebrow={place.me ? 'Počasí · moje poloha' : 'Počasí'} title={<>{title}{city ? <small className="wx-city">{city}</small> : null}</>} icon={<Ic n={place.me ? 'fa-location-arrow' : 'fa-cloud-sun'} />} onClose={nav.pop} sub="Open-Meteo · předpověď na 7 dní" />
-  <PlaceInput value={null} me towns placeholder="Počasí jinde – město nebo čtvrť" onPick={r => { setPlace(r.kind === 'me' || r.name === 'Moje poloha' ? {name: 'Moje poloha', lat: r.lat, lon: r.lon, me: true} : {name: r.name, lat: r.lat, lon: r.lon, city: r.town || r.name, part: r.kind === 'part' ? r.name : ''}); }} />
+  <PlaceInput value={null} me towns placeholder="Počasí jinde – město nebo čtvrť" onPick={r => { setPlace(r.kind === 'me' || r.name === 'Moje poloha' ? {name: 'Moje poloha', lat: r.lat, lon: r.lon, me: true} : {name: r.name, lat: r.lat, lon: r.lon, city: r.town || r.name, part: r.kind === 'part' && !r.world ? r.name : '', sub: r.world ? r.sub : ''}); }} />
   {err ? <Empty icon="fa-cloud" title="Počasí se nepodařilo načíst" /> : !j ? <Spinner label="Načítám počasí…" /> :
    <div className="wxbody" onClick={e => { const b = e.target.closest('[data-wd]'); if (b) { const k = +b.dataset.wd; setOpen(o => o === k ? null : k); } }} dangerouslySetInnerHTML={{__html: C.wxHTML(j, open)}} />}
  </div>;

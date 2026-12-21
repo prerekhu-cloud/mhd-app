@@ -9,6 +9,7 @@ import {canListen, canSpeak, listen, stopListen, speak, stopSpeak} from '../voic
 import {LINKA_IMG} from '../linka-img.js';
 import {useNav} from '../App.jsx';
 import TextType from '../bits/TextType.jsx';
+import {t} from '../i18n.js';
 
 const NAVRHY = ['Jak se dostanu domů?', 'Co mi jede z nejbližší zastávky?', 'Stihnu přestup, když má spoj zpoždění?', 'Budu dnes potřebovat deštník?', 'Jak daleko je to pěšky na zastávku?'];
 const ACT = {conn: ['fa-route', 'Spojení'], deps: ['fa-clock', 'Odjezdy'], walk: ['fa-person-walking', 'Trasa pěšky'], wx: ['fa-cloud-sun', 'Počasí']};
@@ -116,7 +117,7 @@ export default function Advisor({q}) {
   {ready === null ? <Spinner label="Připojuji pana Linku…" /> : <>
    {empty ? <div className="lk-hello lk-scroll" ref={logRef} data-lenis-prevent>
     <span ref={mascot} className="lk-big lk-face" role="img" aria-label="Pan Linka"><img src={LINKA_IMG} alt="" /></span>
-    <TextType as="h2" className="lk-hi" text={['Dobrý den, jsem pan Linka!']} loop={false} typingSpeed={50} showCursor cursorCharacter="▍" />
+    <TextType key={MG.lang} as="h2" className="lk-hi notranslate" text={[t('Dobrý den, jsem pan Linka!')]} loop={false} typingSpeed={50} showCursor cursorCharacter="▍" />
     <p>Poradím se spojením, zpožděním, cestou pěšky na zastávku i počasím – kdekoli v Česku.</p>
     <p className="mut">Vidím jízdní řády celé ČR, živé polohy vozidel, vaše Moje místa a počasí. Časy vždy ověřte v odjezdech.{canListen() ? ' Ptát se můžete i hlasem.' : ''}</p>
     {off ? null : !ready ? <div className="card lk-off"><p><Ic n="fa-plug-circle-xmark" /> Pan Linka se teď nemůže připojit. Zkuste to prosím za chvíli.</p><button className="btn sm" onClick={() => { setReady(null); setTries(x => x + 1); }}><Ic n="fa-rotate" /> Zkusit znovu</button></div>
