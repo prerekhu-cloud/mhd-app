@@ -60,7 +60,7 @@ export default function EuConnDetail({it, from, to}) {
   <PageHead eyebrow={(from && from.name ? from.name : '') + ' → ' + (to && to.name ? to.name : '')} title={hmTz(it.dep, tz0) + ' – ' + hmTz(it.arr, tz1)} onClose={nav.pop}
    sub={fmtDur(it.dur) + ' · ' + (it.xfers ? MG.tf('{0}× přestup', it.xfers) : MG.tf('přímo'))}
    actions={<button className="ib" title="Na mapě" aria-label="Na mapě" onClick={map}><Ic n="fa-map" /></button>} />
-  <button className="btn pink wide" onClick={map}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button>
+  <div className="map-btns"><button className="btn pink" onClick={map}><Ic n="fa-map-location-dot" /> Ukázat trasu na mapě</button><button className="btn fly-b" onClick={() => nav.openMap({eu: {it, from, to}, fly: 1})} title="Průlet trasou: pěšky na zastávku, jízda a pěšky do cíle"><Ic n="fa-play" /> Průlet</button></div>
   {leave ? <div className="leave"><Ic n="fa-person-walking" /><span>Vyjděte v <b>{hmTz(leave, tz0)}</b>{mIn >= 0 && mIn < 120 ? (mIn === 0 ? ' – teď' : ' – za ' + mIn + ' min') : ''}</span></div> : null}
   <EuDetail it={it} />
   <EuCredit />

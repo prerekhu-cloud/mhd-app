@@ -18,6 +18,7 @@ import Ride3D from './Ride3D.jsx';
 import {rideGeometry, walkGeometry} from '../routes.js';
 import {euGeom, legStops, hmTz} from '../eu.js';
 import {vehiclesIn} from '../vehicles.js';
+import Fly, {prepFly} from '../Fly.jsx';
 
 let grid = null, gridN = 0;
 const GC = .02;
@@ -249,6 +250,10 @@ export default function MapScreen({overlay}) {
  /* jízda vozidlem ve 3D */
  const [ride, setRide] = useState(null), rideRef = useRef(null), rideCtl = useRef(null);
  rideRef.current = ride;
+ /* průlet trasou (panáček → vozidlo → panáček) */
+ const [fly, setFly] = useState(null), [flyOk, setFlyOk] = useState(false), flySegs = useRef(null);
+ const startFly = () => { if (!flySegs.current) return; setPop(null); setVeh(null); setFull(false); setLpick(false); if (rideRef.current) endRide(); if (mbToken() && !is3dR.current && !offline) { setErr3d(''); setIs3d(true); } setFly({at: Date.now()}); };
+ const flyReady = (segs, auto) => { flySegs.current = segs && segs.length ? segs : null; setFlyOk(!!flySegs.current); if (auto && flySegs.current) startFly(); };
  useEffect(() => { setOv(overlay); setMin(false); }, [overlay && overlay.at]);
  /* při zobrazené trase jen vozidla jejích linek */
  const routeLines = useRef(null);
@@ -336,6 +341,7 @@ export default function MapScreen({overlay}) {
  useEffect(() => {
   const m = map.current; if (!m) return; const g = layers.current.route, R = layers.current.rsvg; g.clearLayers(); setInfo(null);
   const dr = drawn.current = {v: Date.now(), lines: [], stops: [], pins: [], fit: []}; setDv(dr.v);
+  flySegs.current = null; setFlyOk(false); setFly(null);
   if (!ov) return;
   if (!ov.auto) moved.current = true;
   let alive = true; setLoading(true);
@@ -380,6 +386,25 @@ export default function MapScreen({overlay}) {
     const wg = await Promise.all(walks.map(([a, b]) => walkGeometry(a, b)));
     if (!alive) return; wg.forEach(w => { if (w.pts.length > 1 && (w.len || 0) > 15) line(w.pts, '#2e8b57', {walk: true, w: 5}); });
     setInfo(x => x && x.kind === 'conn' ? {...x, walks: wg.map(w => w.len ? {len: w.len, time: w.time} : null)} : x);
+    /* průlet: panáček z adresy na zastávku, jízdy (přestupy pěšky / čekání), panáček do cíle */
+    const fs = [], fm = x => hm(Math.round(x)), endNm = gm => (gm.stops[gm.stops.length - 1] || {}).name || '';
+    const wmin = (w, d) => w && w.time ? Math.max(1, Math.round(w.time)) : Math.max(1, Math.round(d || 1));
+    const walkOk = w => w && w.len > 15 && w.pts.length > 1;
+    const tt0 = C.legTimes(res, rides[0]), m0 = wmin(wg[0], (c.acc && c.acc[1]) || (c.legs[0].walk ? c.legs[0].dur : 1));
+    if (walkOk(wg[0])) fs.push({k: 'walk', pts: wg[0].pts, a: tt0.dep - m0, b: tt0.dep, fmt: fm, min: m0, cap: MG.tf('Pěšky na zastávku {0}', geoms[0].stops[0] ? geoms[0].stops[0].name : ''), sub: MG.tf('{0} min', m0) + ' · ' + fmtDist(wg[0].len)});
+    geoms.forEach((gm, k) => {
+     const l = rides[k], Ln = D.ln.get(l.p.l), t = C.legTimes(res, l), s0 = gm.stops[0] ? gm.stops[0].name : '';
+     if (k > 0) {
+      const pa = C.legTimes(res, rides[k - 1]).arr, w = wg[k]; let t1 = pa;
+      if (walkOk(w)) { const mm = wmin(w, 1); fs.push({k: 'walk', pts: w.pts, a: pa, b: pa + mm, fmt: fm, min: mm, cap: MG.tf('Přestup pěšky na zastávku {0}', s0), sub: MG.tf('{0} min', mm) + ' · ' + fmtDist(w.len)}); t1 = pa + mm; }
+      if (t.dep - t1 >= 1 && gm.pts.length) fs.push({k: 'wait', pts: [gm.pts[0]], a: t1, b: t.dep, fmt: fm, min: t.dep - t1, cap: MG.tf('Čekání na přestup'), sub: MG.tf('{0} min', Math.round(t.dep - t1)) + ' · ' + s0});
+     }
+     fs.push({k: 'ride', pts: gm.pts, a: t.dep, b: t.arr, fmt: fm, min: t.arr - t.dep, L: Ln, p: l.p, j: l.j, lab: lineLabel(Ln, l.p, l.j), cap: '→ ' + D.headsign(l.p, l.j), sub: hm(t.dep) + ' ' + s0 + ' → ' + hm(t.arr) + ' ' + endNm(gm)});
+    });
+    const wN = wg[wg.length - 1], tl = C.legTimes(res, lr), mN = wmin(wN, c.egress);
+    if (walkOk(wN)) fs.push({k: 'walk', pts: wN.pts, a: tl.arr, b: tl.arr + mN, fmt: fm, min: mN, cap: MG.tf('Pěšky do cíle'), sub: MG.tf('{0} min', mN) + ' · ' + fmtDist(wN.len)});
+    if (fs.length) fs[fs.length - 1].dest = S.to.name;
+    flyReady(prepFly(fs), ov.fly);
    } else if (ov.eu) {
     /* spojení mimo ČR (Transitous): úseky hned přes zastávky, skutečný tvar tratí se dotáhne a překreslí */
     const {it, from, to} = ov.eu, base = it.legs.map(legStops);
@@ -397,6 +422,22 @@ export default function MapScreen({overlay}) {
      stopDot({lat: l.to.lat, lon: l.to.lon, name: l.to.name, t: hmTz(l.arr, l.to.tz)}, l.L.c, true);
     });
     setInfo({kind: 'eu', title: ((from && from.name) || '') + ' → ' + ((to && to.name) || ''), steps: it.rides.map(l => ({L: l.L, from: hmTz(l.dep, l.from.tz) + ' ' + l.from.name, to: hmTz(l.arr, l.to.tz) + ' ' + l.to.name}))});
+    /* průlet i mimo ČR: časy v místním čase zastávek */
+    const fs = [], isR = it.legs.map(l => !l.walk), r0 = isR.indexOf(true), rN = isR.lastIndexOf(true); let prevEnd = null;
+    it.legs.forEach((l, k) => {
+     const pts = gm && gm[k] && gm[k].length > 1 ? gm[k] : base[k], a = Date.parse(l.dep), b = Date.parse(l.arr), tz = (l.from && l.from.tz) || (l.to && l.to.tz), fm = x => hmTz(new Date(x).toISOString(), tz);
+     if (!pts.length || !isFinite(a) || !isFinite(b)) return;
+     if (prevEnd != null && !l.walk && a - prevEnd >= 60000) fs.push({k: 'wait', pts: [pts[0]], a: prevEnd, b: a, fmt: fm, min: (a - prevEnd) / 60000, cap: MG.tf('Čekání na přestup'), sub: MG.tf('{0} min', Math.round((a - prevEnd) / 60000)) + ' · ' + l.from.name});
+     prevEnd = b;
+     if (l.walk) {
+      if (!(l.dur > 0) || pts.length < 2) return;
+      fs.push({k: 'walk', pts, a, b, fmt: fm, min: l.dur, cap: k < r0 || r0 < 0 ? MG.tf('Pěšky na zastávku {0}', l.to.name || '') : k > rN ? MG.tf('Pěšky do cíle') : MG.tf('Přestup pěšky na zastávku {0}', l.to.name || ''), sub: MG.tf('{0} min', l.dur) + (l.dist ? ' · ' + fmtDist(l.dist) : '')});
+      return;
+     }
+     fs.push({k: 'ride', pts, a, b, fmt: fm, min: l.dur, L: l.L, lab: l.L.n, cap: '→ ' + (l.head || l.to.name), sub: hmTz(l.dep, l.from.tz) + ' ' + l.from.name + ' → ' + hmTz(l.arr, l.to.tz) + ' ' + l.to.name});
+    });
+    if (fs.length) fs[fs.length - 1].dest = (to && to.name) || '';
+    flyReady(prepFly(fs), ov.fly);
    } else if (ov.trip) {
     const p = D.pt.get(ov.trip.pi); if (!p) { setLoading(false); return; }
     const Ln = D.ln.get(p.l), from = ov.trip.from || 0, gm = await rideGeometry(p, from, p.s.length - 1);
@@ -456,7 +497,7 @@ export default function MapScreen({overlay}) {
   if (!cand.length) { MG.toast && MG.toast('V okolí teď nejede žádné vozidlo'); return; }
   startRide(cand[Math.floor(Math.random() * cand.length)]);
  }
- useEffect(() => { if (!is3d && rideRef.current) endRide(); }, [is3d]);
+ useEffect(() => { if (!is3d) { if (rideRef.current) endRide(); m3.current = null; } }, [is3d]);
  /* okénko jede s mapou i s vozidlem */
  useEffect(() => {
   if (!veh) return; let raf = 0, m2 = null, mm3 = null, t = 0; const bump = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setVt(x => x + 1)); };
@@ -494,15 +535,15 @@ export default function MapScreen({overlay}) {
  const card = info && !(ov && ov.auto) ? <div className={'map-card glass has-h' + (min ? ' min' : '')}>
    <button className="mc-handle" onClick={() => setMin(v => !v)} aria-label={min ? 'Vysunout panel' : 'Zasunout panel'} aria-expanded={!min}><Ic n="fa-chevron-down" /></button>
    <div className="mc-scroll" data-lenis-prevent>
-   <div className="mc-h"><b>{info.title}</b>{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
+   <div className="mc-h"><b>{info.title}</b>{flyOk && (info.kind === 'conn' || info.kind === 'eu') ? <button className="mc-fly" onClick={startFly} title="Průlet trasou: pěšky na zastávku, jízda a pěšky do cíle" aria-label="Průlet trasou"><Ic n="fa-play" /> Průlet</button> : null}{info.kind !== 'walk' ? <button className={'mc-i' + (note ? ' on' : '')} onClick={() => setNote(v => !v)} aria-label="Odkud je trasa" title="Odkud je trasa"><Ic n="fa-info" /></button> : null}<button className="ib sm" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zavřít trasu" title="Zavřít trasu"><Ic n="fa-xmark" /></button></div>
    {note && info.kind === 'eu' ? <div className="mc-note">Spojení a trasy mimo ČR: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous a jeho zdroje dat</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
     : note && info.kind !== 'walk' ? <div className="mc-note">Trasy jsou ze skutečných tras linek v OpenStreetMap (jinak dopočítané po silnicích a kolejích), zastávky na svých místech. Trasy byly vytvořeny s pomocí AI.</div> : null}
    {info.steps ? info.steps.map((s, i) => <div key={i} className="mc-step"><LineBadge L={s.L} p={s.p} j={s.j} /><span>{s.dep != null ? hm(s.dep) + ' ' : ''}{s.from} → {s.arr != null ? hm(s.arr) + ' ' : ''}{s.to}</span></div>) : null}
    {info.kind === 'walk' ? <WalkNav info={info} nav={nav} map={map} dest={info.dest} /> : null}
    </div>
   </div> : null;
- const riding = !!(ride && is3d);
- return <div className={'mapscr' + (ps || card ? ' has-card' : '') + (is3d ? ' is3d' : '') + (full && curVeh ? ' has-trip' : '') + (riding ? ' riding' : '')}>
+ const riding = !!(ride && is3d), flying = !!(fly && flySegs.current);
+ return <div className={'mapscr' + (ps || card || flying ? ' has-card' : '') + (is3d ? ' is3d' : '') + (full && curVeh ? ' has-trip' : '') + (riding ? ' riding' : '') + (flying ? ' flying' : '')}>
   {offline ? <div className="map-off"><Empty icon="fa-map" title="Mapa teď není dostupná">Mapa bude dostupná, až budete zase online. Odjezdy a hledání spojení fungují i bez internetu.</Empty></div> : null}
   <div className="map" ref={el} data-lenis-prevent />
   {!mbToken() ? <div className="map-nob"><Ic n="fa-map" /> Mapový podklad Mapbox není k dispozici</div> : null}
@@ -510,7 +551,7 @@ export default function MapScreen({overlay}) {
    {ov && ov.back && (ov.back.pages.length || ov.back.tab !== 'map') && !riding ? <button className="map-back glass" onClick={() => nav.mapBack(ov.back)}><Ic n="fa-arrow-left" /> {backLabel(ov.back)}</button> : null}
    {ov && !ov.auto && !info && !loading ? <button className="ib glass" onClick={() => { setOv(null); setInfo(null); setPop(null); nav.clearMap(); }} aria-label="Zrušit trasu" title="Zrušit trasu"><Ic n="fa-xmark" /></button> : null}
    <span className="sp" />
-   {is3d && !riding ? <button className="ib glass" onClick={otherRide} title="Jízda vozidlem – náhodné vozidlo v okolí" aria-label="Jízda vozidlem"><Ic n="fa-video" /></button> : null}
+   {is3d && !riding && !flying ? <button className="ib glass" onClick={otherRide} title="Jízda vozidlem – náhodné vozidlo v okolí" aria-label="Jízda vozidlem"><Ic n="fa-video" /></button> : null}
    <button className={'ib glass' + (showVeh ? ' on' : '')} onClick={() => setShowVeh(v => !v)} title="Vozidla" aria-label="Vozidla"><Ic n="fa-bus" /></button>
    <button className="ib glass" onClick={async () => { const me = geo.me || await geo.locate(); if (!me) { MG.toast && MG.toast('Poloha není dostupná'); return; } if (is3d && m3.current) m3.current.flyTo({center: [me.lon, me.lat], zoom: Math.max(16, m3.current.getZoom()), duration: 900}); else if (map.current) map.current.flyTo([me.lat, me.lon], 16, {duration: .8}); }} title="Vycentrovat na moji polohu" aria-label="Moje poloha"><Ic n="fa-location-crosshairs" /></button>
    <button className={'ib glass' + (lpick ? ' on' : '')} onClick={() => setLpick(v => !v)} title="Podklad mapy" aria-label="Podklad mapy"><Ic n="fa-layer-group" /></button>
@@ -528,13 +569,14 @@ export default function MapScreen({overlay}) {
    setRoute={(from, lat, lon) => { const x = ride.it; setOv({trip: {pi: x.p.i, j: x.j, day: x.day, from, vkey: '__ride', v: {lat, lon}}, auto: true, at: Date.now()}); }} /> : null}
   {err3d ? <div className="map-load glass"><Ic n="fa-triangle-exclamation" /> {err3d}</div> : null}
   {loading ? <div className="map-load glass"><span className="spin" /> Načítám trasu</div> : null}
-  {curVeh && vpt && !ps && !riding ? <VehPop it={curVeh} pt={vpt} onClose={closeVeh} onFull={() => setFull(true)} onRide={mbToken() ? () => startRide(curVeh) : null} /> : null}
-  {curVeh && full && curVeh.p && !curVeh.extra && !riding ? <VehTrip it={curVeh} onClose={() => setFull(false)} nav={nav} /> : null}
-  {ps && !riding ? <div className="map-pop glass" data-lenis-prevent>
+  {flying ? <Fly key={fly.at} segs={flySegs.current} is3d={is3d} get2d={() => map.current} get3d={() => m3.current} fit={drawn.current.fit} onClose={() => setFly(null)} /> : null}
+  {curVeh && vpt && !ps && !riding && !flying ? <VehPop it={curVeh} pt={vpt} onClose={closeVeh} onFull={() => setFull(true)} onRide={mbToken() ? () => startRide(curVeh) : null} /> : null}
+  {curVeh && full && curVeh.p && !curVeh.extra && !riding && !flying ? <VehTrip it={curVeh} onClose={() => setFull(false)} nav={nav} /> : null}
+  {ps && !riding && !flying ? <div className="map-pop glass" data-lenis-prevent>
    <span className="scard-ic"><Ic n="fa-location-dot" /></span>
    <div className="mp-tx"><b>{ps.name}</b><span className="mp-ln">{D.stLines(ps.g).slice(0, 8).map(Ln => <LineBadge key={Ln.i} L={Ln} />)}</span>{geo.me ? <small className="mut">{walkMin(MG.dist(geo.me.lat, geo.me.lon, ps.lat, ps.lon))} min pěšky</small> : null}</div>
    <button className="btn dep65" onClick={() => nav.openStop(ps.g)}>Odjezdy</button>
    <button className="ib sm" onClick={() => setPop(null)} aria-label="Zavřít"><Ic n="fa-xmark" /></button>
-  </div> : riding ? null : card}
+  </div> : riding || flying ? null : card}
  </div>;
 }
