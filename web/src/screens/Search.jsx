@@ -15,9 +15,9 @@ import {CarrierBtn} from './Trip.jsx';
 import {shareSearch, sameRides, rebuildConn} from '../share.js';
 import {loadDisrupt, disruptFor} from '../disrupt.js';
 import {townStops} from '../towns.js';
-import {needsEU, euPlan} from '../eu.js';
+import {needsEU, euPlan, euOn, inCZ} from '../eu.js';
 import {natPlan, mergeIts} from '../nat.js';
-import {EuResults} from './Europe.jsx';
+import {EuResults, EuNearby} from './Europe.jsx';
 
 /* souhrn chůze a čekání: „3 min na zastávku • 2 min na přestup + 2 min čekání • 6 min do cíle“ */
 export function connSummary(res, c, lv) {
@@ -185,7 +185,15 @@ function ConnSearch() {
   {msg ? <div className="status">{msg}</div> : null}
   {walk ? <div className="card walkres"><Ic n="fa-person-walking" /><div><b>Pěšky {fmtDist(walk.len)}</b><small>asi {Math.ceil(walk.time)} min · po chodnících a přechodech</small></div><button className="btn sm" onClick={() => nav.openMap({walk: {from: S.from || geo.me, to: S.to, r: walk}})}><Ic n="fa-map" /> Mapa</button></div> : null}
   {R && R.walkOnly && !S.walkOnly ? <div className="card walkres small"><Ic n="fa-person-walking" /><div><b>Pěšky {fmtDist(R.walkOnly.dist)}</b><small>asi {R.walkOnly.dur} min bez MHD</small></div></div> : null}
-  {eu && !S.walkOnly ? <EuResults r={eu} busy={euBusy} onMore={async cur => { setEuBusy(true); try { const nx = await euPlan(eu.from, eu.to, null, 0, cur); setEu(e => ({...e, its: e.its.concat(nx.its.filter(x => !e.its.some(y => y.key === x.key))), next: nx.next})); } catch (_) { MG.toast && MG.toast('Další spoje se nepodařilo načíst'); } setEuBusy(false); }} /> : null}
+  {eu && !S.walkOnly ? <>
+   {eu.its.length ? <div className="filters">
+    <Chip icon="fa-arrow-right" on={S.filt.direct} onClick={() => set(s => ({...s, filt: {...s.filt, direct: !s.filt.direct}}))}>Bez přestupu</Chip>
+    <Chip icon="fa-person-walking" on={S.filt.walk} onClick={() => set(s => ({...s, filt: {...s.filt, walk: !s.filt.walk}}))}>Málo chůze</Chip>
+    <Chip icon="fa-star" on={isFavConn(eu.from, eu.to)} onClick={() => { toggleFavConn(eu.from, eu.to); set(s => ({...s})); }}>{isFavConn(eu.from, eu.to) ? 'V oblíbených' : 'Uložit'}</Chip>
+    <Chip icon="fa-share-nodes" onClick={share}>Sdílet</Chip>
+   </div> : null}
+   <EuResults r={eu} busy={euBusy} filt={S.filt} onMore={async (cur, dir) => { setEuBusy(true); try { const nx = await euPlan(eu.from, eu.to, null, 0, cur); setEu(e => { const add = nx.its.filter(x => !e.its.some(y => y.key === x.key)); return dir === 'before' ? {...e, its: add.concat(e.its), prev: nx.prev} : {...e, its: e.its.concat(add), next: nx.next}; }); } catch (_) { MG.toast && MG.toast('Další spoje se nepodařilo načíst'); } setEuBusy(false); }} />
+  </> : null}
   {R && R.results.length ? <AnimatedContent distance={24} duration={.5} trigger="mount">
    <div className="results">
     <button className="more-btn" onClick={() => { const d0 = C.connTimes(R, R.results[0]).dep; run({t: Math.max(0, d0 - 75), append: 'before'}); }}><Ic n="fa-angles-up" /> Dřívější spoje</button>
@@ -220,7 +228,7 @@ function StopSearch() {
   <div className="home-scroll" data-lenis-prevent={place ? undefined : true}>
   <div className="sec-t">{place ? 'U místa ' + place.name : 'V okolí'}</div>
   {!near ? (place || geo.me ? <Spinner label="Hledám zastávky…" /> : <Empty icon="fa-location-crosshairs" title="Napiš místo nebo povol polohu" />) :
-   !near.length ? <Empty icon="fa-map-pin" title="Do 2 km tu není zastávka" /> :
+   !near.length ? (euOn() && !inCZ(place || geo.me) ? <EuNearby me={place || geo.me} n={8} /> : <Empty icon="fa-map-pin" title="Do 2 km tu není zastávka" />) :
    <div className="list">{near.map(([d, s]) => <StopCard key={s.g} s={s} dist={d} onClick={() => nav.openStop(s.g)} />)}</div>}
   </div>
  </>;

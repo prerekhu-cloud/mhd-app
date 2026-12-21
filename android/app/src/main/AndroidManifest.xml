@@ -11,6 +11,8 @@
     <!-- přesné budíky pro upozornění: od Androidu 14 je povolí uživatel (web nabídne Přesné časy → Povolit), bez nich
          aplikace použije méně přesné budíky. USE_EXACT_ALARM Google Play dovoluje jen budíkům a kalendářům. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- živý rozhovor s panem Linkou: rozpoznávání řeči přímo v aplikaci (bez okna); aplikace se zeptá až při prvním použití -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- hlas pana Linky: systémové rozpoznávání řeči a převod textu na řeč (viditelnost služeb od Androidu 11) -->
     <queries>

@@ -238,6 +238,8 @@
   if (MG.lang && MG.lang !== 'cs') out.push('Uživatel má aplikaci v jazyce ' + (MG.langName ? MG.langName(MG.lang) : MG.lang) + ' (' + MG.lang + '). Odpovídej výhradně v tomto jazyce, přirozeně a stručně jako rodilý mluvčí (stejný formát jednoho řádku na spojení); názvy zastávek, linek a obcí ponech v češtině.' +
    (MG.tf && MG.tf('Pan Linka') !== 'Pan Linka' ? ' V tomto jazyce se jmenuješ „' + MG.tf('Pan Linka') + '“ – tak se představuj a tak o sobě mluv (ne pan Linka).' : ''));
   if (D.core) out.push('Jízdní řády v aplikaci platí ' + D.core.d0 + ' až ' + MG.ymdAdd(D.core.d0, D.core.nd - 1) + '.');
+  /* živý hlasový rozhovor: odpověď se čte nahlas hned, jak vzniká */
+  if (AI.live) out.push('Uživatel s tebou teď mluví hlasem v živém rozhovoru a odpověď uslyší, ne přečte: odpovídej krátce (nejvýš 2–3 krátké věty), přirozeně jako v hovoru, bez odrážek, tabulek, odkazů a markdownu; časy piš jako 14:05. Když potřebuješ upřesnit (odkud, kam), zeptej se jednou krátkou otázkou.');
   return '[Kontext z aplikace, doplněný automaticky]\n' + out.join('\n');
  }
  function params() {

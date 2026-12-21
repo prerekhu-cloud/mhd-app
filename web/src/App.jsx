@@ -10,7 +10,7 @@ import Home from './screens/Home.jsx';
 import Search from './screens/Search.jsx';
 import StopBoard from './screens/StopBoard.jsx';
 import ConnDetail from './screens/ConnDetail.jsx';
-import EuConnDetail from './screens/Europe.jsx';
+import EuConnDetail, {EuStopBoard} from './screens/Europe.jsx';
 import Favorites from './screens/Favorites.jsx';
 import More from './screens/More.jsx';
 import Advisor from './screens/Advisor.jsx';
@@ -279,7 +279,7 @@ export default function App() {
  }, [ready]);
  let page = null;
  if (top) {
-  const P = {stop: StopBoard, conn: ConnDetail, euconn: EuConnDetail, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account, board: Board}[top.type];
+  const P = {stop: StopBoard, conn: ConnDetail, euconn: EuConnDetail, eustop: EuStopBoard, ai: Advisor, wx: Weather, set: Settings, alerts: Alerts, acct: Account, board: Board}[top.type];
   page = P ? <P key={top.type + (top.g != null ? top.g : 'n') + (top.i || '') + ':' + (top.oid || 0)} {...top} /> : null;
  } else {
   page = {home: <Home />, search: <Search />, map: <MapScreen overlay={mapOverlay} />, favs: <Favorites />, more: <More />}[tab];

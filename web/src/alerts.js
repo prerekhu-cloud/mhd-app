@@ -12,6 +12,27 @@ const KIND = {metro: 'Metro', tram: 'Tram', trol: 'Trol', mhd: 'Bus', regio: 'Bu
 const W = () => { const u = MG.cfg.AI_WORKER || ''; return u && !u.endsWith('/') ? u + '/' : u; };
 export const LEADS = [0, 2, 5, 10, 15, 20, 30];
 
+/* ntfy (open source, https://ntfy.sh): oznámení přes aplikaci ntfy – přijdou i při zavřeném prohlížeči
+   a aplikaci mhdGO, bez Firebase. Téma je náhodné tajné jméno uložené jen v tomto zařízení. */
+const NTFY = 'https://ntfy.sh';
+export const NTFY_APPS = {android: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy', fdroid: 'https://f-droid.org/packages/io.heckel.ntfy/', ios: 'https://apps.apple.com/app/ntfy/id1625396347'};
+export const ntfy = {
+ url() { const t = MG.store.get('ntfy-topic', ''); return t ? NTFY + '/' + t : ''; },
+ on() { return !!MG.store.get('ntfy-on', false) && !!this.url(); },
+ appLink() { return 'ntfy://' + this.url().replace(/^https:\/\//, ''); },
+ enable() {
+  let t = MG.store.get('ntfy-topic', '');
+  if (!t) { const a = new Uint8Array(20); crypto.getRandomValues(a); t = 'mhdgo-' + Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join(''); MG.store.set('ntfy-topic', t); }
+  MG.store.set('ntfy-on', true); MG.emit('alerts');
+  ALERTS.active().forEach(a => ALERTS.sync(a).catch(() => {}));
+ },
+ disable() {
+  const u = this.url(); MG.store.set('ntfy-on', false); MG.emit('alerts');
+  if (u && W()) ALERTS.active().forEach(a => post('push/zrusit', {endpoint: 'ntfy:' + u, id: a.id}).catch(() => {}));
+ },
+ async test() { if (!W()) throw new Error('Chybí adresa serveru oznámení (Více → Nastavení).'); await post('push/test', {sub: {ntfy: this.url()}, dark: sysDark(), tx: txOf()}); },
+};
+
 /* minuty od půlnoci daného dne (Praha) → čas v ms */
 const offCache = new Map();
 const pragueOff = (ms) => { /* o kolik minut je Praha napřed před UTC */
@@ -21,11 +42,17 @@ const pragueOff = (ms) => { /* o kolik minut je Praha napřed před UTC */
  offCache.set(k, v); return v;
 };
 export const msOf = (ymd, min) => { const [y, m, d] = ymd.split('-').map(Number), g = Date.UTC(y, m - 1, d) + Math.round(min * 60) * 1000; return g - pragueOff(g - 2 * 36e5) * 6e4; };
-const hmOf = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
+const HMF = new Map();
+/* čas v pásmu zastávky (spojení mimo ČR), jinak pražský */
+const hmOf = (ms, tz) => { const k = tz || 'Europe/Prague'; if (!HMF.has(k)) { try { HMF.set(k, new Intl.DateTimeFormat('cs-CZ', {timeZone: k, hour: 'numeric', minute: '2-digit'})); } catch (_) { HMF.set(k, HMF.get('Europe/Prague') || new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'})); } } return HMF.get(k).format(new Date(ms)); };
 
 /* stabilní id spojení (stejné spoje ve stejný den = stejné upozornění) */
-export const alertId = (R, c) => {
- const s = R.ymd + '|' + c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j + ':' + l.day + ':' + l.bi + ':' + l.ai).join('|');
+export const alertId = (R, c) => hashId(R.ymd + '|' + c.legs.filter(l => !l.walk).map(l => l.p.i + ':' + l.j + ':' + l.day + ':' + l.bi + ':' + l.ai).join('|'));
+/* spojení mimo ČR (Transitous a národní zdroje) */
+export const euAlertId = it => hashId('eu|' + it.rides.map(l => (l.L ? l.L.n : '') + '@' + (l.sdep || l.dep) + '@' + l.from.name + '@' + l.to.name).join('|'));
+export const euLegs = it => it.rides.map(l => ({kind: KIND[l.L.k] || 'Bus', line: l.L.lab || l.L.n, c: l.L.c || '', tc: l.L.tc || '', from: l.from.name || '', to: l.to.name || '', head: l.head || '',
+ dep: new Date(l.sdep || l.dep).getTime(), arr: new Date(l.sarr || l.arr).getTime(), d0: l.rt ? Math.max(0, l.dDep || 0) : null, tz: l.from.tz || undefined, pts: []}));
+function hashId(s) {
  let h1 = 0x811c9dc5, h2 = 0x1b873593;
  for (let i = 0; i < s.length; i++) { const ch = s.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 16777619); h2 = Math.imul(h2 ^ ch, 2246822519); }
  return 'c' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
@@ -59,10 +86,10 @@ const minOf = ms => Math.floor(ms / 60000);
 const stavTxt = d => d == null ? '' : d <= 0 ? T('včas') : T('zpoždění {0} min', d);
 const nativeDl = new Map();
 const zaT = (m, ph, x) => T((m <= 0 ? 'teď ' : 'za {0} min ') + ph, m, x);
-const tm = (ms, d) => hmOf(ms) + (d > 0 ? ' (+' + d + ')' : '');
+const tm = (ms, d, tz) => hmOf(ms, tz) + (d > 0 ? ' (+' + d + ')' : '');
 /* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
    „Bus 243 / 10:57 Opava, Nemocnice → 11:02 Opava, Východní nádraží / pak 201 / 11:04 … → 11:06 …“ */
-const legLine = (g, dd) => tm(g.dep, dd) + ' ' + g.from + ' → ' + tm(g.arr, dd) + ' ' + g.to;
+const legLine = (g, dd) => tm(g.dep, dd, g.tz) + ' ' + g.from + ' → ' + tm(g.arr, dd, g.tz) + ' ' + g.to;
 const kindT = k => k ? T(k) : '';
 const lowK = k => { const v = kindT(k); return v === k ? v.toLowerCase() : v; };   /* česky malým písmenem, v překladu jak je (Zug) */
 const nextLab = (g, nx) => (nx.kind !== g.kind ? lowK(nx.kind) + ' ' : '') + nx.line;
@@ -75,11 +102,11 @@ export function alertText(a, now, delays) {
   const head = kindT(g.kind) + ' ' + g.line;
   if (nowM <= depM && !g.cont) {
    const m = depM - nowM;
-   return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: zaT(m, 'odjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : head + '\n' + tm(g.dep, pos(di)) + ' ' + g.from + '\n' + tm(g.arr, pos(di)) + ' ' + g.to};
+   return {phase: i ? 'prestup-odjezd' : 'odjezd', leg: i, m, title: zaT(m, 'odjezd') + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : head + '\n' + tm(g.dep, pos(di), g.tz) + ' ' + g.from + '\n' + tm(g.arr, pos(di), g.tz) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, nx = L[i + 1];
-   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: (nx ? (nx.cont ? zaT(m, 'pokračuje jako {1}', nextLab(g, nx)) : zaT(m, 'přestup')) : zaT(m, 'příjezd')) + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : '→ ' + tm(g.arr, pos(di)) + ' ' + g.to};
+   return {phase: nx ? 'jizda-prestup' : 'jizda', leg: i, m, title: (nx ? (nx.cont ? zaT(m, 'pokračuje jako {1}', nextLab(g, nx)) : zaT(m, 'přestup')) : zaT(m, 'příjezd')) + (stavTxt(di) ? ' ' + stavTxt(di) : ''), body: multi ? trip(i) : '→ ' + tm(g.arr, pos(di), g.tz) + ' ' + g.to};
   }
  }
  const g = L[L.length - 1];
@@ -173,15 +200,24 @@ export const ALERTS = {
  save(L) { MG.store.set(KEY, L); MG.emit('alerts'); },
  active() { const now = Date.now(); return this.list().filter(a => a.legs && a.legs.length && a.legs[a.legs.length - 1].arr + 5 * 6e4 > now); },
  get(id) { return this.list().find(a => a.id === id) || null; },
- delays(a) { return a.legs.map(g => liveDelay(g)); },
+ delays(a) { return a.legs.map(g => g.lv ? liveDelay(g) : g.d0 != null ? g.d0 : null); },
  state(a, now) { return alertText(a, now || Date.now(), this.delays(a)); },
 
  /* zapnout upozornění na spojení c z výsledků R */
  async set(R, c, opt) {
   if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (_) {} }
   if ('Notification' in window && Notification.permission === 'denied') throw new Error('Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu.');
-  const id = alertId(R, c), legs = buildLegs(R, c), old = this.get(id);
-  const a = {id, lead: opt.lead, exit: !!opt.exit, legs, from: R.from && R.from.name, to: R.to && R.to.name, created: old ? old.created : Date.now(), f: old ? old.f || {} : {}, srv: false};
+  return this.put(alertId(R, c), buildLegs(R, c), R.from && R.from.name, R.to && R.to.name, opt);
+ },
+ /* spojení mimo ČR z Transitous nebo národního zdroje */
+ async setEu(it, from, to, opt) {
+  if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (_) {} }
+  if ('Notification' in window && Notification.permission === 'denied') throw new Error('Oznámení jsou v prohlížeči zakázaná. Povolte je v nastavení webu.');
+  return this.put(euAlertId(it), euLegs(it), from && from.name, to && to.name, opt);
+ },
+ async put(id, legs, from, to, opt) {
+  const old = this.get(id);
+  const a = {id, lead: opt.lead, exit: !!opt.exit, legs, from, to, created: old ? old.created : Date.now(), f: old ? old.f || {} : {}, srv: false};
   this.save([a, ...this.list().filter(x => x.id !== id)].slice(0, 20));
   await this.sync(a);
   return this.get(id);
@@ -193,21 +229,31 @@ export const ALERTS = {
    try { nativeAlertSet(a, alertText, this.delays(a)); srv = true; } catch (e) { why = String(e.message || e); }
    /* + přes Firebase ze serveru: text se každou minutu obnoví se živým zpožděním (budíky v telefonu zůstávají jako záloha) */
    let fcm = false; const tok = nativeFcm();
-   if (tok && W()) { try { await post('push/cesta', {sub: {fcm: tok}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g)), tx: txOf()}); fcm = true; } catch (e) { MG.err && MG.err('fcm', e); } }
-   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm; x.why = why; this.save(L); } return srv;
+   if (tok && W()) { try { await post('push/cesta', {sub: {fcm: tok}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: this.delays(a), tx: txOf()}); fcm = true; } catch (e) { MG.err && MG.err('fcm', e); } }
+   const nt = await this.syncNtfy(a);
+   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm; x.ntfy = nt; x.why = why; this.save(L); } return srv;
   }
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
    const sub = await pushSub();
-   await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: a.legs.map(g => liveDelay(g)), tx: txOf()}); srv = true;
+   await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: this.delays(a), tx: txOf()}); srv = true;
   } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
-  const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); }
+  const nt = await this.syncNtfy(a);
+  if (nt && !srv) { srv = true; why = ''; }
+  const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.ntfy = nt; x.why = why; this.save(L); }
   return srv;
+ },
+ /* + přes ntfy (hlasitá oznámení: odjezd, přestup, výstup) */
+ async syncNtfy(a) {
+  if (!ntfy.on() || !W()) return false;
+  try { await post('push/cesta', {sub: {ntfy: ntfy.url()}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: this.delays(a), tx: txOf()}); return true; }
+  catch (e) { MG.err && MG.err('ntfy', e); return false; }
  },
  async remove(id) {
   this.save(this.list().filter(a => a.id !== id));
   try { nativeAlertCancel(id); } catch (_) {}
   try { const tok = nativeFcm(); if (tok && W()) await post('push/zrusit', {endpoint: 'fcm:' + tok, id}); } catch (_) {}
+  try { if (ntfy.url() && W()) await post('push/zrusit', {endpoint: 'ntfy:' + ntfy.url(), id}); } catch (_) {}
   try { const reg = await swReg(); const s = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (s) await post('push/zrusit', {endpoint: s.endpoint, id}); } catch (_) {}
   try { const reg = await swReg(); const ns = reg ? await reg.getNotifications({tag: 'mhdgo-' + id}) : []; ns.forEach(n => n.close()); } catch (_) {}
  },

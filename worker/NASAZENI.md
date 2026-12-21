@@ -67,6 +67,13 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
    - `FCM_SA` (Secret): JSON klíč servisního účtu Firebase (projekt mhdgo-94411 → Nastavení projektu → Servisní účty →
      Vygenerovat nový soukromý klíč). Aplikace pro Android pak dostává oznámení i přes Firebase Cloud Messaging,
      každou minutu s živým zpožděním. `/push/stav` pak ukáže `"fcm":true`.
+   - Oznámení přes aplikaci **ntfy** (bez Firebase, i při zavřeném prohlížeči a aplikaci) fungují bez nastavení
+     přes veřejný server ntfy.sh. Volitelně: `NTFY_TOKEN` (Secret) = přístupový token účtu na ntfy.sh (vyšší limity),
+     `NTFY_HOSTS` = vlastní servery ntfy oddělené čárkou (`https://ntfy.example.cz`), `APP_URL` = adresa webu
+     pro klepnutí na oznámení (výchozí `https://mhdgo.vercel.app/`).
+   - Přepis řeči pro živý rozhovor s panem Linkou (prohlížeče bez rozpoznávání řeči, např. Firefox) používá stejnou
+     vazbu Workers AI `AI` (model Whisper). Volitelně `STT_MODEL` (výchozí `@cf/openai/whisper-large-v3-turbo`)
+     a `STT_IP_LIMIT` (kolik nahrávek smí jedna adresa poslat za 10 minut, výchozí 80). Nahrávky se neukládají.
 7. **Ověření**:
    - `https://mhdgo-linka.prerekhu.workers.dev/ai/status` vrátí `"enabled":true` a `"accounts":true`.
    - `https://mhdgo-linka.prerekhu.workers.dev/push/stav` vrátí `"db":true` a `"vapid":true`. Za minutu tam má být i `"cronOk":true`.

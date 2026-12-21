@@ -115,3 +115,15 @@ export function openShared(o, nav) {
  nav.setSearch(s => ({...s, mode: 'conn', from: pt(o.f), to: pt(o.t), when: {ymd: o.d, t: Math.max(0, o.r[0][2] - 1)}, res: null, sel: 0, filt: {}, walkOnly: false, pick: {r: o.r, x: o.x}, shared: true, go: Date.now()}));
  nav.setTab('search');
 }
+
+/* spojení mimo ČR: text jako u českých cest a odkaz na stejné hledání (příjemce dostane i živý stav z Transitous) */
+export async function shareEu(it, from, to, hmTz) {
+ const r0 = it.rides[0], rN = it.rides[it.rides.length - 1]; if (!r0) return;
+ const [f, t] = await Promise.all([sharePlace(from || r0.from), sharePlace(to || rN.to)]);
+ if (!f || !t) return;
+ const p = MG.pragueParts(new Date(new Date(it.dep).getTime() - 60000));
+ const url = baseUrl() + '?hledat=' + b64(JSON.stringify({v: 1, f, t, d: p.ymd, m: p.h * 60 + p.mi}));
+ const dN = rN.rt && rN.dArr >= 1 ? rN.dArr : 0;
+ const text = fmt(goTpl(r0.L), r0.L.lab || r0.L.n, r0.from.name, '', hmTz(r0.dep, r0.from.tz)) + ' ' + fmt(dN ? 'V {0} budu v {1} (zpoždění {2} min).' : 'V {0} budu v {1}.', rN.to.name, hmTz(rN.arr, rN.to.tz), dN) + ' ' + T('Podívej se v mhdGO:');
+ await send(text, url, 'Odkaz na cestu zkopírován');
+}

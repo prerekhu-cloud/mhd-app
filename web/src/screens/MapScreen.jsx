@@ -412,8 +412,16 @@ export default function MapScreen({overlay}) {
     if (from && isFinite(from.lat)) { pin(from, 'A'); all.push([from.lat, from.lon]); }
     if (to && isFinite(to.lat)) { pin(to, 'B'); all.push([to.lat, to.lon]); }
     base.forEach(pp => all.push(...pp)); fit(all);
-    const gm = await euGeom(it, from, to).catch(() => null);
+    const gm0 = await euGeom(it, from, to).catch(() => null);
     if (!alive) return;
+    /* pěší úseky bez tvaru (národní zdroje dávají jen začátek a konec, odhad cesty k nádraží) se dopočítají po chodnících */
+    const gm = it.legs.map((l, k) => gm0 && gm0[k] && gm0[k].length > 1 ? gm0[k] : base[k]);
+    for (let k = 0; k < it.legs.length; k++) {
+     const l = it.legs[k], a = l.from, b = l.to;
+     if (!l.walk || gm[k].length > 2 || !a || !b || !isFinite(a.lat) || !isFinite(b.lat) || MG.dist(a.lat, a.lon, b.lat, b.lon) < 40) continue;
+     const w = await walkGeometry(a, b); if (!alive) return;
+     if (!w.straight) gm[k] = w.pts;
+    }
     it.legs.forEach((l, k) => {
      const pts = gm && gm[k] && gm[k].length > 1 ? gm[k] : base[k]; if (pts.length < 2) return;
      if (l.walk) { if (l.dur > 0) line(pts, '#2e8b57', {walk: true, w: 5}); return; }

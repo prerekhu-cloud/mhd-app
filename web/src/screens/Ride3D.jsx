@@ -113,6 +113,8 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
     }
     const q = pointAt(r.T, r.d), a = pointAt(r.T, r.d - 8), b = pointAt(r.T, r.d + 12);
     const hd = MG.dist(a[0], a[1], b[0], b[1]) > 1 ? MG.bearing(a[0], a[1], b[0], b[1]) : r.hd || hd0; r.hd = hd; r.pos = q;
+    /* rychlost otáčení (°/s) – pískání kol v obloucích */
+    r.turnR = dt > 0 && r.phd != null ? Math.abs(((hd - r.phd + 540) % 360) - 180) / Math.max(.001, dt * r.mult) : 0; r.phd = hd;
     if (trol && r.upK == null && wiresReady()) r.segUp(r.next - 1);
     if (r.spec) {
      /* vozy / články za sebou po trase, každý natočený podle trasy (v zatáčce se souprava lomí); čelo plynule natočené */
@@ -124,7 +126,7 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
     }
     /* zvuk: rychlost a zrychlení (vyhlazené) */
     r.acc = (r.acc || 0) + (((r.v - (r.pv || 0)) / Math.max(.001, dt * r.mult || .016)) - (r.acc || 0)) * Math.min(1, dt * 4); r.pv = r.v;
-    if (r.sound && r.eng) r.eng.update(r.paused || now <= r.hold || r.dwell > 0 || r.done ? 0 : r.v * r.mult, r.paused ? 0 : r.acc, dt * r.mult);
+    if (r.sound && r.eng) r.eng.update(r.paused || now <= r.hold || r.dwell > 0 || r.done ? 0 : r.v * r.mult, r.paused ? 0 : r.acc, dt * r.mult, r.turnR || 0);
     if (r.follow && now > r.hold) {
      /* kamera stojí přesně za vozidlem (stejná poloha jako modely v tomto snímku), natočení se mění plynule */
      const c = (r.spec && !r.ms && m._rideCam) || [q[0], q[1], hd];

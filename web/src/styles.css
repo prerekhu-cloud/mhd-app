@@ -982,3 +982,62 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 /* spojení z oficiálního národního zdroje */
 .eu-src { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; margin-right: 8px; font-size: 11px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%; }
 .eu-src i { color: #2e8b57; font-size: 10px; }
+/* Evropa: původ jízdního řádu (země a datová sada), dopravce, posun jízdy */
+.eu-ds { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mut); min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eu-ds i { color: #2e8b57; font-size: 10px; }
+.eu-ds small { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.eu-ds .flag, .eu-src { font-family: "Twemoji Country Flags", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", var(--font, sans-serif); }
+.eu-ag2 { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--mut); }
+.eu-tl .st.ride.busy .st-b { opacity: .55; transition: opacity .2s; }
+.eu-tl .st-mid > div .num { display: inline-block; width: 44px; color: var(--faint); }
+.eu-board .dep.cancel .dep-tx b { text-decoration: line-through; opacity: .7; }
+.eu-deps .btn { align-self: flex-start; margin-top: 4px; }
+/* Pan Linka – živý rozhovor */
+.lk-golive { align-self: center; margin: 4px 0 2px; }
+.lk-live { position: fixed; inset: 0; z-index: 140; display: flex; flex-direction: column; color: #fff;
+ background: radial-gradient(120% 80% at 50% 30%, #1c3a7a 0%, #0d1734 55%, #07091a 100%);
+ padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 18px); animation: lklIn .35s ease-out; }
+@keyframes lklIn { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+.lkl-top { display: flex; align-items: center; gap: 10px; }
+.lkl-top b { flex: 1; font-size: 16px; }
+.lkl-top .ib { color: #fff; background: rgba(255,255,255,.1); }
+.lkl-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 4px 10px; border-radius: 999px; background: rgba(236,90,124,.2); color: #ff9ab2; }
+.lkl-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff5b7f; animation: lklBlink 1.2s infinite; }
+@keyframes lklBlink { 50% { opacity: .25; } }
+.lkl-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; overflow-y: auto; padding: 10px 4px; }
+.lkl-face { position: relative; width: 170px; height: 170px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto; border: 0; background: none; padding: 0; cursor: pointer; }
+.lkl-face img { position: relative; z-index: 2; width: 150px; height: 150px; object-fit: contain; border-radius: 50%; background: radial-gradient(circle, #2b4fa0, #15275a); box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+.lkl-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(120,170,255,.55); opacity: 0; }
+.ph-listen .lkl-ring { animation: lklPulse 2.2s ease-out infinite; border-color: rgba(110,170,255,.7); }
+.ph-listen .lkl-ring.r2 { animation-delay: .7s; } .ph-listen .lkl-ring.r3 { animation-delay: 1.4s; }
+@keyframes lklPulse { 0% { transform: scale(.9); opacity: .9; } 100% { transform: scale(1.55); opacity: 0; } }
+.ph-think .lkl-ring.r1 { opacity: 1; border: 3px dashed rgba(255,190,110,.85); animation: lklSpin 2.4s linear infinite; inset: -8px; }
+@keyframes lklSpin { to { transform: rotate(360deg); } }
+.ph-speak .lkl-ring { animation: lklTalk 1s ease-out infinite; border-color: rgba(255,140,170,.75); border-width: 3px; }
+.ph-speak .lkl-ring.r2 { animation-delay: .33s; } .ph-speak .lkl-ring.r3 { animation-delay: .66s; }
+@keyframes lklTalk { 0% { transform: scale(.95); opacity: .85; } 100% { transform: scale(1.35); opacity: 0; } }
+.ph-speak .lkl-face img { animation: lklBob .5s ease-in-out infinite alternate; }
+@keyframes lklBob { to { transform: translateY(-3px) scale(1.02); } }
+.ph-idle .lkl-face img { filter: saturate(.7) brightness(.9); }
+.lkl-st { font-size: 15px; font-weight: 600; color: #cfe0ff; }
+.lkl-you { font-size: 17px; line-height: 1.35; max-width: 34ch; color: #fff; }
+.lkl-sub { font-size: 15px; line-height: 1.45; max-width: 38ch; color: #e6ecff; background: rgba(255,255,255,.07); border-radius: 14px; padding: 10px 14px; }
+.lkl-err { color: #ffb4b4; font-size: 14px; }
+.lk-live .lk-acts { justify-content: center; }
+.lk-live .lk-acts .btn { background: rgba(255,255,255,.12); color: #fff; }
+.lkl-bot { display: flex; gap: 14px; justify-content: center; padding-top: 8px; }
+.lkl-bot button { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.lkl-bot button i { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.14); }
+.lkl-mic.on i { background: #3f7fd6; box-shadow: 0 0 0 6px rgba(63,127,214,.3); }
+.lkl-end i { background: #d9415f !important; }
+@media (prefers-reduced-motion: reduce) { .lkl-ring, .lkl-face img, .lk-live { animation: none !important; } }
+/* ntfy – záložní doručení oznámení */
+.card.ntfy .set-row{flex-wrap:nowrap;align-items:center;gap:12px}
+.card.ntfy .set-row .tgl{flex-shrink:0}
+.card.ntfy .set-row>span{flex:1;min-width:0}
+.card.ntfy .ntfy-steps{margin:6px 0 4px;padding-left:20px;display:grid;gap:10px;font-size:14px}
+.card.ntfy .ntfy-steps li{line-height:1.5}
+.card.ntfy .ntfy-steps .btn{margin:2px 4px 2px 0;vertical-align:middle}
+.card.ntfy .ntfy-steps a:not(.btn){color:var(--acc);font-weight:600}
+.card.ntfy .ntfy-msg{font-size:13px;margin:4px 0 6px}
+.card.ntfy .ntfy-note{font-size:12px;margin-top:6px}

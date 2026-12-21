@@ -4,6 +4,8 @@
  * Stejně jako Pávek v OpavaGO běží všechno jen na Cloudflare: aplikace nepotřebuje žádný klíč.
  *  • AI rádce pan Linka – Cloudflare Workers AI (model GLM-4.7-Flash, bez klíče Anthropic),
  *    nebo Claude, pokud je nastavené tajemství ANTHROPIC_API_KEY,
+ *  • živý hlasový rozhovor s panem Linkou: přepis řeči (/ai/stt, Whisper na Workers AI) pro prohlížeče,
+ *    které samy řeč nerozpoznají (Firefox…) – nahrávka se jen přepíše a nikam neukládá,
  *  • účty mhdGO (oblíbené napříč zařízeními) – stejné rozhraní jako účty OpavaGO,
  *  • upozornění na odjezd a výstup jako push oznámení – přijdou i po zavření aplikace a prohlížeče
  *    a každou minutu se aktualizují (odpočet, zpoždění).
@@ -28,6 +30,8 @@
  *  AI_MODEL        vynutí model Claude (claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5)
  *  AI_CODE         (Secret) přístupový kód – rádce pak funguje jen tomu, kdo kód zadá
  *  AI_IP_LIMIT     dotazů na rádce z jedné IP adresy za 10 minut (výchozí 40)
+ *  STT_MODEL       model přepisu řeči pro živý rozhovor (výchozí @cf/openai/whisper-large-v3-turbo; stačí vazba AI)
+ *  STT_IP_LIMIT    přepisů řeči z jedné IP adresy za 10 minut (výchozí 80)
  *  AI_HOUR_LIMIT   dotazů na rádce za hodinu na instanci workeru (výchozí 600)
  *  MAPBOX_TOKEN    Mapbox token pk.… – mapa a 3D mapa pak jedou přes Mapbox i ve verzi z GitHubu
  *  LIVE_URL        worker živých poloh (výchozí https://mhdgo-live.prerekhu.workers.dev/)
@@ -47,12 +51,16 @@
  *  Aplikace pro Android posílá místo odběru Web Push sub = {fcm: token} – oznámení pak jdou přes
  *  Firebase Cloud Messaging (HTTP v1). Potřebuje tajemství FCM_SA = JSON servisního účtu Firebase
  *  (wrangler secret put FCM_SA < mhdgo-firebase-adminsdk.json); bez něj se FCM odběry odmítnou.
+ *  Bez Firebase a bez prohlížeče: sub = {ntfy: 'https://ntfy.sh/<tajné téma>'} – oznámení jdou do aplikace ntfy
+ *  (open source, Android/iPhone, https://ntfy.sh). Posílají se jen hlasitá oznámení (odjezd, přestup, výstup, cíl),
+ *  ne minutové obnovy. Volitelně: NTFY_HOSTS = vlastní servery ntfy (https://ntfy.example.cz, čárkou),
+ *  NTFY_TOKEN = přístupový token účtu na ntfy.sh (vyšší limity), APP_URL = adresa webu pro klepnutí na oznámení.
  */
 const CF_MODEL = '@cf/zai-org/glm-4.7-flash';
 const AI_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
 const AI_TOOLS = new Set(['plan_trip', 'get_departures', 'nearby_stops', 'walking_route', 'get_weather', 'get_ticket_info', 'list_favorites', 'web_search']);
 const SYSTEM_PREFIX = 'Jsi Rádce mhdGO';
-const HITS = new Map(), AUTH_HITS = new Map(); let HOUR = {t: 0, n: 0};
+const HITS = new Map(), AUTH_HITS = new Map(), STT_HITS = new Map(); let HOUR = {t: 0, n: 0};
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.api\.chromium\.org)$/;
 const enc = new TextEncoder();
 
@@ -95,6 +103,7 @@ export default {
 
    /* ---------- překlad rozhraní aplikace (jednou za jazyk, uloží se pro všechny) ---------- */
    if (p === '/ai/nahlasit' && req.method === 'POST') return aiReport(req, env, json, fail);
+   if (p === '/ai/stt' && req.method === 'POST') return aiStt(req, env, json, fail);
    if (p === '/tr' && req.method === 'POST') return trPost(req, env, json, fail);
    if (p.startsWith('/tr/') && req.method === 'GET') return trPack(p.slice(4), req, env, ctx, h, fail);
 
@@ -497,10 +506,31 @@ export async function sendFcm(env, token, msg, opt, fetchFn) {
  if (r.status === 400) { const t = await r.text().catch(() => ''); if (/registration token|UNREGISTERED/i.test(t)) return 410; }
  return r.status;
 }
-const epOf = sub => sub && sub.fcm ? 'fcm:' + sub.fcm : sub && sub.endpoint;
+const epOf = sub => sub && sub.fcm ? 'fcm:' + sub.fcm : sub && sub.ntfy ? 'ntfy:' + sub.ntfy : sub && sub.endpoint;
+
+/* ---------- ntfy: oznámení přes aplikaci ntfy (bez Firebase, i při zavřeném prohlížeči i aplikaci mhdGO) ---------- */
+const NTFY_DEF = 'https://ntfy.sh';
+const ntfyHosts = env => [NTFY_DEF].concat(String((env && env.NTFY_HOSTS) || '').split(',').map(x => x.trim().replace(/\/+$/, '').toLowerCase()).filter(x => /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(x)));
+const NTFY_RE = /^(https:\/\/[^/]+)\/([A-Za-z0-9_-]{20,64})$/;
+const ntfyOk = (u, env) => { const m = NTFY_RE.exec(String(u || '')); return !!m && ntfyHosts(env).includes(m[1].toLowerCase()); };
+export function ntfyBody(topic, msg, app) {
+ const loud = !msg.silent;
+ return {topic, title: String(msg.title || 'mhdGO').slice(0, 200), message: String(msg.body || ' ').slice(0, 1000), priority: loud ? 4 : 2, tags: ['bus'],
+  click: app + '?go=upozorneni', icon: app + 'icon-192.png'};
+}
+async function sendNtfy(env, u, msg, fetchFn) {
+ if (msg.silent && msg.tag !== 'mhdgo-test') return 204;   /* minutové obnovy ntfy neumí přepsat – posílat jen hlasitá */
+ const m = NTFY_RE.exec(u); if (!m) return 410;
+ const hd = {'content-type': 'application/json'};
+ if (env.NTFY_TOKEN && m[1].toLowerCase() === NTFY_DEF) hd.authorization = 'Bearer ' + env.NTFY_TOKEN;
+ const app = String(env.APP_URL || 'https://mhdgo.vercel.app/').replace(/\/?$/, '/');
+ const r = await (fetchFn || fetch)(m[1] + '/', {method: 'POST', headers: hd, body: JSON.stringify(ntfyBody(m[2], msg, app))});
+ return r.status === 404 ? 500 : r.status;   /* 404 by smazalo všechna upozornění – u ntfy znamená spíš chybný server */
+}
 
 async function sendPush(env, sub, msg, opt) {
  if (sub.fcm) return sendFcm(env, sub.fcm, msg, opt);
+ if (sub.ntfy) return sendNtfy(env, sub.ntfy, msg);
  const body = await encryptPush(sub, JSON.stringify(msg));
  const hd = {'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String((opt && opt.ttl) || 90), Urgency: 'high', Authorization: await vapidAuth(env, sub.endpoint)};
  if (opt && opt.topic) hd.Topic = String(opt.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
@@ -509,6 +539,7 @@ async function sendPush(env, sub, msg, opt) {
 }
 function validSub(s, env) {
  if (s && typeof s.fcm === 'string') return !!(env && env.FCM_SA) && /^[A-Za-z0-9_:\-]{60,600}$/.test(s.fcm);
+ if (s && typeof s.ntfy === 'string') return ntfyOk(s.ntfy, env);
  try {
   if (!s || typeof s.endpoint !== 'string' || !s.keys || !s.keys.p256dh || !s.keys.auth) return false;
   const u = new URL(s.endpoint); if (u.protocol !== 'https:' || !PUSH_HOSTS.test(u.hostname)) return false;
@@ -526,16 +557,36 @@ function cleanLegs(legs) {
   const s = x => trunc(String(x == null ? '' : x), 60);
   const lv = g.lv && typeof g.lv === 'object' ? {n: s(g.lv.n), cis: Array.isArray(g.lv.cis) ? g.lv.cis.slice(0, 6).map(s) : [], spoj: num(g.lv.spoj), line: s(g.lv.line), sys: s(g.lv.sys), city: s(g.lv.city), head: s(g.lv.head), odis: !!g.lv.odis} : null;
   const pts = Array.isArray(g.pts) ? g.pts.slice(0, 80).filter(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite)) : [];
-  out.push({kind: s(g.kind), line: s(g.line), from: s(g.from), to: s(g.to), head: s(g.head), dep, arr, lv, pts, cont: g.cont ? 1 : undefined});
+  const tz = typeof g.tz === 'string' && /^[A-Za-z]+(\/[A-Za-z_+-]+){1,2}$/.test(g.tz) && g.tz.length < 40 ? g.tz : undefined;
+  out.push({kind: s(g.kind), line: s(g.line), from: s(g.from), to: s(g.to), head: s(g.head), dep, arr, lv, pts, cont: g.cont ? 1 : undefined, tz});
  }
  return out;
+}
+/* přepis řeči pro živý rozhovor s panem Linkou v prohlížečích bez rozpoznávání řeči (Firefox…):
+   aplikace pošle krátkou nahrávku jedné věty (WAV 16 kHz, nejvýš ~25 s), Whisper na Workers AI ji přepíše.
+   Nahrávka se nikam neukládá. */
+async function aiStt(req, env, json, fail) {
+ if (!env.AI) return fail(501, 'Přepis řeči potřebuje vazbu Workers AI (AI) u workeru.');
+ const lim = limit(STT_HITS, req, +env.STT_IP_LIMIT || 80, false, env); if (lim) return fail(429, lim);
+ const ct = (req.headers.get('content-type') || '').toLowerCase();
+ if (!/^audio\//.test(ct)) return fail(415, 'Pošlete zvuk (audio/wav).');
+ const buf = new Uint8Array(await req.arrayBuffer());
+ if (buf.length < 800) return json({text: ''});
+ if (buf.length > 1600000) return fail(413, 'Nahrávka je příliš dlouhá.');
+ let bin = ''; for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+ const lang = (new URL(req.url).searchParams.get('lang') || '').slice(0, 2).toLowerCase();
+ const input = {audio: btoa(bin), task: 'transcribe', vad_filter: true, condition_on_previous_text: false};
+ if (/^[a-z]{2}$/.test(lang)) input.language = lang;
+ let r; try { r = await env.AI.run(env.STT_MODEL || '@cf/openai/whisper-large-v3-turbo', input); } catch (e) { return fail(502, 'Přepis řeči se nepodařil.'); }
+ const text = String((r && (r.text || (r.transcription_info && r.transcription_info.text))) || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+ return json({text});
 }
 async function pushApi(p, req, env, ctx, json, fail, url) {
  if (p === '/push/klic') { const v = await vapid(env); return json({klic: v.pub}); }
  if (p === '/push/stav') {
   const st = JSON.parse(await kvGet(env, 'stav') || '{}'), n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts').first();
   let v = false; try { v = !!(await vapid(env)).pub; } catch (_) {}
-  return json({db: true, vapid: v, fcm: !!env.FCM_SA, cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
+  return json({db: true, vapid: v, fcm: !!env.FCM_SA, ntfy: ntfyHosts(env), cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
  }
  if (req.method !== 'POST') return fail(405, 'Použij POST.');
  const lim = limit(AUTH_HITS, req, 60, false, env); if (lim) return fail(429, 'Příliš mnoho požadavků.');
@@ -545,7 +596,7 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
   await env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(b.endpoint, String(b.id || '')).run();
   return json({ok: true});
  }
- if (!validSub(b.sub, env)) return fail(400, b.sub && b.sub.fcm ? 'Server nemá nastavený Firebase (tajemství FCM_SA).' : 'Neplatný odběr oznámení.');
+ if (!validSub(b.sub, env)) return fail(400, b.sub && b.sub.fcm ? 'Server nemá nastavený Firebase (tajemství FCM_SA).' : b.sub && b.sub.ntfy ? 'Neplatná adresa ntfy (server ntfy není povolený).' : 'Neplatný odběr oznámení.');
  const ep = epOf(b.sub);
  if (p === '/push/test') {
   const tx = cleanTx(b.tx), st = await sendPush(env, b.sub, {title: Tx(tx, 'Oznámení mhdGO fungují'), body: Tx(tx, 'Upozornění na odjezd přijde i po zavření aplikace.'), tag: 'mhdgo-test', dark: !!b.dark, until: Date.now() + 10 * 60e3}, {ttl: 300});
@@ -570,7 +621,9 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
 
 /* ---------- texty oznámení ---------- */
 const TZ = 'Europe/Prague';
-const hm = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: TZ, hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
+const HMF = new Map();
+/* čas v pásmu zastávky (spojení mimo ČR mají tz u jízdy), jinak pražský */
+const hm = (ms, tz) => { const k = tz || TZ; if (!HMF.has(k)) { try { HMF.set(k, new Intl.DateTimeFormat('cs-CZ', {timeZone: k, hour: 'numeric', minute: '2-digit'})); } catch (_) { HMF.set(k, new Intl.DateTimeFormat('cs-CZ', {timeZone: TZ, hour: 'numeric', minute: '2-digit'})); } } return HMF.get(k).format(new Date(ms)); };
 const minOf = ms => Math.floor(ms / 60000);
 /* texty v jazyce aplikace: aplikace posílá překlady šablon v tx (chybí → česky) */
 const TXK = ['za {0} min odjezd', 'teď odjezd', 'za {0} min příjezd', 'teď příjezd', 'za {0} min přestup', 'teď přestup', 'za {0} min pokračuje jako {1}', 'teď pokračuje jako {1}',
@@ -579,8 +632,8 @@ const cleanTx = tx => { if (!tx || typeof tx !== 'object') return undefined; con
 const Tx = (tx, k, ...a) => ((tx && tx[k]) || k).replace(/\{(\d+)\}/g, (x, n) => a[n] != null ? a[n] : x);
 /* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
    „Bus 243 / 10:57 Opava, Nemocnice → 11:02 Opava, Východní nádraží / pak 201 / 11:04 … → 11:06 …“ */
-const tmx = (ms, dd) => hm(ms) + (dd > 0 ? ' (+' + dd + ')' : '');
-const legLine = (g, dd) => tmx(g.dep, dd) + ' ' + g.from + ' → ' + tmx(g.arr, dd) + ' ' + g.to;
+const tmx = (ms, dd, tz) => hm(ms, tz) + (dd > 0 ? ' (+' + dd + ')' : '');
+const legLine = (g, dd) => tmx(g.dep, dd, g.tz) + ' ' + g.from + ' → ' + tmx(g.arr, dd, g.tz) + ' ' + g.to;
 export function alertState(cfg, now, delays) {
  const L = cfg.legs, tx = cfg.tx, d = i => delays[i] == null ? null : Math.round(delays[i]), pos = x => Math.max(0, x || 0);
  const nowM = minOf(now), multi = L.length > 1;
@@ -595,12 +648,12 @@ export function alertState(cfg, now, delays) {
   if (nowM <= depM && !g.cont) {   /* cont: vůz pokračuje z předchozí jízdy, cestující sedí dál */
    const m = depM - nowM, st = stavTxt(di);
    return {phase: i ? 'prestup-odjezd' : 'odjezd', i, m, title: zaT(m, 'odjezd') + (st ? ' ' + st : ''),
-    body: multi ? trip(i) : (g.kind ? kindT(g.kind) + ' ' : '') + g.line + '\n' + tmx(g.dep, pos(di)) + ' ' + g.from + '\n' + tmx(g.arr, pos(di)) + ' ' + g.to};
+    body: multi ? trip(i) : (g.kind ? kindT(g.kind) + ' ' : '') + g.line + '\n' + tmx(g.dep, pos(di), g.tz) + ' ' + g.from + '\n' + tmx(g.arr, pos(di), g.tz) + ' ' + g.to};
   }
   if (nowM < arrM) {
    const m = arrM - nowM, st = stavTxt(di), nx = L[i + 1];
    return {phase: nx ? 'jizda-prestup' : 'jizda', i, m, title: (nx ? (nx.cont ? zaT(m, 'pokračuje jako {1}', nextLab(g, nx)) : zaT(m, 'přestup')) : zaT(m, 'příjezd')) + (st ? ' ' + st : ''),
-    body: multi ? trip(i) : '→ ' + tmx(g.arr, pos(di)) + ' ' + g.to};
+    body: multi ? trip(i) : '→ ' + tmx(g.arr, pos(di), g.tz) + ' ' + g.to};
   }
  }
  const g = L[L.length - 1];

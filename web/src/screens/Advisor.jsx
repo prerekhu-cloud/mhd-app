@@ -5,7 +5,7 @@ import {gsap} from 'gsap';
 import {MG, AI, C} from '../core.js';
 import {Ic, PageHead, Spinner, Brand, Sheet, Empty} from '../ui.jsx';
 import {useOffline, useStored} from '../hooks.js';
-import {canListen, canSpeak, listen, stopListen, speak, stopSpeak} from '../voice.js';
+import {canListen, canSpeak, canLive, listen, stopListen, abortListen, speak, stopSpeak, speakStream, speakable} from '../voice.js';
 import {LINKA_IMG} from '../linka-img.js';
 import {useNav} from '../App.jsx';
 import TextType from '../bits/TextType.jsx';
@@ -74,11 +74,76 @@ function MsgActs({x, q, talking, onSpeak}) {
  </>;
 }
 
+
+/* Živý rozhovor (jako hlasoví asistenti): pan Linka poslouchá → odpoví nahlas už během psaní → zase poslouchá.
+   Klepnutím na pana Linku se odpověď přeruší a hned se poslouchá. Odpovědi jsou v živém režimu krátké (AI.live). */
+/* rozloučení ukončí živý rozhovor („Díky, na shledanou“, „Konec“); jen krátká věta, ať „konec linky 5…“ rozhovor neukončí */
+const BYE_RE = /^(?:(?:tak\s+)?(?:diky|dekuji|dekuju|dik|moc diky|thanks|thank you|danke)\s+)?(?:konec|ukoncit|ukonci|nashledanou|na shledanou|to je vse|to je zatim vse|stop|bye|goodbye|tschuss|auf wiedersehen)\b/;
+const BYE = {test: t => t.split(/\s+/).length <= 6 && BYE_RE.test(t)};
+const foldT = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.,!?]/g, '').trim();
+function LiveTalk({lang, onClose}) {
+ const [ph, setPh] = useState('listen'), [heard, setHeard] = useState(''), [err, setErr] = useState('');
+ const alive = useRef(true), misses = useRef(0), turn = useRef(-1), ended = useRef(-1), face = useRef(null);
+ const last = AI.log[AI.log.length - 1];
+ const hear = async () => {
+  if (!alive.current) return;
+  setPh('listen'); setHeard(''); setErr('');
+  let t = '';
+  try { t = await listen(lang, p => alive.current && setHeard(p === '…' ? '' : p), {live: true}); }
+  catch (e) { if (!alive.current) return; setErr(e.message || 'Hlas se nepodařilo rozpoznat'); setPh('idle'); return; }
+  if (!alive.current) return;
+  t = (t || '').trim();
+  if (!t) { if (++misses.current >= 3) { setPh('idle'); return; } hear(); return; }
+  misses.current = 0; setHeard(t);
+  if (BYE.test(foldT(t))) { setPh('speak'); speak(MG.tf('Na shledanou, šťastnou cestu!'), lang, () => alive.current && onClose()); return; }
+  if (AI.busy) AI.stop();
+  setPh('think'); speakStream.start(); turn.current = AI.log.length; AI.send(t);
+ };
+ useEffect(() => { AI.live = true; hear(); return () => { alive.current = false; AI.live = false; abortListen(); speakStream.stop(); }; }, []);
+ /* odpověď se čte po větách, jak přichází */
+ useEffect(() => {
+  if ((ph !== 'think' && ph !== 'speak') || turn.current < 0 || AI.log.length <= turn.current) return;
+  const a = AI.log[AI.log.length - 1]; if (!a || a.r === 'u') return;
+  if (a.r === 'a' && a.t) { speakStream.push(a.t, lang); if (ph === 'think') setPh('speak'); }
+  if (!AI.busy && ended.current !== turn.current) {
+   ended.current = turn.current;
+   const txt = a.r === 'err' ? a.t : (a.t || a.err || '');
+   setPh('speak');
+   speakStream.end(txt, lang, () => { if (alive.current) hear(); });
+  }
+ }, [last && last.t, last && last.err, AI.busy, AI.log.length]);
+ useEffect(() => { if (face.current) gsap.fromTo(face.current, {scale: .85, opacity: 0}, {scale: 1, opacity: 1, duration: .6, ease: 'back.out(1.7)'}); }, []);
+ /* klepnutí: přerušit odpověď a poslouchat / znovu začít poslouchat */
+ const tap = () => { if (ph === 'listen') { stopListen(); return; } speakStream.stop(); if (AI.busy) AI.stop(); misses.current = 0; ended.current = turn.current; hear(); };
+ const ans = last && last.r !== 'u' && AI.log.length > turn.current && turn.current >= 0 ? last : null;
+ const sub = ans ? speakable(ans.r === 'err' ? ans.t : ans.t || ans.err || '') : '';
+ const ST = {listen: heard ? 'Poslouchám…' : 'Mluvte, poslouchám…', think: 'Přemýšlím…', speak: 'Mluvím – klepnutím mě přerušíte', idle: 'Klepněte na mě a mluvte'};
+ return <div className={'lk-live ph-' + ph} role="dialog" aria-modal="true" aria-label="Živý rozhovor s panem Linkou">
+  <div className="lkl-top"><span className="lkl-badge"><span className="lkl-dot" /> Živě</span><b>{MG.tf('Pan Linka')}</b>
+   <button className="ib" aria-label="Ukončit živý rozhovor" title="Ukončit" onClick={onClose}><Ic n="fa-xmark" /></button></div>
+  <div className="lkl-mid">
+   <button ref={face} className="lkl-face" onClick={tap} aria-label={ST[ph]}>
+    <span className="lkl-ring r1" /><span className="lkl-ring r2" /><span className="lkl-ring r3" />
+    <img src={LINKA_IMG} alt="" />
+   </button>
+   <div className="lkl-st" aria-live="polite">{ST[ph]}</div>
+   {heard ? <div className="lkl-you">„{heard}“</div> : null}
+   {sub && ph !== 'listen' ? <div className="lkl-sub" translate="no">{sub.length > 320 ? '…' + sub.slice(-320) : sub}</div> : null}
+   {err ? <div className="lkl-err"><Ic n="fa-triangle-exclamation" /> {err}</div> : null}
+   {ans && ans.r === 'a' && !AI.busy && ans.act && ans.act.length ? <Acts acts={ans.act} /> : null}
+  </div>
+  <div className="lkl-bot">
+   <button className={'lkl-mic' + (ph === 'listen' ? ' on' : '')} onClick={tap} aria-label={ph === 'listen' ? 'Domluvil jsem' : 'Mluvit'}><Ic n={ph === 'speak' || ph === 'think' ? 'fa-hand' : 'fa-microphone'} /><span>{ph === 'listen' ? 'Domluvil jsem' : ph === 'idle' ? 'Mluvit' : 'Přerušit'}</span></button>
+   <button className="lkl-end" onClick={onClose} aria-label="Ukončit živý rozhovor"><Ic n="fa-phone-slash" /><span>Ukončit</span></button>
+  </div>
+ </div>;
+}
+
 export default function Advisor({q}) {
  const nav = useNav(), off = useOffline();
  /* konverzace přetrvá, dokud se aplikace úplně nezavře (stav žije v paměti); po novém spuštění je pan Linka čistý */
  const [, force] = useState(0), [ready, setReady] = useState(null), [text, setText] = useState(''), [tries, setTries] = useState(0);
- const [hist, setHist] = useState(false), [loud, setLoud] = useStored('ai-loud', false), [mic, setMic] = useState(false), [talk, setTalk] = useState(-1);
+ const [hist, setHist] = useState(false), [loud, setLoud] = useStored('ai-loud', false), [mic, setMic] = useState(false), [talk, setTalk] = useState(-1), [live, setLive] = useState(false);
  const logRef = useRef(null), mascot = useRef(null), inp = useRef(null), asked = useRef(false), spokenQ = useRef(false), lastSaid = useRef(-1);
  const lang = (MG.lang || 'cs');
  useEffect(() => { AI.onChange = () => force(x => x + 1); return () => { AI.onChange = null; stopSpeak(); stopListen(); }; }, []);
@@ -93,7 +158,7 @@ export default function Advisor({q}) {
  /* odpověď nahlas: když je zapnuté čtení, nebo když se uživatel ptal hlasem */
  const last = AI.log[AI.log.length - 1];
  useEffect(() => {
-  if (AI.busy || !last || last.r !== 'a' || !last.t || lastSaid.current === AI.log.length) return;
+  if (AI.live || AI.busy || !last || last.r !== 'a' || !last.t || lastSaid.current === AI.log.length) return;
   if (!(loud || spokenQ.current)) return;
   lastSaid.current = AI.log.length; spokenQ.current = false; const li = AI.log.length - 1; setTalk(li); speak(last.t, lang, () => setTalk(t => t === li ? -1 : t));
  }, [AI.busy, AI.log.length]);
@@ -111,6 +176,7 @@ export default function Advisor({q}) {
     <button className="lk-tb lk-new" title="Nová konverzace" aria-label="Nová konverzace" onClick={() => { stopSpeak(); setTalk(-1); AI.reset(); }}><Ic n="fa-plus" /><span>Nový chat</span></button>
     <span className="lk-sep" aria-hidden="true" />
     <button className="lk-tb" title="Historie konverzací" aria-label="Historie konverzací" onClick={() => setHist(true)}><Ic n="fa-clock-rotate-left" /></button>
+    {canLive() && ready && !off ? <button className="lk-tb lk-livebtn" title="Živý rozhovor hlasem" aria-label="Živý rozhovor hlasem" onClick={() => { stopSpeak(); setTalk(-1); setLive(true); }}><Ic n="fa-headset" /></button> : null}
     {canSpeak() ? <button className={'lk-tb' + (loud ? ' on' : '')} title={loud ? 'Odpovědi nahlas: zapnuto' : 'Odpovědi nahlas: vypnuto'} aria-label="Odpovědi nahlas" aria-pressed={!!loud} onClick={() => { if (loud || talk >= 0) { stopSpeak(); setTalk(-1); } setLoud(!loud); }}><Ic n={loud ? 'fa-volume-high' : 'fa-volume-xmark'} /></button> : null}
    </div>} />
   {off ? <div className="ai-off" role="status"><Ic n="fa-cloud" /> Jste offline. Pan Linka bude fungovat, až budete zase online.</div> : null}
@@ -121,7 +187,8 @@ export default function Advisor({q}) {
     <p>Poradím se spojením, zpožděním, cestou pěšky na zastávku i počasím – kdekoli v Česku.</p>
     <p className="mut">Vidím jízdní řády celé ČR, živé polohy vozidel, vaše Moje místa a počasí. Časy vždy ověřte v odjezdech.{canListen() ? ' Ptát se můžete i hlasem.' : ''}</p>
     {off ? null : !ready ? <div className="card lk-off"><p><Ic n="fa-plug-circle-xmark" /> Pan Linka se teď nemůže připojit. Zkuste to prosím za chvíli.</p><button className="btn sm" onClick={() => { setReady(null); setTries(x => x + 1); }}><Ic n="fa-rotate" /> Zkusit znovu</button></div>
-     : <div className="lk-sug">{NAVRHY.map(s => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>}
+     : <>{canLive() ? <button className="btn pink lk-golive" onClick={() => setLive(true)}><Ic n="fa-headset" /> Mluvit s panem Linkou živě</button> : null}
+      <div className="lk-sug">{NAVRHY.map(s => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div></>}
    </div> : <div className="lk-log lk-scroll" ref={logRef} data-lenis-prevent>
     {AI.log.map((x, i) => x.r === 'u' ? <div key={i} className="msg u"><div className="bb" translate="no">{x.t}</div></div>
      : x.r === 'err' ? <div key={i} className="msg a"><span className="av lk-face"><img src={LINKA_IMG} alt="" /></span><div className="bb err">{x.t}</div></div>
@@ -142,5 +209,6 @@ export default function Advisor({q}) {
    </div>
   </>}
   <History open={hist} onClose={() => setHist(false)} />
+  {live ? <LiveTalk lang={lang} onClose={() => setLive(false)} /> : null}
  </div>;
 }

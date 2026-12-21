@@ -51,15 +51,16 @@ nav.lang { margin: 6px 0 0; font-size: 14px; }
 <tr><td>Hledané adresy a místa</td><td>Hledání adres a spojení</td><td>Napsaný text jde vyhledávači adres Photon (Komoot), po potvrzení případně Nominatim (OpenStreetMap). Spojení mimo Česko počítá služba Transitous, pokud je tato funkce zapnutá.</td></tr>
 <tr><td>Výřez mapy</td><td>Živé polohy vozidel a výluky</td><td>Server mhdGO (Cloudflare Workers) dostane jen ohraničení zobrazené oblasti.</td></tr>
 <tr><td>Zprávy panu Linkovi (AI rádce)</td><td>Odpověď na dotaz</td><td>Server mhdGO je předá jazykovému modelu (Cloudflare Workers AI, případně Anthropic Claude). Konverzace se neukládají na serveru, historie zůstává v zařízení. Uloží se jen odpověď, kterou sami nahlásíte (tlačítko „Nahlásit“), i s dotazem, kvůli kontrole.</td></tr>
+<tr><td>Hlas (jen když mluvíte s panem Linkou)</td><td>Hlasové dotazy a živý rozhovor</td><td>Řeč rozpozná prohlížeč nebo telefon (služba rozpoznávání řeči v zařízení). Kde to prohlížeč neumí, pošle se nahrávka jedné věty serveru mhdGO k přepisu (Cloudflare Workers AI, Whisper); nahrávka se neukládá. Odpovědi čte nahlas hlas zařízení.</td></tr>
 <tr><td>E-mail a heslo (jen při založení účtu)</td><td>Přihlášení a synchronizace oblíbených</td><td>Server mhdGO (databáze Cloudflare D1). Heslo se ukládá jen jako solený otisk (PBKDF2), nikdy v čitelné podobě.</td></tr>
-<tr><td>Upozornění na spojení</td><td>Oznámení o blížícím se odjezdu i se zpožděním</td><td>Server mhdGO uloží časy a zastávky hlídaného spojení a adresu pro doručení oznámení (Web Push nebo token Firebase Cloud Messaging). Po skončení spojení se záznam maže.</td></tr>
+<tr><td>Upozornění na spojení</td><td>Oznámení o blížícím se odjezdu i se zpožděním</td><td>Server mhdGO uloží časy a zastávky hlídaného spojení a adresu pro doručení oznámení (Web Push, token Firebase Cloud Messaging, nebo náhodné tajné téma ntfy, pokud si zapnete oznámení přes aplikaci ntfy). Po skončení spojení se záznam maže.</td></tr>
 <tr><td>Párování hodinek</td><td>Předání oblíbených a odjezdů do hodinek</td><td>Data jdou přímo z telefonu do hodinek (Wear OS Data Layer).</td></tr>
 <tr><td>Texty rozhraní při jiném jazyce než čeština</td><td>Překlad aplikace</td><td>Server mhdGO přeloží jen texty aplikace (tlačítka, nadpisy), nikdy vaše zprávy ani adresy.</td></tr>
 </table></div>
 
 <h2>Zpracovatelé a další služby</h2>
 <ul>
-<li><b>Cloudflare</b> (servery mhdGO, databáze, Workers AI), <b>Vercel</b> (hostování webu), <b>Google Firebase</b> (doručení oznámení v aplikaci pro Android).</li>
+<li><b>Cloudflare</b> (servery mhdGO, databáze, Workers AI), <b>Vercel</b> (hostování webu), <b>Google Firebase</b> (doručení oznámení v aplikaci pro Android), <b>ntfy.sh</b> (jen pokud zapnete oznámení přes aplikaci ntfy – dostane text oznámení).</li>
 <li><b>Mapbox</b> a <b>OpenStreetMap</b> (mapové podklady). Mapové služby vidí vaši IP adresu a zobrazenou oblast, jak je běžné u každé mapy.</li>
 <li><b>Open-Meteo</b> (počasí), <b>Photon/Komoot</b> a <b>Nominatim</b> (hledání adres), <b>Transitous</b> (spojení mimo Česko, jen když je funkce zapnutá).</li>
 <li><b>Anthropic</b>, pouze pokud provozovatel serveru zapne rádce Claude místo Workers AI.</li>
@@ -94,8 +95,9 @@ nav.lang { margin: 6px 0 0; font-size: 14px; }
 <li><b>Searched places</b> go to the Photon (Komoot) geocoder and, on submit, possibly Nominatim (OpenStreetMap). Journeys outside Czechia are planned by Transitous when that feature is enabled.</li>
 <li><b>Map area</b>: the mhdGO server (Cloudflare Workers) receives only the bounds of the visible map area to return live vehicle positions and disruptions.</li>
 <li><b>Messages to Mr Linka</b> are passed by the mhdGO server to a language model (Cloudflare Workers AI or Anthropic Claude). Conversations are not stored on the server. Only answers you report with the “Report” button are stored, together with the question, for review.</li>
+<li><b>Voice</b> (only when you talk to Mr Linka): speech is recognised by the browser or phone; where the browser cannot do it, a recording of one sentence is sent to the mhdGO server for transcription (Cloudflare Workers AI, Whisper) and is not stored. Answers are read aloud by the device voice.</li>
 <li><b>Account</b> (optional): e-mail and a salted password hash (PBKDF2) stored in Cloudflare D1 to sync favourites.</li>
-<li><b>Departure alerts</b>: the stops and times of the watched journey and a push address (Web Push or a Firebase Cloud Messaging token). The record is deleted after the journey ends.</li>
+<li><b>Departure alerts</b>: the stops and times of the watched journey and a push address (Web Push, a Firebase Cloud Messaging token, or a random secret ntfy topic if you turn on alerts via the ntfy app). The record is deleted after the journey ends.</li>
 <li><b>Watch</b>: data goes directly from phone to watch (Wear OS Data Layer).</li>
 <li><b>Translations</b>: only interface strings are sent for translation, never your messages or addresses.</li>
 </ul>

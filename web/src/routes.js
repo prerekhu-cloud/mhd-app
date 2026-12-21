@@ -102,9 +102,18 @@ export async function rideGeometry(p, bi, ai, wait) {   /* wait: jak dlouho ček
  return out;
 }
 /* pěší úsek po chodnících (Valhalla nad OSM) */
-export async function walkGeometry(a, b) {
- if (MG.dist(a.lat, a.lon, b.lat, b.lon) < 25) return {pts: [[a.lat, a.lon], [b.lat, b.lon]], len: 0};
- try { const r = await C.walkRoute(a, b); return {pts: [[a.lat, a.lon], ...r.pts, [b.lat, b.lon]], len: r.len, time: r.time, man: r.man}; }
- catch (_) { return {pts: [[a.lat, a.lon], [b.lat, b.lon]], len: MG.dist(a.lat, a.lon, b.lat, b.lon), straight: true}; }
+/* pěší trasa po chodnících (Mapbox, záložně Valhalla / OSRM nad OpenStreetMap). Dotazy jdou po jednom a při
+   nezdaru se jednou zopakují – veřejné servery odmítají více souběžných dotazů a pak zbyla jen přímka. */
+let WQ = Promise.resolve();
+export function walkGeometry(a, b) {
+ if (MG.dist(a.lat, a.lon, b.lat, b.lon) < 25) return Promise.resolve({pts: [[a.lat, a.lon], [b.lat, b.lon]], len: 0});
+ const run = async () => {
+  for (let t = 0; t < 2; t++) {
+   try { const r = await C.walkRoute(a, b); return {pts: [[a.lat, a.lon], ...r.pts, [b.lat, b.lon]], len: r.len, time: r.time, man: r.man}; }
+   catch (_) { if (!t) await new Promise(ok => setTimeout(ok, 1300)); }
+  }
+  return {pts: [[a.lat, a.lon], [b.lat, b.lon]], len: MG.dist(a.lat, a.lon, b.lat, b.lon), straight: true};
+ };
+ const p = WQ.then(run, run); WQ = p.catch(() => {}); return p;
 }
 export const SRC_TXT = {osm: 'trasa linky zmapovaná v OpenStreetMap', shape: 'trasa dopočítaná po silnicích (OpenStreetMap)', rail: 'trasa po kolejích (OpenStreetMap)', stops: 'spojnice zastávek (trasa se načítá)'};
