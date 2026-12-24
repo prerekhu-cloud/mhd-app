@@ -105,9 +105,14 @@ přes verzi z Play.
 
 ## 8. Záznam v obchodě (Rozšiřte uživatelskou základnu → Záznam v obchodě)
 
-- **Ikona** 512 × 512 PNG: `icon-512.png` z repozitáře.
-- **Hlavní obrázek** 1024 × 500: `dist/play/hlavni-obrazek.png`.
-- **Snímky telefonu** (2–8, 9:16): `dist/play/telefon-1.png` … `telefon-4.png` (1080 × 1920).
+- **Ikona** 512 × 512 PNG: `dist/play/ikona-512.png` (celý čtverec bez průhlednosti, zaoblení přidá Play sám).
+- **Hlavní grafika** 1024 × 500: `dist/play/hlavni-obrazek.png`.
+- **Snímky telefonu** (2–8, 9:16): `dist/play/telefon-1.png` … `telefon-8.png` (1080 × 1920): úvod, hledání, detail spojení,
+  mapa, pan Linka, průlet trasou, Evropa, odjezdy ze zastávky.
+- **7palcový tablet:** `tablet7-1.png` … `tablet7-5.png` (1920 × 1080). **10palcový tablet:** `tablet10-1.png` … `tablet10-5.png` (2560 × 1440).
+- Rozkládací zařízení a video jsou volitelné.
+- Snímky se dělají skriptem v prohlížeči z aktuální verze (`dist/web/index.html`); odpověď pana Linky na snímku
+  je sestavená přesně z výsledku nástroje hledání spojení (skutečné spoje z jízdního řádu).
 - Kategorie: **Mapy a navigace**. Štítky: Veřejná doprava, Jízdní řády.
 - Kontakt: e-mail (povinný, veřejný), web `https://mhdgo.vercel.app`.
 - Zásady ochrany soukromí: `https://mhdgo.vercel.app/soukromi.html`.
