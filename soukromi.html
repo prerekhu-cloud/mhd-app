@@ -31,7 +31,7 @@ nav.lang { margin: 6px 0 0; font-size: 14px; }
 <body>
 <main>
 <header><img src="icon-192.png" alt=""><h1>mhdGO – ochrana soukromí</h1></header>
-<p class="mut">Platí od 20. 12. 2026 pro webovou aplikaci mhdgo.vercel.app, aplikaci mhdGO pro Android a pro hodinky Wear OS.</p>
+<p class="mut">Platí od 24. 12. 2026 pro webovou aplikaci mhdgo.vercel.app, aplikaci mhdGO pro Android a pro hodinky Wear OS.</p>
 <nav class="lang"><a href="#en">English version below</a></nav>
 
 <section class="card">
@@ -67,12 +67,29 @@ nav.lang { margin: 6px 0 0; font-size: 14px; }
 </ul>
 <p>Data se předávají jen v rozsahu potřebném pro danou funkci a vždy šifrovaně (HTTPS).</p>
 
-<h2 id="smazani-uctu">Smazání účtu a dat</h2>
+<h2 id="smazani-uctu">Smazání účtu a dat v aplikaci mhdGO</h2>
+<p>Účet v aplikaci mhdGO smažete sami, kdykoli a hned:</p>
 <ol>
-<li>Otevřete mhdGO (aplikaci nebo <a href="https://mhdgo.vercel.app/">mhdgo.vercel.app</a>) → <b>Více → Účet</b>.</li>
-<li>Rozbalte <b>Smazat účet</b>, zadejte heslo a potvrďte.</li>
+<li>Otevřete aplikaci mhdGO nebo web <a href="https://mhdgo.vercel.app/">mhdgo.vercel.app</a> (nic instalovat nemusíte) a přihlaste se.</li>
+<li><b>Více → Účet</b> → rozbalte <b>Smazat účet</b>, zadejte heslo a potvrďte.</li>
 </ol>
-<p>Smaže se e-mail, otisk hesla, přihlašovací tokeny a synchronizovaná data. Data v zařízení smažete v <b>Nastavení</b> systému (Vymazat data aplikace), případně odinstalací. Hlídaná spojení zrušíte v aplikaci. Bez přihlášení se jejich záznamy samy smažou po skončení spojení.</p>
+<p><b>Nepamatujete si heslo nebo nemůžete aplikaci otevřít?</b> Pošlete žádost o smazání účtu na kontaktní e-mail vývojáře uvedený u aplikace mhdGO v Google Play, a to z e-mailu, se kterým jste účet založili. Účet smažeme nejpozději do 30 dnů a smazání vám potvrdíme.</p>
+<p><b>Co se smaže hned:</b> e-mail, otisk hesla, všechna přihlášení (tokeny) a synchronizovaná data (oblíbené zastávky, linky, trasy a místa).</p>
+<p><b>Co se uchovává a jak dlouho:</b></p>
+<ul>
+<li>Automatické zálohy databáze (Cloudflare D1): smazané údaje z nich zmizí nejpozději do 30 dnů.</li>
+<li>Hlídaná spojení nejsou spojená s účtem. Záznam se smaže sám po skončení spojení, nebo hned, když upozornění zrušíte.</li>
+<li>Odpovědi pana Linky, které jste sami nahlásili, nejsou spojené s účtem ani s e-mailem (obsahují jen dotaz a odpověď). Uchovávají se kvůli kontrole nejdéle 12 měsíců.</li>
+<li>Data v zařízení (jízdní řády, nastavení, historie hledání a rozhovorů s panem Linkou) smažete v systémovém <b>Nastavení</b> (Vymazat data aplikace), případně odinstalací.</li>
+</ul>
+
+<h2 id="smazani-dat">Smazání jen některých dat (účet zůstane)</h2>
+<ul>
+<li><b>Oblíbené zastávky, linky, trasy a místa:</b> odeberte je v aplikaci. Při další synchronizaci zmizí i ze serveru.</li>
+<li><b>Všechna synchronizovaná data najednou:</b> pošlete žádost na kontaktní e-mail vývojáře z Google Play (z e-mailu účtu). Smažeme je nejpozději do 30 dnů, účet zůstane.</li>
+<li><b>Hlídaná spojení:</b> zrušte je v aplikaci (Upozornění), záznam se smaže hned.</li>
+<li><b>Data v zařízení:</b> Nastavení → Offline režim (stažená data), případně Vymazat data aplikace v systému.</li>
+</ul>
 
 <h2>Vaše práva</h2>
 <p>Podle GDPR máte právo na přístup k údajům, jejich opravu, výmaz, omezení zpracování a přenositelnost a můžete podat stížnost u Úřadu pro ochranu osobních údajů (uoou.gov.cz). Většinu práv uplatníte přímo v aplikaci (Účet). Jinak se ozvěte přes kontakt níže.</p>
@@ -88,7 +105,7 @@ nav.lang { margin: 6px 0 0; font-size: 14px; }
 
 <div id="en" lang="en">
 <h2>mhdGO – privacy policy (English)</h2>
-<p class="mut">Effective 20 Dec 2026 for the web app mhdgo.vercel.app, the mhdGO Android app and the Wear OS app.</p>
+<p class="mut">Effective 24 Dec 2026 for the web app mhdgo.vercel.app, the mhdGO Android app and the Wear OS app.</p>
 <ul>
 <li><b>No ads, no analytics, no tracking, no selling of data.</b> Timetables, favourites, search history and settings stay on your device.</li>
 <li><b>Location</b> (only if you allow it) is used for nearby stops, “My location” in journey search, weather and walking navigation. Nearby stops are calculated on the device. Coordinates go to Open-Meteo for weather and to the map routing service (Mapbox or Valhalla/OSM) for walking routes. Mr Linka (the AI assistant) only receives your district and nearest stop.</li>
@@ -101,8 +118,10 @@ nav.lang { margin: 6px 0 0; font-size: 14px; }
 <li><b>Watch</b>: data goes directly from phone to watch (Wear OS Data Layer).</li>
 <li><b>Translations</b>: only interface strings are sent for translation, never your messages or addresses.</li>
 </ul>
-<h3>Deleting your account</h3>
-<p>Open mhdGO → <b>More → Account</b> → <b>Delete account</b>, enter your password and confirm. This deletes your e-mail, password hash, sign-in tokens and synced data. To delete on-device data, clear the app's data in system settings or uninstall the app.</p>
+<h3 id="delete-account">Deleting your mhdGO account and data</h3>
+<p>Open the mhdGO app or <a href="https://mhdgo.vercel.app/">mhdgo.vercel.app</a> (no install needed), sign in, then <b>More → Account</b> → <b>Delete account</b>, enter your password and confirm. If you forgot your password or cannot open the app, e-mail the developer contact address shown with mhdGO on Google Play from the e-mail address of your account; we delete the account within 30 days and confirm it.</p>
+<p><b>Deleted immediately:</b> e-mail, password hash, all sign-in tokens and synced data (favourite stops, lines, journeys and places). <b>Retained:</b> automatic database backups (Cloudflare D1) expire within 30 days; watched journeys are not linked to the account and are deleted when the journey ends or when you cancel the alert; answers you reported are not linked to your account or e-mail and are kept for review for at most 12 months. On-device data is removed by clearing the app's data in system settings or uninstalling.</p>
+<p id="delete-data"><b>Deleting some data only (keeping the account):</b> remove favourites in the app (they are removed from the server on the next sync), cancel watched journeys in Alerts, or e-mail the developer contact address to have all synced data deleted within 30 days.</p>
 <h3>Rights and contact</h3>
 <p>Under the GDPR you may access, correct, delete, restrict or port your data and lodge a complaint with the Czech data protection authority (uoou.gov.cz). The operator is the developer listed with the app on Google Play (contact e-mail there). You can also reach us via <a href="https://github.com/prerekhu-cloud/mhd-app/issues">GitHub</a>. The app is not directed at children under 13.</p>
 <p class="mut">mhdGO is not an official app of any transport operator or authority. Timetables come from public data (CIS JŘ, GTFS feeds), maps © OpenStreetMap and Mapbox.</p>

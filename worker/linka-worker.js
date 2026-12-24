@@ -128,8 +128,15 @@ export default {
  async scheduled(ev, env, ctx) {
   if (!env.DB) return;
   ctx.waitUntil(initDb(env).then(() => pushTick(env)).catch(e => console.log('push tick', e)));
+  /* jednou za hodinu: nahlášené odpovědi pana Linky starší než 12 měsíců se smažou (uvedeno v soukromi.html) */
+  if (new Date(ev && ev.scheduledTime || Date.now()).getUTCMinutes() === 17) ctx.waitUntil(purgeOld(env).catch(() => {}));
  }
 };
+export const REPORT_DAYS = 365;
+export async function purgeOld(env, nowArg) {
+ const t = (nowArg || Date.now()) - REPORT_DAYS * 864e5;
+ try { await env.DB.prepare('DELETE FROM reports WHERE t < ?').bind(t).run(); } catch (_) { /* tabulka reports ještě neexistuje */ }
+}
 
 /* =====================================================================
    AI: Claude (průchozí proxy) nebo Cloudflare Workers AI (převod formátu)
@@ -276,7 +283,7 @@ const TR_LANGS = {en: 'English', de: 'German', sk: 'Slovak', pl: 'Polish', uk: '
 const TR_HITS = new Map();
 
 /* Nahlášení odpovědi pana Linky (pravidla Google Play pro generativní AI): dotaz a odpověď se uloží do D1
-   tabulky reports. Prohlížení: Cloudflare → D1 → mhdgo → Console: SELECT * FROM reports ORDER BY t DESC */
+   tabulky reports (bez vazby na účet; po 12 měsících je smaže purgeOld). Prohlížení: Cloudflare → D1 → mhdgo → Console: SELECT * FROM reports ORDER BY t DESC */
 const REP_HITS = new Map();
 async function aiReport(req, env, json, fail) {
  if (!env.DB) return fail(503, 'Nahlášení není na serveru zapnuté (chybí vazba D1 s názvem DB).');
