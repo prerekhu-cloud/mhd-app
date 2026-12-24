@@ -146,7 +146,7 @@ Nepoužívej loga dopravců (PID, ODIS, ČD…) ani slova jako „nejlepší“ 
 | Reklamy | Ne |
 | Přístup k aplikaci | Všechny funkce jsou dostupné bez zvláštního přístupu. **Pokud je ve workeru nastavený `AI_CODE`**, zvol „Některé funkce jsou omezené“ a napiš kód a postup (*Pan Linka → zadat kód*). |
 | Hodnocení obsahu | Dotazník IARC, kategorie *Nástroje, produktivita, komunikace a jiné*. Násilí, sex, hazard, nákupy: ne. Sdílení polohy s ostatními uživateli: ne. Komunikace mezi uživateli: ne. Na dotaz na AI/generovaný obsah odpověz ano (pan Linka). |
-| Cílová skupina | 13–15, 16–17, 18+. Aplikace se nezaměřuje na děti. |
+| Cílová skupina | Jen **18 a více**. Skupiny 13–15 i 16–17 Google v některých zemích počítá jako děti a pak by platily zásady pro rodiny (věkový filtr, žádná přesná poloha ani účet a AI pro děti bez souhlasu rodičů). Aplikaci můžou používat všichni, cílová skupina říká jen, pro koho je navržená. „Přitahuje neúmyslně děti?“ → Ne. |
 | Zpravodajská aplikace | Ne |
 | Vládní aplikace | Ne (popis výslovně říká, že nejde o oficiální aplikaci) |
 | Finanční funkce | Aplikace žádné finanční funkce neposkytuje |
