@@ -113,28 +113,49 @@ přes verzi z Play.
 - Zásady ochrany soukromí: `https://mhdgo.vercel.app/soukromi.html`.
 
 **Krátký popis** (max. 80 znaků):
-> Odjezdy, spojení a živé polohy MHD, autobusů a vlaků po celé ČR
+> Odjezdy, spojení a živé polohy MHD, autobusů a vlaků po celé ČR i v Evropě
 
-**Úplný popis:**
-> mhdGO je rychlý průvodce veřejnou dopravou po celé České republice: městská doprava, regionální autobusy i vlaky v jedné aplikaci.
+**Úplný popis** (max. 4000 znaků):
+> mhdGO je průvodce veřejnou dopravou po celé České republice: městská doprava, regionální autobusy i vlaky v jedné aplikaci. Spojení najde i do zahraničí a po Evropě.
 >
+> Odjezdy a spojení
 > • Odjezdy z nejbližších zastávek podle polohy, se zpožděním tam, kde je k dispozici
-> • Vyhledávání spojení mezi zastávkami, obcemi i adresami, s přestupy a chůzí
-> • Živé polohy vozidel na mapě (2D i 3D) a celé trasy spojů
-> • Výluky a mimořádnosti přímo u spojů
-> • Upozornění na odjezd s živým zpožděním
-> • Widgety na plochu: oblíbené linky, odjezdy z okolí, oblíbené trasy
-> • Aplikace pro hodinky Wear OS: odjezdy z okolí a oblíbené (potřebuje mhdGO v telefonu)
-> • Pan Linka, AI rádce pro spojení a odjezdy. Odpovědi může vygenerovat chybně, proto je ověřujte.
-> • Offline režim: stažené oblasti fungují i bez signálu
-> • Rozhraní v desítkách evropských jazyků
+> • Hledání spojení mezi zastávkami, obcemi, adresami i institucemi, s přestupy a pěšími úseky po chodnících
+> • Dřívější a pozdější spoje, celý průběh spoje a výluky přímo u spojů
+> • Sdílení cesty odkazem: příjemce ji sleduje živě i se zpožděním
 >
-> Data: jízdní řády CIS JŘ (Ministerstvo dopravy) a otevřená data organizátorů dopravy; živé polohy z veřejných zdrojů (Správa železnic, PID/Golemio, IDS JMK, ODIS a další); mapy © OpenStreetMap a © Mapbox.
+> Mapa
+> • Živé polohy vozidel ve 2D i 3D
+> • Průlet trasou: animace celé cesty od zastávky až do cíle
+> • Jízda vozidlem ve 3D (modely vozidel jsou ilustrační)
+>
+> Upozornění
+> • Upozornění na odjezd, přestup a výstup s živým zpožděním
+> • Chodí i při zavřené aplikaci, volitelně také přes aplikaci ntfy
+>
+> Pan Linka
+> • AI rádce: zeptejte se textem nebo hlasem na spojení a odjezdy
+> • Živý rozhovor: mluvte plynule a pan Linka odpovídá nahlas
+> • Odpovědi vytváří umělá inteligence a mohou obsahovat chyby, důležité údaje si ověřte. Nevhodnou odpověď můžete nahlásit.
+>
+> Na ploše a na hodinkách
+> • Widgety: oblíbené linky, odjezdy z okolí a oblíbené trasy
+> • Aplikace pro hodinky Wear OS: odjezdy z okolí a oblíbené (potřebuje mhdGO v telefonu)
+>
+> Další
+> • Offline režim: jízdní řády celé ČR a adresy ve stažených oblastech i bez signálu
+> • Evropa: spojení s oficiálními daty jednotlivých států a odjezdy ze zastávek v zahraničí
+> • Počasí podle místa
+> • Účet je dobrovolný, slouží jen k synchronizaci oblíbených mezi zařízeními
+> • Rozhraní ve 32 evropských jazycích
+> • Bez reklam a bez sledování
+>
+> Data: jízdní řády CIS JŘ (Ministerstvo dopravy) a otevřená data organizátorů dopravy; živé polohy z veřejných zdrojů (Správa železnic, PID/Golemio, IDS JMK, ODIS a další); spojení v Evropě Transitous a otevřená data národních dopravců; mapy © OpenStreetMap a © Mapbox; počasí Open-Meteo.
 >
 > mhdGO není oficiální aplikací žádného dopravce ani organizátora dopravy. Jízdenky neprodává, odkazuje na prodej dopravců.
 
 Anglický záznam (*Spravovat překlady → Přidat vlastní překlad → angličtina*) je volitelný. Krátký popis:
-> Departures, journeys and live vehicles for all Czech public transport
+> Departures, journeys and live vehicles for Czech and European public transport
 
 Nepoužívej loga dopravců (PID, ODIS, ČD…) ani slova jako „nejlepší“ či „č. 1“. Play je kvůli zavádějícím metadatům odmítá.
 
@@ -145,7 +166,7 @@ Nepoužívej loga dopravců (PID, ODIS, ČD…) ani slova jako „nejlepší“ 
 | Zásady ochrany soukromí | `https://mhdgo.vercel.app/soukromi.html` |
 | Reklamy | Ne |
 | Přístup k aplikaci | Všechny funkce jsou dostupné bez zvláštního přístupu. **Pokud je ve workeru nastavený `AI_CODE`**, zvol „Některé funkce jsou omezené“ a napiš kód a postup (*Pan Linka → zadat kód*). |
-| Hodnocení obsahu | Dotazník IARC, kategorie *Nástroje, produktivita, komunikace a jiné*. Násilí, sex, hazard, nákupy: ne. Sdílení polohy s ostatními uživateli: ne. Komunikace mezi uživateli: ne. Na dotaz na AI/generovaný obsah odpověz ano (pan Linka). |
+| Hodnocení obsahu | Dotazník IARC, kategorie *Nástroje, produktivita, komunikace a jiné*. Násilí, sex, hazard, nákupy: ne. Sdílení přesné polohy s ostatními uživateli: ano (odkaz na hledání z „Moje poloha“ ji obsahuje; věk to nemění). Komunikace mezi uživateli: ne. Na dotaz na AI/generovaný obsah odpověz ano (pan Linka). |
 | Cílová skupina | Jen **18 a více**. Skupiny 13–15 i 16–17 Google v některých zemích počítá jako děti a pak by platily zásady pro rodiny (věkový filtr, žádná přesná poloha ani účet a AI pro děti bez souhlasu rodičů). Aplikaci můžou používat všichni, cílová skupina říká jen, pro koho je navržená. „Přitahuje neúmyslně děti?“ → Ne. |
 | Zpravodajská aplikace | Ne |
 | Vládní aplikace | Ne (popis výslovně říká, že nejde o oficiální aplikaci) |
