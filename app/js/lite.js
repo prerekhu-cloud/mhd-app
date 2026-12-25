@@ -318,15 +318,19 @@
   if (MG.dist(C.from.lat, C.from.lon, C.to.lat, C.to.lon) < 120) { $('c-st').textContent = 'Cíl je hned vedle – už jsi na místě.'; $('c-res').innerHTML = ''; C.res = null; return; }
   const c = clk(), ymd = C.ymd || c.ymd, t = tOverride != null ? tOverride : C.t != null ? C.t : Math.ceil(c.m);
   $('c-st').innerHTML = '<span class="spin"></span> Hledám spojení…'; $('c-res').innerHTML = '';
+  /* nové hledání zruší předchozí, které ještě běží */
+  if (C.job) C.job.abort();
+  const job = C.job = new AbortController();
   C.busy = true; await MG.sleep(20);
   try {
-   const r = await A.planTrip(C.from, C.to, ymd, t, 8);
-   C.busy = false;
+   const r = await A.planTrip(C.from, C.to, ymd, t, 8, {signal: job.signal});
+   if (C.job !== job) return;
+   C.busy = false; C.job = null;
    if (r.err) { $('c-st').textContent = r.err; return; }
    C.res = r; C.sel = 0;
    $('c-st').textContent = r.results.length || r.walkOnly ? '' : 'Spojení nenalezeno. Zkus jiný čas nebo bližší zastávku.';
    connFocus(); renderConn(); LV.tick();
-  } catch (e) { busy(false); C.busy = false; MG.err('raptor', e); $('c-st').textContent = 'Při hledání nastala chyba.'; }
+  } catch (e) { if (C.job !== job) return; C.job = null; busy(false); C.busy = false; MG.err('raptor', e); $('c-st').textContent = 'Při hledání nastala chyba.'; }
  };
  A.legTimes = K.legTimes; A.connTimes = K.connTimes;
  function connFocus() { const r = C.res; if (!r) return; const pts = []; for (const c of r.results) for (const l of c.legs) if (!l.walk) { const pl = D.pl.get(l.p.s[l.bi]); if (pl) pts.push([pl.lat, pl.lon]); } setFocus(pts.slice(0, 40)); }
@@ -597,6 +601,8 @@
   if (!D.dataValid()) MG.toast('Pozor: jízdní řády jsou pro jiné období (' + D.core.d0 + ')', 6000);
   bindDepTop(); bindConnTop(); bindWxTop();
   D.loadIdx().catch(() => {});
+  /* hledání spojení připravit předem ve volné chvíli (po kouscích, stránka nezamrzne) */
+  setTimeout(() => { D.loadNav().catch(() => {}); MG.raptor.warm().catch(() => {}); }, 2500);
   try { if (navigator.permissions) { const p = await navigator.permissions.query({name: 'geolocation'}); A.perm = p.state; p.onchange = () => { A.perm = p.state; if (p.state === 'granted') A.locate(true); }; } } catch (_) {}
   if (A.perm === 'granted') await Promise.race([A.locate(true), MG.sleep(5000)]);
   if (A.me) await A.ensureAt(A.me.lat, A.me.lon);

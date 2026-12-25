@@ -64,13 +64,15 @@ const MG = window.MG = window.MG || {};
   const order = MG._goodBase ? [MG._goodBase, ...MG.cfg.DATA.filter(b => b !== MG._goodBase)] : MG.cfg.DATA;
   for (const b of order) {
    try {
+    /* limit platí až do přečtení celé odpovědi (zaseknuté stahování po hlavičkách by jinak čekalo navždy) */
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), (opt && opt.timeout) || 45000);
-    const r = await fetch(b + path, {signal: ctl.signal, cache: 'default'});
-    clearTimeout(to);
-    if (!r.ok) throw Error('HTTP ' + r.status);
-    /* keep: uložit do mezipaměti zařízení (stejné jako service worker) – další spuštění ho vezme odtud bez stahování */
-    if (opt && opt.keep) MG.keepData(b + path, r.clone());
-    const j = await r.json(); MG._goodBase = b; return j;
+    try {
+     const r = await fetch(b + path, {signal: ctl.signal, cache: 'default'});
+     if (!r.ok) throw Error('HTTP ' + r.status);
+     /* keep: uložit do mezipaměti zařízení (stejné jako service worker) – další spuštění ho vezme odtud bez stahování */
+     if (opt && opt.keep) MG.keepData(b + path, r.clone());
+     const j = await r.json(); MG._goodBase = b; return j;
+    } finally { clearTimeout(to); }
    } catch (e) { lastErr = e; }
   }
   throw lastErr || Error('Data nejsou dostupná');

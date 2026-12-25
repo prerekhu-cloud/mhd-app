@@ -19,7 +19,9 @@ export const geo = {me: null, perm: 'prompt', watching: false};
 const setMe = (p) => { const c = p.coords; geo.me = {lat: c.latitude, lon: c.longitude, acc: c.accuracy, t: Date.now()}; geo.perm = 'granted'; MG.emit('me', geo.me); };
 geo.locate = () => new Promise(res => {
  if (!navigator.geolocation) return res(null);
- navigator.geolocation.getCurrentPosition(p => { setMe(p); geo.watch(); res(geo.me); }, e => { if (e.code === 1) geo.perm = 'denied'; MG.emit('me', geo.me); res(null); }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000});
+ /* pojistka: některé WebView odpověď nepošlou vůbec (ani po limitu) – hledání pak nesmí čekat donekonečna */
+ let done = false; const fin = v => { if (!done) { done = true; clearTimeout(t); res(v); } }, t = setTimeout(() => fin(geo.me), 15000);
+ navigator.geolocation.getCurrentPosition(p => { setMe(p); geo.watch(); fin(geo.me); }, e => { if (e.code === 1) geo.perm = 'denied'; MG.emit('me', geo.me); fin(null); }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000});
 });
 geo.watch = () => { if (geo.watching || !navigator.geolocation) return; geo.watching = true; try { navigator.geolocation.watchPosition(p => { const had = geo.me; setMe(p); }, () => {}, {enableHighAccuracy: true, maximumAge: 10000}); } catch (_) {} };
 C.me = () => geo.me;
@@ -68,6 +70,9 @@ export const boot = (onStage) => bootP || (bootP = (async () => {
  swStart();
  onStage && onStage('Hotovo', 1);
  D.loadIdx().catch(() => {});
+ /* hledání spojení připravit předem ve volné chvíli (síť, návaznosti, spoje dne) – po kouscích, aplikace nezamrzne */
+ const warm = () => { D.loadNav().catch(() => {}); MG.raptor.warm().catch(e => MG.err('warm', e)); };
+ if ('requestIdleCallback' in window) requestIdleCallback(warm, {timeout: 4000}); else setTimeout(warm, 2000);
  /* živé polohy a zpoždění jsou v mhdGO 2 vždy zapnuté */
  LV.on = true; MG.store.set('live', true);
  LV.start();

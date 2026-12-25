@@ -399,8 +399,9 @@
  };
 
  /* ---------- spojení ---------- */
- C.planTrip = async (from, to, ymd, t, count) => {
-  const r = await MG.raptor.search(from, to, ymd, t, {count: count || 5});
+ /* opt: signal (zrušení), budget (časový rozpočet v ms, 0 = bez omezení) */
+ C.planTrip = async (from, to, ymd, t, count, opt) => {
+  const r = await MG.raptor.search(from, to, ymd, t, Object.assign({count: count || 5}, opt));
   if (r.err) return r;
   r.ymd = ymd; r.t = t; r.from = from; r.to = to;
   return r;

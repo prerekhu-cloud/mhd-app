@@ -68,7 +68,7 @@ async function tripsData() {
   const e = {go: x.go, id: x.id, name: x.name, sub: x.sub || ('Odsud → ' + x.to.name), conns: []};
   if (x.from && MG.dist(x.from.lat, x.from.lon, x.to.lat, x.to.lon) > 150) {
    try {
-    const r = await C.planTrip(x.from, x.to, c.ymd, Math.ceil(c.m), 8);
+    const r = await C.planTrip(x.from, x.to, c.ymd, Math.ceil(c.m), 8, {budget: 3000});
     for (const cn of (r && !r.err && r.results) || []) {
      const {dep, arr, rides} = C.connTimes(r, cn), l0 = rides[0];
      const L0 = D.ln.get(l0.p.l) || {};

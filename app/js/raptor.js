@@ -3,13 +3,15 @@
  const D = MG.D;
  const R = MG.raptor = {};
  const WALK = 1.1 * 60 / 1.3; /* chůze 1,1 m/s jako v OpavaGO, vzdušná čára × 1,3 na zákruty ≈ 51 m/min vzdušnou čarou */
- let net = null;
- function build() {
+ let net = null, netP = null;
+ /* stavba sítě jako generátor: R.net() ji doběhne najednou, R.netAsync() po kouscích s uvolňováním vlákna */
+ function* buildG() {
   /* index stanic a vzorů; staví se znovu po načtení dalšího balíčku */
   const stIdx = new Map(), stArr = [];
   const sid = g => { let i = stIdx.get(g); if (i == null) { i = stArr.length; stIdx.set(g, i); stArr.push(g); } return i; };
-  const pats = [];
+  const pats = []; let cnt = 0;
   for (const p of D.pt.values()) {
+   if ((++cnt & 511) === 0) yield;
    const seq = new Int32Array(p.s.length);
    let ok = true;
    for (let k = 0; k < p.s.length; k++) { const pl = D.pl.get(p.s[k]); if (!pl) { ok = false; break; } seq[k] = sid(pl.st); }
@@ -17,10 +19,13 @@
    /* maximální odjezdový posun na každé zastávce (pro hledání spoje) */
    const mx = new Int16Array(p.s.length); for (const dp of p.dep) for (let k = 0; k < dp.length; k++) if (dp[k] > mx[k]) mx[k] = dp[k];
    const lk = (D.ln.get(p.l) || {}).k;
-   pats.push({p, seq, mx, train: lk === 'vlak', reg: lk === 'regio' || lk === 'mezi', mhd: lk === 'mhd' || lk === 'trol' || lk === 'tram' || lk === 'metro'});
+   /* nástup / výstup povolen (jako D.canBoard / D.canAlight, předpočítané pro hledání) */
+   const cb = new Uint8Array(p.s.length), ca = new Uint8Array(p.s.length);
+   for (let k = 0; k < p.s.length; k++) { cb[k] = D.canBoard(p, k) ? 1 : 0; ca[k] = D.canAlight(p, k) ? 1 : 0; }
+   pats.push({p, seq, mx, cb, ca, nv: false, train: lk === 'vlak', reg: lk === 'regio' || lk === 'mezi', mhd: lk === 'mhd' || lk === 'trol' || lk === 'tram' || lk === 'metro'});
   }
   const stPats = Array.from({length: stArr.length}, () => []);
-  pats.forEach((q, qi) => { for (let k = 0; k < q.seq.length; k++) stPats[q.seq[k]].push(qi * 1024 + k); });
+  for (let qi = 0; qi < pats.length; qi++) { if ((qi & 2047) === 0) yield; const q = pats[qi]; for (let k = 0; k < q.seq.length; k++) stPats[q.seq[k]].push(qi * 1024 + k); }
   /* obec stanice (část názvu před čárkou) a jestli stanicí jede MHD – regionální linky se uvnitř města s MHD nepoužívají */
   const cityOf = new Int32Array(stArr.length).fill(-1), cities = new Map();
   stArr.forEach((g, i) => { const nm = (D.st.get(g) || {}).name || '', c = nm.indexOf(','); if (c > 0) { const k = nm.slice(0, c).trim(); let id = cities.get(k); if (id == null) cities.set(k, id = cities.size); cityOf[i] = id; } });
@@ -31,15 +36,18 @@
   for (let i = 0; i < stArr.length; i++) { const k = key(Math.floor(lat[i] / G), Math.floor(lon[i] / (G * 1.5))); (cell.get(k) || cell.set(k, []).get(k)).push(i); }
   const foot = Array.from({length: stArr.length}, () => []);
   for (let i = 0; i < stArr.length; i++) {
+   if ((i & 1023) === 0) yield;
    const a = Math.floor(lat[i] / G), b = Math.floor(lon[i] / (G * 1.5));
    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (const j of (cell.get(key(a + x, b + y)) || [])) {
     if (j === i) continue; const d = MG.dist(lat[i], lon[i], lat[j], lon[j]); if (d < 450) foot[i].push([j, Math.max(1, Math.ceil(d / WALK) + 1), d]);
    }
   }
-  net = {stIdx, stArr, pats, stPats, foot, lat, lon, cityOf, mhdDay: new Map(), mhdAt: null, ver: D.pt.size};
+  net = {stIdx, stArr, pats, stPats, foot, lat, lon, cityOf, mhdDay: new Map(), mhdAt: null, dayT: new Map(), navOf: null, ver: D.pt.size};
   return net;
  }
- R.net = () => (net && net.ver === D.pt.size) ? net : build();
+ const fresh = () => net && net.ver === D.pt.size;
+ R.net = () => fresh() ? net : runGen(buildG());
+ R.netAsync = () => fresh() ? Promise.resolve(net) : (netP || (netP = runGenAsync(buildG()).finally(() => { netP = null; })));
  /* regionální (a dálková) linka jen mezi obcemi: nastoupit i vystoupit ve stejném městě, kde obě zastávky obsluhuje MHD,
     nedává smysl (Opava, Nemocnice → Východní nádraží linkou 241 místo trolejbusu) */
  let regRule = true;
@@ -68,8 +76,110 @@
   out.sort((a, b) => a[1] - b[1]);
   return out.slice(0, 40);
  };
+ /* ---------- dolní mez doby jízdy do cíle ----------
+    Nejkratší jízdní doba po síti (bez čekání a bez rezerv na přestup) z každé stanice do cílových stanic.
+    Platí vždy a nezávisí na souřadnicích zastávek: když příjezd do stanice + dolní mez nestačí na lepší příjezd do cíle,
+    než jaký už je známý, výpočet tu cestu dál nerozvíjí (výsledky jsou stejné, jen se nepočítá zbytek republiky). */
+ function* lbGraphG(n) {
+  const NS = n.stArr.length, off = new Int32Array(NS + 1), P = n.pats;
+  let nseg = 0; for (const q of P) nseg += Math.max(0, q.seq.length - 1);
+  const wseg = new Float32Array(nseg);
+  for (let qi = 0, x = 0; qi < P.length; qi++) {
+   if ((qi & 1023) === 0) yield;
+   const p = P[qi].p, seq = P[qi].seq;
+   for (let k = 0; k + 1 < seq.length; k++, x++) { let w = 1e9; for (let r = 0; r < p.dep.length; r++) { const v = p.arr[r][k + 1] - p.dep[r][k]; if (v < w) w = v; } wseg[x] = w > 0 ? w : 0; off[seq[k + 1] + 1]++; }
+  }
+  for (let i = 0; i < NS; i++) for (const e of n.foot[i]) off[e[0] + 1]++;
+  for (let i = 0; i < NS; i++) off[i + 1] += off[i];
+  const to = new Int32Array(off[NS]), wt = new Float32Array(off[NS]), pos = off.slice(0, NS);
+  for (let qi = 0, x = 0; qi < P.length; qi++) {
+   if ((qi & 2047) === 0) yield;
+   const seq = P[qi].seq;
+   for (let k = 0; k + 1 < seq.length; k++, x++) { const b = seq[k + 1], j = pos[b]++; to[j] = seq[k]; wt[j] = wseg[x]; }
+  }
+  for (let i = 0; i < NS; i++) for (const e of n.foot[i]) { const j = pos[e[0]]++; to[j] = i; wt[j] = e[1]; }
+  return (n.lbG = {off, to, wt});
+ }
+ const lbGraph = (n) => n.lbG || runGen(lbGraphG(n));
+ const lbCache = [];
+ const lbFor = (n, dst) => {
+  const key = dst.map(x => x[0] + ':' + x[1]).join(',');
+  const hit = lbCache.find(x => x.n === n && x.key === key); if (hit) return hit.lb;
+  const G = lbGraph(n), lb = new Float64Array(n.stArr.length).fill(1e9);
+  let hv = new Int32Array(1024), hd = new Float64Array(1024), sz = 0;
+  const push = (v, d) => {
+   if (sz === hv.length) { const a = new Int32Array(sz * 2); a.set(hv); hv = a; const b = new Float64Array(sz * 2); b.set(hd); hd = b; }
+   let i = sz++; while (i > 0) { const pa = (i - 1) >> 1; if (hd[pa] <= d) break; hv[i] = hv[pa]; hd[i] = hd[pa]; i = pa; }
+   hv[i] = v; hd[i] = d;
+  };
+  const pop = () => {
+   const v = hv[0], lv = hv[--sz], ld = hd[sz]; let i = 0;
+   for (;;) { let c = 2 * i + 1; if (c >= sz) break; if (c + 1 < sz && hd[c + 1] < hd[c]) c++; if (hd[c] >= ld) break; hv[i] = hv[c]; hd[i] = hd[c]; i = c; }
+   hv[i] = lv; hd[i] = ld; return v;
+  };
+  for (const [s0, w] of dst) if (w < lb[s0]) { lb[s0] = w; push(s0, w); }
+  while (sz) {
+   const d = hd[0], v = pop(); if (d > lb[v]) continue;
+   for (let k = G.off[v], e = G.off[v + 1]; k < e; k++) { const u = G.to[k], nd = d + G.wt[k]; if (nd < lb[u]) { lb[u] = nd; push(u, nd); } }
+  }
+  lbCache.unshift({n, key, lb}); if (lbCache.length > 3) lbCache.length = 3;
+  return lb;
+ };
+ /* spoje vzoru, které v den d jedou (seřazené podle začátku jako p.T) – hledání pak nepřeskakuje spoje jiných dnů */
+ function* dayTripsG(n, d) {
+  const NP = n.pats.length, off = new Int32Array(NP + 1); let tot = 0;
+  const tmp = [];
+  for (let qi = 0; qi < NP; qi++) {
+   if ((qi & 1023) === 0) yield;
+   const p = n.pats[qi].p, T = p.T, nt = p.nt; off[qi] = tot;
+   for (let j = 0; j < nt; j++) if (D.svcOn(T[3 * j + 2], d)) { tmp.push(j); tot++; }
+  }
+  off[NP] = tot;
+  const js = Int32Array.from(tmp), st = new Int32Array(tot);
+  for (let qi = 0; qi < NP; qi++) { const T = n.pats[qi].p.T; for (let k = off[qi]; k < off[qi + 1]; k++) st[k] = T[3 * js[k]]; }
+  /* nejvýš 4 dny (dnešní hledání potřebuje 3: včera, dnes, zítra) – nejstarší se zahodí */
+  while (n.dayT.size >= 4) n.dayT.delete(n.dayT.keys().next().value);
+  const x = {off, js, st}; n.dayT.set(d, x); return x;
+ }
+ const dayTrips = (n, d) => n.dayT.get(d) || runGen(dayTripsG(n, d));
+ /* vzory, ze kterých vedou návaznosti (nv.json se načítá až po stavbě sítě) */
+ const navMark = (n) => { if (n.navOf === D.nav) return; for (const q of n.pats) q.nv = !!(D.navP && D.navP.has(q.p.i)); n.navOf = D.nav; };
+ /* ---------- jedno hledání: časový rozpočet, zrušení a průběžné uvolňování hlavního vlákna ----------
+    Dlouhé hledání (napříč republikou) se počítá po kouscích – aplikace mezitím překresluje a reaguje na dotyk.
+    Po vyčerpání rozpočtu se další spoje už nedohledávají (vrátí se nalezené, zbytek přes „Pozdější spoje“). */
+ const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+ const pause = () => new Promise(res => {
+  if (typeof MessageChannel !== 'undefined') { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); res(); }; ch.port2.postMessage(0); }
+  else setTimeout(res, 0);
+ });
+ const runGen = (g) => { let r; while (!(r = g.next()).done); return r.value; };
+ const runGenAsync = async (g) => { let r, last = now(); while (!(r = g.next()).done) if (now() - last > 25) { await pause(); last = now(); } return r.value; };
+ /* příprava předem (po startu aplikace, ve volné chvíli): síť, dolní meze a spoje dne – první hledání je pak rychlé */
+ const prep = async (n, d) => {
+  if (!n.lbG) await runGenAsync(lbGraphG(n));
+  for (let dd = -1; dd <= 1; dd++) if (!n.dayT.has(d + dd)) await runGenAsync(dayTripsG(n, d + dd));
+ };
+ R.warm = async (ymd) => { const n = await R.netAsync(), d = D.dayIdx(ymd); await prep(n, d); await pause(); mhdFor(n, d); return true; };
+ const abortErr = () => { const e = new Error('Hledání zrušeno'); e.name = 'AbortError'; return e; };
+ R.BUDGET = 6000;
+ const mkJob = (opt) => {
+  const t0 = now();
+  return {t0, last: t0, budget: opt.budget == null ? R.BUDGET : opt.budget, signal: opt.signal || null, cut: false, cfg: null, lb: null,
+   over() { if (this.budget && now() - this.t0 > this.budget) this.cut = true; return this.cut; },
+   /* dvojnásobek rozpočtu: konec i tehdy, když je spojení zatím málo */
+   hard() { return !!this.budget && now() - this.t0 > 2 * this.budget; },
+   async tick() {
+    if (this.signal && this.signal.aborted) throw abortErr();
+    if (now() - this.last < 30) return;
+    await pause(); this.last = now();
+    if (this.signal && this.signal.aborted) throw abortErr();
+    if (this.cfg) this.cfg();
+   }};
+ };
  /* jedno spuštění RAPTORu: vrací pareto-optimální spojení (počet přestupů × příjezd) */
- function run(n, src, dst, t0, qday, maxRounds) {
+ async function run(n, src, dst, t0, qday, maxRounds, J) {
+  const lb = J.lb, DT = [dayTrips(n, qday - 1), dayTrips(n, qday), dayTrips(n, qday + 1)];
+  const qPos = new Int32Array(n.pats.length).fill(-1);
   const NS = n.stArr.length, INF = 1e9, K = maxRounds + 1;
   const tau = Array.from({length: K}, () => new Float64Array(NS).fill(INF));
   const best = new Float64Array(NS).fill(INF);
@@ -77,33 +187,39 @@
   let marked = new Set();
   for (const [s, w] of src) { const t = t0 + w; if (t < tau[0][s]) { tau[0][s] = t; best[s] = t; lab[0][s] = {walk: true, from: -1, dist: w * WALK}; marked.add(s); } }
   const dstMap = new Map(dst.map(([s, w]) => [s, w]));
-  const target = () => { let b = INF; for (const [s, w] of dstMap) if (best[s] + w < b) b = best[s] + w; return b; };
+  /* nejlepší známý příjezd do cíle – průběžně (best[] jen klesá), ne přepočtem přes všechny cílové stanice */
+  const dW = new Float64Array(NS).fill(-1); for (const [s, w] of dstMap) dW[s] = w;
+  let liveT = INF; for (const [s, w] of dstMap) if (best[s] + w < liveT) liveT = best[s] + w;
+  const target = () => liveT;
   /* pěšky z výchozích */
   for (let k = 1; k < K; k++) {
-   const Q = new Map();
-   for (const s of marked) for (const code of n.stPats[s]) { const qi = (code / 1024) | 0, pos = code % 1024; const cur = Q.get(qi); if (cur == null || pos < cur) Q.set(qi, pos); }
+   const Q = [], tgt = target();
+   for (const s of marked) if (tau[k - 1][s] + lb[s] < tgt) for (const code of n.stPats[s]) { const qi = (code / 1024) | 0, pos = code % 1024; const cur = qPos[qi]; if (cur < 0) { qPos[qi] = pos; Q.push(qi); } else if (pos < cur) qPos[qi] = pos; }
    const newMarked = new Set();
-   const tgt = target();
-   for (const [qi, pos0] of Q) {
-    const q = n.pats[qi], p = q.p, seq = q.seq, T = p.T, nt = p.nt;
+   let qc = 0;
+   for (const qi of Q) {
+    /* i uprostřed kola krátce uvolnit vlákno (stav výpočtu je jen v tomto spuštění) */
+    if ((++qc & 255) === 0 && now() - J.last > 30) await J.tick();
+    const pos0 = qPos[qi]; qPos[qi] = -1;
+    const q = n.pats[qi], p = q.p, seq = q.seq, T = p.T, nt = p.nt, cb = q.cb, ca = q.ca;
     if (banMode && (banMode === 'bus' ? !q.train : q.train)) continue;
     let trip = null; /* {j, d, base, prof, boardPos, boardSt} */
     for (let i = pos0; i < seq.length; i++) {
      const s = seq[i];
      if (trip) {
       const at = trip.base + p.arr[trip.prof][i];
-      if (D.canAlight(p, i) && at < Math.min(best[s], tgt) && !regBad(n, q, trip.bs, s) && !(trip.cs !== trip.bs && regBad(n, q, trip.cs, s))) {
-       tau[k][s] = at; best[s] = at; lab[k][s] = {p, j: trip.j, day: trip.d, prof: trip.prof, bi: trip.bi, ai: i, from: trip.bs, cs: trip.cs, reg: q.reg}; newMarked.add(s);
+      if (ca[i] && at < best[s] && at + lb[s] < tgt && !regBad(n, q, trip.bs, s) && !(trip.cs !== trip.bs && regBad(n, q, trip.cs, s))) {
+       tau[k][s] = at; best[s] = at; if (dW[s] >= 0 && at + dW[s] < liveT) liveT = at + dW[s]; lab[k][s] = {p, j: trip.j, day: trip.d, prof: trip.prof, bi: trip.bi, ai: i, from: trip.bs, cs: trip.cs, reg: q.reg, tr: q.train, nv: q.nv}; newMarked.add(s);
       }
      }
      const prev = tau[k - 1][s];
-     if (prev < INF && D.canBoard(p, i)) {
+     if (prev < INF && cb[i] && prev + lb[s] < tgt) {
       const lab0 = lab[k - 1][s];
-      const chg = lab0 && lab0.p ? (q.train || (D.ln.get(lab0.p.l) || {}).k === 'vlak' ? 4 : 2) : 0;
+      const chg = lab0 && lab0.p ? (q.train || lab0.tr ? 4 : 2) : 0;
       const ready = prev + chg, curDep = trip ? trip.base + p.dep[trip.prof][i] : INF;
       let bestTrip = trip, bestDep = curDep;
       /* návaznost z jízdního řádu (spoj počká, nebo vůz pokračuje jako tato linka): stačí příjezd, bez rezervy na přestup */
-      if (lab0 && lab0.p && curDep > prev + .01) for (const e of D.navOf(lab0.p, lab0.j)) {
+      if (lab0 && lab0.nv && curDep > prev + .01) for (const e of D.navOf(lab0.p, lab0.j)) {
        if (e.tp !== p.i || e.tk !== i) continue;
        const j2 = e.tj, d = lab0.day; if (j2 >= nt || !D.svcOn(T[3 * j2 + 2], d)) continue;
        const base = T[3 * j2] + (d - qday) * 1440, prof = T[3 * j2 + 1], dep = base + p.dep[prof][i];
@@ -112,13 +228,13 @@
       if (curDep >= ready) {
        /* nejdřívější spoj s odjezdem >= ready */
        for (let dd = -1; dd <= 1; dd++) {
-        const d = qday + dd, off = dd * 1440, lim = ready - off - q.mx[i];
-        let lo = 0, hi = nt; while (lo < hi) { const m = (lo + hi) >> 1; if (T[3 * m] < lim) lo = m + 1; else hi = m; }
-        for (let j = lo; j < nt; j++) {
-         const st = T[3 * j], prof = T[3 * j + 1]; const dep = st + off + p.dep[prof][i];
-         if (st + off > bestDep) break;
+        const X = DT[dd + 1], a1 = X.off[qi + 1]; let lo = X.off[qi]; if (lo === a1) continue;
+        const d = qday + dd, off = dd * 1440, lim = ready - off - q.mx[i], ST = X.st, JS = X.js;
+        let hi = a1; while (lo < hi) { const m = (lo + hi) >> 1; if (ST[m] < lim) lo = m + 1; else hi = m; }
+        for (let x = lo; x < a1; x++) {
+         const st = ST[x]; if (st + off > bestDep) break;
+         const j = JS[x], prof = T[3 * j + 1], dep = st + off + p.dep[prof][i];
          if (dep < ready || dep >= bestDep) continue;
-         if (!D.svcOn(T[3 * j + 2], d)) continue;
          bestDep = dep; bestTrip = {j, d, base: st + off, prof, bi: i, bs: s};
         }
        }
@@ -138,11 +254,12 @@
    for (const s of [...newMarked]) {
     for (const [s2, w, dist] of n.foot[s]) {
      const t = tau[k][s] + w;
-     if (t < Math.min(best[s2], target())) { tau[k][s2] = t; best[s2] = t; lab[k][s2] = {walk: true, from: s, dist}; newMarked.add(s2); }
+     if (t < best[s2] && t + lb[s2] < liveT) { tau[k][s2] = t; best[s2] = t; if (dW[s2] >= 0 && t + dW[s2] < liveT) liveT = t + dW[s2]; lab[k][s2] = {walk: true, from: s, dist}; newMarked.add(s2); }
     }
    }
    marked = newMarked;
    if (!marked.size) break;
+   await J.tick();
   }
   /* sestavení cest */
   const res = [];
@@ -180,13 +297,19 @@
   return dw <= 1 || (b.dep - a.dep) + (a.arr - b.arr) >= 4 + 2 * dw;
  };
  /* veřejné API: hledání více spojení od času t */
- const searchOnce = async (from, to, ymd, t, opt) => {
-  opt = opt || {};
+ const searchOnce = async (from, to, ymd, t, opt, J) => {
+  opt = opt || {}; J = J || mkJob(opt);
   const oks = new Set([D.okresAt(from.lat, from.lon), D.okresAt(to.lat, to.lon)].filter(x => x >= 0));
-  await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {}), D.loadNav()]));
-  const n = R.net();
-  regRule = !opt.noReg; banMode = opt.ban || null;
-  n.mhdAt = mhdFor(n, D.dayIdx(ymd));   /* výpočet níž běží bez přerušení (bez await), takže pravidlo platí jen pro toto hledání */
+  /* návaznosti (nv.json) jsou doplněk – na pomalé síti se na ně nečeká déle než 4 s (dotáhnou se na pozadí) */
+  const navW = D.nav ? null : Promise.race([D.loadNav().catch(() => {}), new Promise(r => setTimeout(r, 4000))]);
+  await Promise.all([...oks].map(o => D.loadOkres(o).catch(() => {})).concat([D.loadDalkove().catch(() => {}), navW]));
+  if (J.signal && J.signal.aborted) throw abortErr();
+  const n = await R.netAsync(); navMark(n);
+  await prep(n, D.dayIdx(ymd)); if (J.signal && J.signal.aborted) throw abortErr();
+  /* pravidla platí jen pro toto hledání – po každém uvolnění vlákna se obnoví (mezitím mohlo běžet jiné hledání) */
+  const cfg = {reg: !opt.noReg, ban: opt.ban || null, mhdAt: mhdFor(n, D.dayIdx(ymd))};
+  const resume = () => { regRule = cfg.reg; banMode = cfg.ban; n.mhdAt = cfg.mhdAt; };
+  J.cfg = resume; resume();
   const qday = D.dayIdx(ymd);
   /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */
   const dFrom = new Map(), dTo = new Map();
@@ -240,6 +363,7 @@
    }
   };
   if (!src.length || !dst.length) return {err: 'V okolí nejsou žádné zastávky.'};
+  const lbQ = lbFor(n, dst); J.lb = lbQ; await J.tick();
   /* nejpozdější spoj mezi stanicemi fromS → toS, který přijede nejpozději v limB (autobus) / limT (vlak) a odjede po minDep */
   const isTrain = p => (D.ln.get(p.l) || {}).k === 'vlak';
   const latest = (fromS, toS, limB, limT, minDep) => {
@@ -364,7 +488,7 @@
     prev = l; walk = 0; }
    return mw; };
   let early = [];
-  const collect = (S) => {
+  const collect = async (S) => {
    const results = []; let tt = t; early = [];
    /* kdy spoj opustí poslední výchozí zastávku: autobus projíždějící obcí by se jinak nacházel znovu a znovu */
    const srcW = new Map(S);
@@ -382,7 +506,10 @@
     return c;
    };
    for (let it = 0; it < want * 4 && prune(results).length < want; it++) {
-    const r = run(n, S, dst, tt, qday, 6);
+    /* časový rozpočet: aspoň jedno spuštění vždy, další jen do vyčerpání rozpočtu */
+    if (it > 0 && J.over() && (prune(results).length >= 3 || J.hard())) break;
+    J.cfg = resume; J.lb = lbQ;
+    const r = await run(n, S, dst, tt, qday, 6, J); resume();
     if (!r.length) break;
     for (const c of r) {
      if (!c.legs.some(l => !l.walk)) continue;
@@ -409,10 +536,10 @@
   const prim = new Set();
   for (const [s] of near0) if (dF(s) <= d0 + 60 || (nm(s) === nm0 && dF(s) <= d0 + 150)) prim.add(s);
   const srcP = src.filter(x => prim.has(x[0]));
-  let results = srcP.length < src.length ? collect(srcP) : [], early0 = early;
+  let results = srcP.length < src.length ? await collect(srcP) : [], early0 = early;
   if (srcP.length < src.length) {
    const alt = [];
-   for (const c of collect(src)) {
+   for (const c of (results.length && J.over() ? [] : await collect(src))) {
     if (prim.has(c.board) || results.some(x => x.key === c.key)) continue;
     const rival = results.filter(x => x.dep >= c.dep - 5);
     const bestArr = rival.length ? Math.min(...rival.map(x => x.arr)) : Infinity;
@@ -429,7 +556,8 @@
     if (results.some(x => x.key === c.key)) continue;
     if (!results.some(b => (b.dep >= c.dep && b.arr <= c.arr && (rides(b) < rides(c) || (rides(b) === rides(c) && ((b.dep === c.dep && b.arr === c.arr) || sameRidesDom(b, c))))) || softDom(b, c)) && !alt.some(b => b !== c && b.dep >= c.dep && b.arr <= c.arr && rides(b) <= rides(c) && (b.dep > c.dep || b.arr < c.arr || rides(b) < rides(c)))) results.push(c);
    }
-  } else { results = collect(src); early0 = early; }
+  } else { results = await collect(src); early0 = early; }
+  resume();
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
   results.sort((a, b) => a.dep - b.dep || a.arr - b.arr || a.rounds - b.rounds);
   results = prune(results);
@@ -451,7 +579,7 @@
    if (results[0].dep - e0.dep > 8 && w0 <= 120 && (e0.arr < results[0].arr || (e0.arr <= results[0].arr + 30 && w0 <= 15))) { e0.early = true; results.unshift(e0); }
   }
   const walkOnly = direct < 1500 ? {walk: true, dur: Math.ceil(direct / WALK), dist: direct} : null;
-  return {results: results.slice(0, want), n, src, dst, walkOnly, qday, want};
+  return {results: results.slice(0, want), n, src, dst, walkOnly, qday, want, mhdAt: cfg.mhdAt};
  };
 
  /* regionální linky uvnitř města: hledá se dvakrát – bez omezení (A) a bez regionálních jízd uvnitř města, kde aspoň na jednom
@@ -477,14 +605,17 @@
  };
  const regIn = (n, c) => regLoop(n, c, true);
  R.regIn = regIn;
- const searchReg = async (from, to, ymd, t, opt) => {
-  opt = opt || {};
+ const searchReg = async (from, to, ymd, t, opt, J) => {
+  opt = opt || {}; J = J || mkJob(opt);
   const oA = Object.assign({}, opt, {noReg: true});
-  const A = await searchOnce(from, to, ymd, t, oA);
+  const A = await searchOnce(from, to, ymd, t, oA, J);
+  if (A.n && A.mhdAt) A.n.mhdAt = A.mhdAt;
   if (opt.noReg || A.err || !A.results || !A.results.some(c => regIn(A.n, c))) return A;
-  const B = await searchOnce(from, to, ymd, t, Object.assign({}, opt, {noReg: false}));
+  /* po vyčerpání rozpočtu bez druhého hledání: MHD varianty se hledají jen mezi nalezenými spojeními */
+  const B = J.over() ? {results: []} : await searchOnce(from, to, ymd, t, Object.assign({}, opt, {noReg: false}), J);
   if (!B || !B.results) return A;
   const n = A.n, want = A.want || 5, regCity = c => regLoop(n, c, false);
+  n.mhdAt = A.mhdAt;
   let As = A.results.slice();
   const merge = () => {
    const all = []; for (const c of B.results.concat(As)) if (!all.some(x => x.key === c.key)) all.push(c);
@@ -504,10 +635,11 @@
   let keep = merge();
   /* MHD nahradila víc regionálek, než kolik spojů zbylo (průmyslová zóna, kam MHD jezdí jen na směny):
      dohledat další spoje za posledním odjezdem, ať nabídka nemá několikahodinovou díru */
-  for (let r = 0; r < 2 && keep.length < want && As.length >= want; r++) {
+  for (let r = 0; r < 2 && keep.length < want && As.length >= want && !J.over(); r++) {
    const t2 = Math.max(...As.map(c => c.dep)) + 1;
    if (t2 >= 1440) break;
-   const A2 = await searchOnce(from, to, ymd, t2, oA);
+   const A2 = await searchOnce(from, to, ymd, t2, oA, J);
+   n.mhdAt = A.mhdAt;
    if (!A2 || !A2.results) break;
    const add = A2.results.filter(c => !c.early && c.dep >= t2 - .01 && !As.some(a => a.key === c.key));
    if (!add.length) break;
@@ -522,13 +654,15 @@
  const isTrainLeg = l => !l.walk && (D.ln.get(l.p.l) || {}).k === 'vlak';
  R.search = async (from, to, ymd, t, opt) => {
   opt = opt || {};
-  const res = await searchReg(from, to, ymd, t, opt);
+  const J = mkJob(opt);
+  const res = await searchReg(from, to, ymd, t, opt, J);
+  if (res && !res.err) res.partial = J.cut;
   const town = (from && from.stops && from.stops.length) || (to && to.stops && to.stops.length);
-  if (!town || opt.ban || !res || res.err || !res.results || !res.results.length) return res;
+  if (!town || opt.ban || !res || res.err || !res.results || !res.results.length || J.over()) return res;
   const R0 = res.results, nT = R0.filter(c => c.legs.some(isTrainLeg)).length;
   const ban = nT * 4 <= R0.length ? 'bus' : nT * 4 >= R0.length * 3 ? 'train' : null;
   if (!ban) return res;
-  const X = await searchOnce(from, to, ymd, t, Object.assign({}, opt, {noReg: true, ban}));
+  const X = await searchOnce(from, to, ymd, t, Object.assign({}, opt, {noReg: true, ban}), J);
   if (!X || !X.results || !X.results.length) return res;
   const rides = c => c.legs.filter(l => !l.walk).length;
   const add = X.results.filter(c => {

@@ -90,33 +90,47 @@ export function ConnCard({res, c, onClick, sel}) {
  </div>;
 }
 
+/* běžící hledání (jedno pro celou aplikaci): nové hledání (jiný cíl, čas, Další spoje) to předchozí zruší.
+   Po odchodu z obrazovky doběhne a výsledky uloží; kolečko se ukáže i po návratu na obrazovku. */
+let JOB = null;
+const BUSY = new Set();
+const setBusyAll = b => BUSY.forEach(f => f(b));
+
 function ConnSearch() {
  const nav = useNav(), S = nav.search, set = nav.setSearch;
  const [eu, setEu] = useState(null), [euBusy, setEuBusy] = useState(false);
- const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [tsOpen, setTsOpen] = useState(false), [walk, setWalk] = useState(null), [hOpen, setHOpen] = useState(false);
+ const [busy, setBusy] = useState(() => !!JOB), [msg, setMsg] = useState(''), [tsOpen, setTsOpen] = useState(false), [walk, setWalk] = useState(null), [hOpen, setHOpen] = useState(false);
  const listRef = useRef(null);
- useEffect(() => { loadDisrupt(); }, []);
+ useEffect(() => { loadDisrupt(); BUSY.add(setBusy); setBusy(!!JOB); return () => { BUSY.delete(setBusy); }; }, []);
  const run = async (opt) => {
   opt = opt || {};
-  const from = S.from && isFinite(S.from.lat) ? S.from : await C.mePoint();
   if (!S.to) { setMsg('Vyber, kam jedete.'); return; }
-  if (!from) { setMsg('Poloha není dostupná – napište, odkud jedete.'); return; }
-  if (MG.dist(from.lat, from.lon, S.to.lat, S.to.lon) < 120) { setMsg('Cíl je hned vedle – jsi na místě.'); return; }
+  if (JOB) JOB.abort();
+  const job = JOB = new AbortController(), sig = job.signal;
+  const stale = () => sig.aborted || JOB !== job;
+  const end = () => { if (JOB === job) { JOB = null; setBusyAll(false); setBusy(false); } };
+  /* točící se kolečko hned – i když se ještě čeká na polohu */
+  setBusyAll(true); setBusy(true); setMsg('');
+  const from = S.from && isFinite(S.from.lat) ? S.from : await C.mePoint();
+  if (stale()) return;
+  if (!from) { end(); setMsg('Poloha není dostupná – napište, odkud jedete.'); return; }
+  if (MG.dist(from.lat, from.lon, S.to.lat, S.to.lon) < 120) { end(); setMsg('Cíl je hned vedle – jsi na místě.'); return; }
   const now = C.clk(), ymd = S.when ? S.when.ymd : now.ymd, t = opt.t != null ? opt.t : S.when ? S.when.t : Math.ceil(now.m);
-  setBusy(true); setMsg(''); setWalk(null);
+  setWalk(null);
   try {
    if (S.walkOnly) {
-    const r = await C.walkRoute(from, S.to); setWalk(r); setBusy(false); return;
+    const r = await C.walkRoute(from, S.to); if (stale()) return; setWalk(r); end(); return;
    }
    /* cesta mimo ČR: evropské jízdní řády (Transitous) */
    if (needsEU(from, S.to)) {
     setEu(null); set(s => ({...s, from, res: null}));
     /* Transitous + oficiální národní zdroj země (Švýcarsko, Norsko, Belgie, Londýn) najednou */
     const [r0, nat] = await Promise.all([euPlan(from, S.to, ymd, t).catch(e => ({its: [], next: null, prev: null, err: e})), natPlan(from, S.to, ymd, t).catch(() => null)]);
+    if (stale()) return;
     if (r0.err && !(nat && nat.its.length)) throw r0.err;
     const r = {...r0, its: mergeIts(r0.its, nat && nat.its), nat: nat && nat.its.length ? nat.src : null};
     if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
-    setEu({...r, from, to: S.to}); ctx.conn = {from, to: S.to}; setBusy(false);
+    setEu({...r, from, to: S.to}); ctx.conn = {from, to: S.to}; end();
     if (!r.its.length) setMsg('Spojení nenalezeno. Zkus jiný čas nebo bližší místo.');
     setTimeout(() => scrollToEl(document.querySelector('.search .results') || document.querySelector('.search .status')), 120);
     return;
@@ -124,9 +138,12 @@ function ConnSearch() {
    setEu(null);
    /* obec / část obce: všechny její zastávky */
    const withStops = async p => { const gs = await townStops(p); return gs ? {...p, stops: gs} : p; };
-   const r = await C.planTrip(await withStops(from), await withStops(S.to), ymd, t, 10);
+   const fromS = await withStops(from), toS = await withStops(S.to);
+   if (stale()) return;
+   const r = await C.planTrip(fromS, toS, ymd, t, 10, {signal: sig});
+   if (stale()) return;
    if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
-   if (r.err) { setMsg(r.err); setBusy(false); return; }
+   if (r.err) { setMsg(r.err); end(); return; }
    /* sdílená cesta: přesně ten spoj (složený ze sdílených jízd, jinak nalezený mezi výsledky) */
    let pickI = -1;
    if (S.pick && !opt.append) {
@@ -145,8 +162,14 @@ function ConnSearch() {
    const pts = []; for (const c of r.results) for (const l of c.legs) if (!l.walk) { const pl = D.pl.get(l.p.s[l.bi]); if (pl) pts.push([pl.lat, pl.lon]); }
    setFocus(pts); MG.live.tick();
    if (!r.results.length && !r.walkOnly) setMsg('Spojení nenalezeno. Zkus jiný čas nebo bližší zastávku.');
-  } catch (e) { MG.err('raptor', e); setMsg(/Transitous|abort/i.test(String(e && (e.message || e.name))) ? 'Evropské spojení se nepodařilo načíst – zkuste to za chvíli.' : 'Při hledání nastala chyba.'); }
-  setBusy(false);
+  } catch (e) {
+   /* zrušené hledání (začalo novější) nic nehlásí */
+   if (stale()) return;
+   if (e && e.name === 'AbortError' && /zrušeno/.test(e.message || '')) { end(); return; }
+   MG.err('raptor', e); setMsg(/Transitous|abort/i.test(String(e && (e.message || e.name))) ? 'Evropské spojení se nepodařilo načíst – zkuste to za chvíli.' : 'Při hledání nastala chyba.');
+  }
+  if (stale()) return;
+  end();
   /* po hledání (Enter, výběr cíle, tlačítko) posunout na výsledky */
   if (!opt.append) setTimeout(() => scrollToEl(document.querySelector('.search .results') || document.querySelector('.search .status')), 120);
  };
