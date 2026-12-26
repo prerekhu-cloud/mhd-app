@@ -18,7 +18,9 @@ function useRealWalks(S, c) {
  useEffect(() => {
   if (!c || !S.from || !S.to) return; let ok = true;
   const rides = c.legs.filter(l => !l.walk), pl = g => D.pl.get(g), jobs = [];
-  const f0 = pl(rides[0].p.s[rides[0].bi]); if (S.from.st !== f0.st || S.from.kind === 'me' || S.from.kind === 'addr') jobs.push(['in', S.from, f0]);
+  /* z obce (zadané jen názvem) se nastupuje přímo na její zastávce – žádná chůze ze středu obce */
+  const town = S.from.kind === 'town' || S.from.kind === 'part';
+  const f0 = pl(rides[0].p.s[rides[0].bi]); if (!town && (S.from.st !== f0.st || S.from.kind === 'me' || S.from.kind === 'addr')) jobs.push(['in', S.from, f0]);
   for (let k = 1; k < rides.length; k++) { const a = pl(rides[k - 1].p.s[rides[k - 1].ai]), b = pl(rides[k].p.s[rides[k].bi]); if (MG.dist(a.lat, a.lon, b.lat, b.lon) > 40) jobs.push(['x' + k, a, b]); }
   const lr = rides[rides.length - 1], fN = pl(lr.p.s[lr.ai]); if (c.egress > 0) jobs.push(['out', fN, S.to]);
   (async () => { for (const [k, a, b] of jobs) { try { const r = await C.walkRoute(a, b); if (!ok) return; setW(x => ({...x, [k]: {min: r.time, len: r.len}})); } catch (_) {} } })();
@@ -45,7 +47,8 @@ export default function ConnDetail({i}) {
   nav.setSearch(s => { const results = s.res.results.slice(); results[s.sel != null ? s.sel : i] = n; return {...s, res: Object.assign(s.res, {results})}; });
  };
  const first = rides[0], pb0 = D.pl.get(first.p.s[first.bi]);
- const walkIn0 = c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0), walkIn = real.in ? real.in.min : walkIn0;
+ const fromTown = S.from.kind === 'town' || S.from.kind === 'part';
+ const walkIn0 = fromTown ? 0 : c.acc[1] > 0 ? c.acc[1] : (c.legs[0].walk ? c.legs[0].dur : 0), walkIn = real.in ? real.in.min : walkIn0;
  const tDep1 = C.legTimes(R, first).dep, lv0 = lv[0] && lv[0].x && lv[0].x.d > 0 ? lv[0].x.d : 0, leaveAt = tDep1 - walkIn - (walkIn > 0 ? 1 : 0), nowC = C.clk(), today = R.ymd === nowC.ymd, leaveIn = Math.floor(leaveAt - nowC.m);
  let prev = null, walkBetween = 0;
  return <div className="page conn">

@@ -367,13 +367,16 @@ export default function MapScreen({overlay}) {
    if (ov.conn) {
     const S = nav.search, res = S.res, c = res && res.results[S.sel || 0]; if (!c) { setLoading(false); return; }
     const rides = c.legs.filter(l => !l.walk), steps = [];
-    const pl0 = D.pl.get(rides[0].p.s[rides[0].bi]);
-    pin(S.from, 'A'); pin(S.to, 'B'); all.push([S.from.lat, S.from.lon], [S.to.lat, S.to.lon]);
+    const pl0 = D.pl.get(rides[0].p.s[rides[0].bi]), lr0 = rides[rides.length - 1], plE = D.pl.get(lr0.p.s[lr0.ai]);
+    /* obec zadaná jen názvem: začátek (konec) je nástupní (výstupní) zastávka, ne střed obce – bez pěšího úseku */
+    const town = p => p && (p.kind === 'town' || p.kind === 'part');
+    const A = town(S.from) ? {lat: pl0.lat, lon: pl0.lon, name: S.from.name} : S.from, B = town(S.to) ? {lat: plE.lat, lon: plE.lon, name: S.to.name} : S.to;
+    pin(A, 'A'); pin(B, 'B'); all.push([A.lat, A.lon], [B.lat, B.lon]);
     for (let k = 0; k < rides.length; k++) { const l = rides[k], q = D.pl.get(l.p.s[l.bi]), r = D.pl.get(l.p.s[l.ai]); all.push([q.lat, q.lon], [r.lat, r.lon]); }
     fit(all);
-    const walks = [[S.from, {lat: pl0.lat, lon: pl0.lon}]];
+    const walks = [[A, {lat: pl0.lat, lon: pl0.lon}]];
     for (let k = 1; k < rides.length; k++) { const a = D.pl.get(rides[k - 1].p.s[rides[k - 1].ai]), b = D.pl.get(rides[k].p.s[rides[k].bi]); walks.push([{lat: a.lat, lon: a.lon}, {lat: b.lat, lon: b.lon}]); }
-    const lr = rides[rides.length - 1], plN = D.pl.get(lr.p.s[lr.ai]); walks.push([{lat: plN.lat, lon: plN.lon}, S.to]);
+    walks.push([{lat: plE.lat, lon: plE.lon}, B]);
     const geoms = await Promise.all(rides.map(l => rideGeometry(l.p, l.bi, l.ai)));
     if (!alive) return;
     const dl = geoms.map(gm => densify(gm.pts, 15)), ofs = rides.length > 1 ? overlapOffsets(dl, 5) : null;
@@ -402,7 +405,7 @@ export default function MapScreen({overlay}) {
      }
      fs.push({k: 'ride', pts: gm.pts, a: t.dep, b: t.arr, fmt: fm, min: t.arr - t.dep, L: Ln, p: l.p, j: l.j, lab: lineLabel(Ln, l.p, l.j), cap: '→ ' + D.headsign(l.p, l.j), sub: hm(t.dep) + ' ' + s0 + ' → ' + hm(t.arr) + ' ' + endNm(gm)});
     });
-    const wN = wg[wg.length - 1], tl = C.legTimes(res, lr), mN = wmin(wN, c.egress);
+    const wN = wg[wg.length - 1], tl = C.legTimes(res, lr0), mN = wmin(wN, c.egress);
     if (walkOk(wN)) fs.push({k: 'walk', pts: wN.pts, a: tl.arr, b: tl.arr + mN, fmt: fm, min: mN, cap: MG.tf('Pěšky do cíle'), sub: MG.tf('{0} min', mN) + ' · ' + fmtDist(wN.len)});
     if (fs.length) fs[fs.length - 1].dest = S.to.name;
     flyReady(prepFly(fs), ov.fly);

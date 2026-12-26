@@ -68,6 +68,37 @@
   if (n.mhdDay.size > 4) n.mhdDay.clear();
   n.mhdDay.set(qday, cnt); return cnt;
  };
+ /* obec (část obce) zadaná jen názvem: centrum = místo, kde je v okolí 600 m nejvíc spojů (ne těžiště všech zastávek).
+    Nastupuje (vystupuje) se na zastávkách do 1,5 km od centra a na hlavním nádraží obce, i když je dál (Ostrava hl.n.,
+    Svinov) – ne na okraji obce (Zlín-Malenovice 6 km od centra); okrajová část je dostupná MHD z centra.
+    Když z centra nic nejede, hledá se ze všech zastávek obce (allTown). */
+ const TOWN_R = 1500, townC = new Map();
+ const stW = n => {
+  if (!n.stW) { const w = new Float32Array(n.stArr.length), wt = new Float32Array(n.stArr.length);
+   for (const q of n.pats) { const c = q.p.nt; for (let k = 0; k < q.seq.length; k++) { w[q.seq[k]] += c; if (q.train) wt[q.seq[k]] += c; } }
+   n.stW = w; n.stWt = wt; }
+  return n.stW;
+ };
+ const townCore = (n, ss) => {
+  const key = n.ver + ':' + ss.length + ':' + ss[0] + ':' + ss[ss.length - 1];
+  if (townC.has(key)) return townC.get(key);
+  const w = stW(n), wt = n.stWt, la = n.lat, lo = n.lon, kx = 111320 * Math.cos(la[ss[0]] * Math.PI / 180);
+  const dd = (a, b) => { const dy = (la[a] - la[b]) * 111320, dx = (lo[a] - lo[b]) * kx; return Math.sqrt(dx * dx + dy * dy); };
+  let hub = ss[0], best = -1;
+  for (const a of ss) {
+   if (!w[a]) continue; let sc = 0;
+   for (const b of ss) if (Math.abs(la[a] - la[b]) < .0055 && dd(a, b) <= 600) sc += w[b];
+   if (sc > best) { best = sc; hub = a; }
+  }
+  const dist = new Map(); let coreT = 0, maxT = 0;
+  for (const s of ss) { const d = dd(hub, s); dist.set(s, d); if (d <= TOWN_R) coreT = Math.max(coreT, wt[s]); maxT = Math.max(maxT, wt[s]); }
+  const core = new Set();
+  for (const s of ss) if (dist.get(s) <= TOWN_R || (wt[s] >= 20 && wt[s] >= maxT * .5 && wt[s] > coreT * 1.5)) core.add(s);
+  const x = {hub, dist, core};
+  if (townC.size > 30) townC.clear();
+  townC.set(key, x); return x;
+ };
+ R.townCore = (gs) => { const n = R.net(), ss = gs.filter(g => n.stIdx.has(g)).map(g => n.stIdx.get(g)); if (!ss.length) return null; const x = townCore(n, ss); return {hub: n.stArr[x.hub], core: [...x.core].map(i => n.stArr[i]), all: ss.length}; };
  const regBad = (n, q, a, b) => regRule && q.reg && a !== b && n.cityOf[a] >= 0 && n.cityOf[a] === n.cityOf[b] && n.mhdAt && (n.mhdAt[a] >= MHD_MIN || n.mhdAt[b] >= MHD_MIN);
  R.regBad = (n, p, a, b) => { const q = n.pats.find(x => x.p === p); return !!q && regBad(n, q, a, b); };
  R.nearStations = (lat, lon, maxD) => {
@@ -313,15 +344,26 @@
   const qday = D.dayIdx(ymd);
   /* vzdušná vzdálenost zastávky od zadaného místa (u obce 0) – rozhoduje, která zastávka je nejblíž */
   const dFrom = new Map(), dTo = new Map();
-  const acc = (pt, dm) => {
+  let coreF = null, coreT = null, townF = false;
+  const acc = (pt, dm, side) => {
    const out = new Map();
-   /* obec nebo její část: nastoupit (vystoupit) lze na kterékoli její zastávce, bez docházky */
-   if (pt.stops && pt.stops.length) { for (const g of pt.stops) if (n.stIdx.has(g)) { out.set(n.stIdx.get(g), 0); dm.set(n.stIdx.get(g), 0); } if (out.size) return [...out]; }
+   /* obec nebo její část: nastoupit (vystoupit) lze na její zastávce blízko centra (nebo na hlavním nádraží), bez docházky;
+      vzdálenost od centra rozhoduje, na které zastávce stejného spoje se nastupuje a vystupuje */
+   if (pt.stops && pt.stops.length) {
+    const ss = []; for (const g of pt.stops) if (n.stIdx.has(g)) ss.push(n.stIdx.get(g));
+    if (ss.length) {
+     const tc = townCore(n, ss);
+     for (const s of ss) { out.set(s, 0); dm.set(s, tc.dist.get(s)); }
+     if (side) { if (!opt.allTown && tc.core.size < ss.length) coreT = tc.core; } else { townF = true; if (!opt.allTown && tc.core.size < ss.length) coreF = tc.core; }
+     return [...out];
+    }
+   }
    if (pt.st != null && n.stIdx.has(pt.st)) { out.set(n.stIdx.get(pt.st), 0); dm.set(n.stIdx.get(pt.st), 0); }
    for (const [s, d] of R.nearStations(pt.lat, pt.lon, pt.st != null ? 600 : 1300)) { const w = Math.ceil(d / WALK); if (!out.has(s) || out.get(s) > w) out.set(s, w); if (!dm.has(s)) dm.set(s, d); }
    return [...out];
   };
-  const src = acc(from, dFrom), dst = acc(to, dTo);
+  const srcAll = acc(from, dFrom, 0), dstAll = acc(to, dTo, 1);
+  const src = coreF ? srcAll.filter(x => coreF.has(x[0])) : srcAll, dst = coreT ? dstAll.filter(x => coreT.has(x[0])) : dstAll;
   const dstW = new Map(dst);
   const dF = s => { const d = dFrom.get(s); return d == null ? 1e6 : d; }, dT = s => { const d = dTo.get(s); return d == null ? 1e6 : d; };
   const t0Of = l => l.p.T[3 * l.j] + (l.day - qday) * 1440;
@@ -332,7 +374,23 @@
    const sw = new Map(S), fi = c.legs.findIndex(l => !l.walk);
    if (fi < 0) return;
    const f = c.legs[fi], fp = f.p;
-   if (fi === 1 && c.legs[0].walk && c.legs[0].from < 0) {
+   /* z obce: na stejném spoji nastoupit na zastávce obce nejblíž jejímu centru (Zlín střed, ne Zlín-Dlouhá),
+      dřívější zastávka jen tehdy, když spoj odjíždí nejdřív v zadaný čas */
+   const w0leg = fi === 1 && c.legs[0].walk && c.legs[0].from < 0;
+   if (townF && (fi === 0 || w0leg)) {
+    let bk = f.bi, bd = dF(f.from);
+    const base = t0Of(f);
+    for (let k = 0; k < f.ai; k++) {
+     if (k === f.bi) continue;
+     const pl = D.pl.get(fp.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined;
+     if (si == null || !sw.has(si) || !D.canBoard(fp, k) || (k < f.bi && base + fp.dep[f.prof][k] < t)) continue;
+     const d = dF(si); if (d < bd - 50) { bk = k; bd = d; }
+    }
+    if (bk !== f.bi) { const pl = D.pl.get(fp.s[bk]); f.bi = bk; f.from = n.stIdx.get(pl.st); }
+    /* nastupuje se přímo na zastávce obce – žádná docházka (ani symbolická minuta) */
+    if (w0leg) { c.legs[0].to = f.from; c.legs[0].dist = 0; c.legs[0].dur = 0; }
+   }
+   if (!townF && w0leg) {
     let bk = f.bi, bw = sw.has(f.from) ? sw.get(f.from) : 1e6, bd = dF(f.from);
     for (let k = f.bi + 1; k < f.ai; k++) {
      const pl = D.pl.get(fp.s[k]), si = pl ? n.stIdx.get(pl.st) : undefined;
@@ -534,7 +592,7 @@
   const nm = i => { const g = n.stArr[i], s0 = D.st.get(g); return s0 ? s0.name : ''; };
   const d0 = dF(near0[0][0]), w0 = near0[0][1], nm0 = nm(near0[0][0]);
   const prim = new Set();
-  for (const [s] of near0) if (dF(s) <= d0 + 60 || (nm(s) === nm0 && dF(s) <= d0 + 150)) prim.add(s);
+  for (const [s] of near0) if (townF || dF(s) <= d0 + 60 || (nm(s) === nm0 && dF(s) <= d0 + 150)) prim.add(s);
   const srcP = src.filter(x => prim.has(x[0]));
   let results = srcP.length < src.length ? await collect(srcP) : [], early0 = early;
   if (srcP.length < src.length) {
@@ -558,6 +616,8 @@
    }
   } else { results = await collect(src); early0 = early; }
   resume();
+  /* z centra obce (do centra) nic nejede: znovu ze všech zastávek obce */
+  if ((coreF || coreT) && !results.length && !(J.signal && J.signal.aborted)) return searchOnce(from, to, ymd, t, Object.assign({}, opt, {allTown: true}), J);
   /* jako IDOS: podle odjezdu; ze spojení se stejným odjezdem to s dřívějším příjezdem */
   results.sort((a, b) => a.dep - b.dep || a.arr - b.arr || a.rounds - b.rounds);
   results = prune(results);
