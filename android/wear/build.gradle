@@ -13,8 +13,8 @@ android {
         applicationId 'cz.mhdgo.app'
         minSdk 30
         targetSdk 36
-        versionCode 100004
-        versionName '2026.12.24'
+        versionCode 100005
+        versionName '2026.12.27'
     }
 
     signingConfigs {

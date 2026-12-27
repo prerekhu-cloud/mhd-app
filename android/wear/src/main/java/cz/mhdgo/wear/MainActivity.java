@@ -139,8 +139,12 @@ public class MainActivity extends Activity {
     static int color(String s, int def) { try { return s != null && s.startsWith("#") ? Color.parseColor(s) : def; } catch (Exception e) { return def; } }
     static long at(JSONObject q) { return q.optLong("t") + Math.max(0, q.optInt("dl", 0)) * 60000L; }
 
-    TextView tv(String s, float sp, int col, boolean bold) {
-        TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(col); t.setSingleLine(true);
+    TextView tv(CharSequence s, float sp, int col, boolean bold) { return tv(s, sp, col, bold, 1); }
+
+    /** text na nejvýš `lines` řádků (delší se zkrátí třemi tečkami) – cíle linek a názvy zastávek se na úzkém displeji zalomí */
+    TextView tv(CharSequence s, float sp, int col, boolean bold, int lines) {
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(col);
+        if (lines <= 1) t.setSingleLine(true); else t.setMaxLines(lines);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t;
     }
 
@@ -151,25 +155,34 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    void row(JSONObject b, String head, String sub, String min, String next, int dl) {
+    /** stav živého zpoždění pod cílem: včas (zeleně), zpoždění 1–2 min (šedě), 3 a víc (červeně); bez živých dat nic */
+    static CharSequence live(int dl) {
+        if (dl < 0) return null;
+        String a = dl == 0 ? "včas" : "zpoždění " + dl + " min";
+        android.text.SpannableString s = new android.text.SpannableString(a);
+        s.setSpan(new android.text.style.ForegroundColorSpan(dl >= 3 ? LATE : dl == 0 ? OK : MUT), 0, a.length(), 0);
+        return s;
+    }
+
+    /** řádek: značka linky | cíl (až 2 řádky) + podtext | za kolik minut + pod tím další odjezd */
+    void row(JSONObject b, String head, CharSequence sub, String min, String next) {
         LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, dp(5), 0, dp(5));
         if (b != null) r.addView(badge(b));
         LinearLayout t = new LinearLayout(this); t.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1); lp.leftMargin = dp(b != null ? 7 : 0);
-        t.addView(tv(head, 13, TX, true));
-        if (sub != null && !sub.isEmpty()) t.addView(tv(sub, 10.5f, MUT, false));
+        t.addView(tv(head, 13, TX, true, 2));
+        if (sub != null && sub.length() > 0) t.addView(tv(sub, 10.5f, MUT, false, 2));
         r.addView(t, lp);
         LinearLayout m = new LinearLayout(this); m.setOrientation(LinearLayout.VERTICAL); m.setGravity(Gravity.END);
         m.addView(tv(min, 14, TX, true));
-        String n2 = (dl > 0 ? "+" + dl + (next.isEmpty() ? "" : " · ") : dl == 0 ? "včas" + (next.isEmpty() ? "" : " · ") : "") + next;
-        if (!n2.isEmpty()) { TextView x = tv(n2, 10.5f, dl >= 3 ? LATE : dl == 0 ? OK : MUT, false); x.setGravity(Gravity.END); m.addView(x); }
+        if (!next.isEmpty()) { TextView x = tv(next, 10.5f, MUT, false); x.setGravity(Gravity.END); m.addView(x); }
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT); mp.leftMargin = dp(6);
         r.addView(m, mp);
         box.addView(r);
     }
 
-    void head(String s) { TextView t = tv(s, 11.5f, WARM, true); t.setPadding(0, dp(9), 0, dp(1)); if (round) t.setGravity(Gravity.CENTER_HORIZONTAL); box.addView(t); }
+    void head(String s) { TextView t = tv(s, 11.5f, WARM, true, 2); t.setPadding(0, dp(9), 0, dp(1)); if (round) t.setGravity(Gravity.CENTER_HORIZONTAL); box.addView(t); }
 
     void title(String s) { TextView t = tv(s, 15, TX, true); t.setGravity(Gravity.CENTER_HORIZONTAL); t.setPadding(0, 0, 0, dp(4)); box.addView(t); }
 
@@ -262,7 +275,7 @@ public class MainActivity extends Activity {
             head(s.optString("name") + (dist >= 0 ? " · " + (dist < 1000 ? dist + " m" : String.format(java.util.Locale.US, "%.1f km", dist / 1000.0).replace('.', ',')) : ""));
             for (List<JSONObject> l : g.values()) {
                 JSONObject x = l.get(0), y = l.size() > 1 ? l.get(1) : null;
-                row(x, x.optString("h"), null, until(at(x), now), y != null ? until(at(y), now) : "", x.has("dl") ? x.optInt("dl") : -1);
+                row(x, x.optString("h"), live(x.has("dl") ? x.optInt("dl") : -1), until(at(x), now), y != null ? until(at(y), now) : "");
             }
             shown++;
         }
@@ -280,7 +293,7 @@ public class MainActivity extends Activity {
                 JSONObject r = rs.optJSONObject(k); JSONArray ds = r == null ? null : r.optJSONArray("deps");
                 JSONObject x = null, y = null;
                 for (int j = 0; ds != null && j < ds.length(); j++) { JSONObject q = ds.optJSONObject(j); if (q == null || q.optLong("t") < now - 30000) continue; if (x == null) x = q; else { y = q; break; } }
-                if (x != null) row(L, "→ " + x.optString("h"), "ze zastávky " + r.optString("stop"), until(x.optLong("t"), now), y != null ? until(y.optLong("t"), now) : "", -1);
+                if (x != null) row(L, "→ " + x.optString("h"), "ze zastávky " + r.optString("stop"), until(x.optLong("t"), now), y != null ? until(y.optLong("t"), now) : "");
             }
         }
         JSONArray t = d == null ? null : d.optJSONArray("trips");
@@ -289,9 +302,9 @@ public class MainActivity extends Activity {
             JSONObject tr = t.optJSONObject(i); if (tr == null) continue;
             JSONArray cs = tr.optJSONArray("conns"); JSONObject x = null, y = null;
             for (int j = 0; cs != null && j < cs.length(); j++) { JSONObject q = cs.optJSONObject(j); if (q == null || q.optLong("board") < now - 30000) continue; if (x == null) x = q; else { y = q; break; } }
-            if (x == null) { row(null, tr.optString("name"), "otevřete mhdGO v telefonu", "", "", -1); continue; }
+            if (x == null) { row(null, tr.optString("name"), "otevřete mhdGO v telefonu", "", ""); continue; }
             JSONArray ls = x.optJSONArray("lines"); JSONObject b0 = ls != null && ls.length() > 0 ? ls.optJSONObject(0) : null;
-            row(b0, tr.optString("name"), hm(x.optLong("board")) + " z " + x.optString("from") + " · cíl " + hm(x.optLong("arr")), until(x.optLong("board"), now), y != null ? until(y.optLong("board"), now) : "", -1);
+            row(b0, tr.optString("name"), hm(x.optLong("board")) + " z " + x.optString("from") + " · cíl " + hm(x.optLong("arr")), until(x.optLong("board"), now), y != null ? until(y.optLong("board"), now) : "");
         }
         if ((a == null || a.length() == 0) && (t == null || t.length() == 0)) note("Oblíbené linky a trasy si přidáte v mhdGO v telefonu.");
     }

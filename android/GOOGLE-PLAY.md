@@ -96,8 +96,12 @@ přes verzi z Play.
 ## 7. Hodinky (Wear OS)
 
 1. *Test a vydání → Pokročilá nastavení → Typy zařízení (Form factors) → Přidat → Wear OS* → odsouhlasit podmínky.
-2. V *Hlavním záznamu v obchodě* přibude oddíl **Wear OS**: nahraj aspoň 1 snímek z hodinek (čtvercový, min. 384 × 384 px,
-   bez rámečku hodinek). Snímek z připojených hodinek: `adb exec-out screencap -p > hodinky1.png`.
+2. V *Hlavním záznamu v obchodě* přibude oddíl **Wear OS**: nahraj snímky z hodinek `dist/play/hodinky-1.png` … `hodinky-6.png`
+   (900 × 900, čtvercové, bez rámečku a bez kulatého ořezu – Play chce min. 384 × 384 px, poměr 1 : 1, jen obrazovku aplikace):
+   úvod, odjezdy z okolí (2×), oblíbené linky, oblíbené trasy, propojení kódem. Jsou vykreslené přesně podle rozvržení
+   `wear/…/MainActivity.java` (velikosti, barvy, okraje kulatého displeje) z dat, která aplikace v telefonu posílá do hodinek
+   (opavská MHD z jízdního řádu, zpoždění smyšlená). `dist/play/hodinky-prehled.png` (1920 × 1080) je přehled „jak to funguje“
+   na web a sociální sítě, do oddílu Wear OS nepatří. Skutečný snímek z připojených hodinek: `adb exec-out screencap -p > hodinky1.png`.
 3. Vydání pro hodinky se nahrává do zvláštní stopy: v Testování nebo Produkci přepni výběr stopy na **Jen Wear OS**
    → *Vytvořit vydání* → nahrát `wear-release.aab`.
 4. Kontrola hodinek trvá déle (Google ověřuje kvalitu pro Wear OS). Aplikace v hodinkách potřebuje mhdGO v telefonu,
