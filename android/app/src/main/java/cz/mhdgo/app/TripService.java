@@ -45,6 +45,7 @@ public class TripService extends Service {
     private void step() {
         h.removeCallbacks(loop);
         long now = Trips.now();
+        for (Trip t : Trips.all(this)) if (t.end() <= now) Trips.tick(this, t.id, 0);   /* dojeté cesty uklidit hned */
         List<Trip> l = Trips.inWindow(this, now);
         if (l.isEmpty()) {
             if (shown == 0) front(1, Alerts.builder(this, "mhdGO", "", false, 0, 0).build());   /* systém startForeground vyžaduje vždy */
