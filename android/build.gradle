@@ -1,3 +1,5 @@
 plugins {
     id 'com.android.application' version '8.7.3' apply false
+    /* nahrávání na Google Play (Gradle Play Publisher); řada 4.x vyžaduje Gradle 9.1+ */
+    id 'com.github.triplet.play' version '3.13.0' apply false
 }

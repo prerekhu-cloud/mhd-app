@@ -2,6 +2,7 @@ import groovy.json.JsonSlurper
 
 plugins {
     id 'com.android.application'
+    id 'com.github.triplet.play'
 }
 
 /* Firebase Cloud Messaging (upozornění ze serveru): jen když je vedle tohoto souboru google-services.json
@@ -22,6 +23,13 @@ if (gs.exists()) {
    (MHDGO_KEYSTORE, MHDGO_KEYSTORE_PASS, MHDGO_KEY_ALIAS, MHDGO_KEY_PASS) */
 def ks = System.getenv('MHDGO_KEYSTORE')
 
+/* Google Play: přihlášení jen z proměnné ANDROID_PUBLISHER_CREDENTIALS (JSON servisního účtu), nikdy ze souboru v repozitáři.
+   Používá ho .github/workflows/play.yml; běžné sestavení ho nepotřebuje. */
+play {
+    track.set('internal')
+    defaultToAppBundles.set(true)
+}
+
 android {
     namespace 'cz.mhdgo.app'
     compileSdk 36
@@ -30,7 +38,7 @@ android {
         applicationId 'cz.mhdgo.app'
         minSdk 24
         targetSdk 36
-        versionCode 4
+        versionCode((System.getenv('MHDGO_VERSION_CODE') ?: '4') as int)   // telefon: 1–99999
         versionName '2026.12.21'
         buildConfigField 'String', 'FCM_APP', "\"${fcm.app}\""
         buildConfigField 'String', 'FCM_KEY', "\"${fcm.key}\""

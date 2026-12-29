@@ -1,9 +1,17 @@
 plugins {
     id 'com.android.application'
+    id 'com.github.triplet.play'
 }
 
 /* aplikace pro hodinky Wear OS: stejné applicationId a stejný podpis jako telefon (jinak si nevymění data) */
 def ks = System.getenv('MHDGO_KEYSTORE')
+
+/* Google Play: přihlášení jen z proměnné ANDROID_PUBLISHER_CREDENTIALS (JSON servisního účtu), nikdy ze souboru v repozitáři.
+   Používá ho .github/workflows/play.yml; běžné sestavení ho nepotřebuje. */
+play {
+    track.set('wear:internal')
+    defaultToAppBundles.set(true)
+}
 
 android {
     namespace 'cz.mhdgo.wear'
@@ -13,7 +21,7 @@ android {
         applicationId 'cz.mhdgo.app'
         minSdk 30
         targetSdk 36
-        versionCode 100005
+        versionCode((System.getenv('MHDGO_VERSION_CODE') ?: '100005') as int)   // hodinky: 100000 a víc
         versionName '2026.12.27'
     }
 

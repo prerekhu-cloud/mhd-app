@@ -1,0 +1,97 @@
+name: Nahrát na Google Play
+
+# Jen ruční spuštění (Actions → Nahrát na Google Play → Run workflow). Nahrává plugin Gradle Play Publisher.
+# Tajemství: PLAY_SERVICE_ACCOUNT (JSON servisního účtu) a MHDGO_KEYSTORE_B64, MHDGO_KEYSTORE_PASS, GOOGLE_SERVICES_JSON
+# jako u sestavení. Návod: android/GOOGLE-PLAY.md, část J.
+on:
+  workflow_dispatch:
+    inputs:
+      co:
+        description: "Co udělat"
+        type: choice
+        default: "zkouška spojení (nic nezmění)"
+        options:
+          - "zkouška spojení (nic nezmění)"
+          - "popis v obchodě"
+          - "telefon: nový balíček"
+          - "hodinky: nový balíček"
+          - "telefon: posunout vydání do jiné stopy"
+          - "hodinky: posunout vydání do jiné stopy"
+      stopa:
+        description: "Cílová stopa (internal = interní, alpha = uzavřený test, beta = otevřený test)"
+        type: choice
+        default: internal
+        options: [internal, alpha, beta, production]
+      odkud:
+        description: "Jen pro posun: ze které stopy"
+        type: choice
+        default: internal
+        options: [internal, alpha, beta]
+      kod:
+        description: "Jen pro nový balíček: číslo verze (telefon např. 5, hodinky např. 100006), vždy vyšší než minule"
+        required: false
+        default: ""
+      stav:
+        description: "completed = vydat, draft = jen koncept"
+        type: choice
+        default: completed
+        options: [completed, draft]
+      poznamky:
+        description: "Novinky pro uživatele (nejvýš 500 znaků, nemusí být)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mhdgo-play
+  cancel-in-progress: false
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CO: ${{ inputs.co }}
+      STOPA: ${{ inputs.stopa }}
+      ODKUD: ${{ inputs.odkud }}
+      KOD: ${{ inputs.kod }}
+      STAV: ${{ inputs.stav }}
+      POZNAMKY: ${{ inputs.poznamky }}
+      HAS_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT != '' }}
+      HAS_KEY: ${{ secrets.MHDGO_KEYSTORE_B64 != '' }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kontrola zadání
+        run: bash play-kontrola.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Podpisový klíč a konfigurace Firebase
+        if: contains(inputs.co, 'nový balíček')
+        env:
+          KS: ${{ secrets.MHDGO_KEYSTORE_B64 }}
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/mhdgo.jks"
+          if [ -n "$GS" ]; then printf '%s' "$GS" > app/google-services.json; else echo "::warning::Bez GOOGLE_SERVICES_JSON nebudou v aplikaci oznámení přes Firebase."; fi
+          echo "MHDGO_KEYSTORE=$RUNNER_TEMP/mhdgo.jks" >> "$GITHUB_ENV"
+      - name: Google Play
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          MHDGO_KEYSTORE_PASS: ${{ secrets.MHDGO_KEYSTORE_PASS }}
+          MHDGO_KEY_ALIAS: ${{ secrets.MHDGO_KEY_ALIAS }}
+          MHDGO_KEY_PASS: ${{ secrets.MHDGO_KEY_PASS }}
+        run: bash play-nahrat.sh
+      - name: Úklid
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mhdgo.jks" app/google-services.json

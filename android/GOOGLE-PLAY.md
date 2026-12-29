@@ -8,6 +8,7 @@ Když položku nenajdeš, použij vyhledávání nahoře v konzoli.
 | Google aplikaci zamítl („Missing Source Link for Government Information“) | **A** |
 | Zakládáš aplikaci od začátku | **B**, pak popořadě |
 | Čekáš na produkci | **F** |
+| Chceš nahrávat bez klikání v konzoli | **J** |
 
 ---
 
@@ -35,7 +36,7 @@ Když se některý neotevře, najdi správnou adresu stejné organizace a oprav 
 ```
 Nezávislá aplikace: odjezdy, spojení a živé polohy MHD, autobusů a vlaků
 ```
-5. **Úplný popis:** klikni do pole, Ctrl+A, Delete, a vlož celý text (stejný je v `android/play-texty/uplny-popis-cs.txt`):
+5. **Úplný popis:** klikni do pole, Ctrl+A, Delete, a vlož celý text (stejný je v `android/app/src/main/play/listings/cs-CZ/full-description.txt`):
 ```
 UPOZORNĚNÍ: mhdGO je nezávislá aplikace. Není aplikací státu, ministerstva, kraje, obce ani dopravce a nezastupuje žádný úřad. Oficiální zdroje údajů jsou uvedené níže v části ZDROJE ÚDAJŮ.
 
@@ -327,7 +328,7 @@ Doporučuji nejdřív dostat ven telefon a hodinky přidat potom. Případné za
 # H. Další verze
 
 - **Změna webu:** nahraj ZIP na Vercel. Nové AAB není potřeba.
-- **Změna Android části:** zvyš `versionCode` v `android/app/build.gradle` (teď 4) nebo `android/wear/build.gradle` (teď 100005),
+- **Změna Android části:** použij část J (kód verze zadáš při spuštění), nebo ručně zvyš `versionCode` v `android/app/build.gradle` (teď 4) nebo `android/wear/build.gradle` (teď 100005),
   nech balíček sestavit na GitHubu a vytvoř nové vydání.
 - **Nový zdroj dat:** přidej jeho odkaz do popisu v Play i do aplikace (*O aplikaci → Zdroje*).
 - **Firebase:** worker `mhdgo-linka` potřebuje tajemství `FCM_SA`, viz `worker/NASAZENI.md`.
@@ -349,6 +350,68 @@ MHDGO_KEYSTORE=/cesta/mhdgo.jks MHDGO_KEYSTORE_PASS=… gradle :app:bundleReleas
 | AI obsah | v odvolání uvést, že každá odpověď pana Linky má tlačítko *Nahlásit* |
 | Minimální funkčnost, „jen web“ | ukázat widgety, oznámení, offline režim a hodinky |
 | Tlačítko pro produkci nejde použít | není splněno 12 testerů po 14 dní, viz hlavní panel |
+
+---
+
+# J. Nahrávání jedním tlačítkem z GitHubu
+
+Nahrává plugin [Gradle Play Publisher](https://github.com/Triple-T/gradle-play-publisher). Nastavení uděláš jednou, potom stačí spustit workflow.
+Aplikace už musí v konzoli existovat a mít tam ručně nahraný aspoň jeden balíček. Formuláře z části C, obrázky a první nastavení testerů se dál dělají v konzoli.
+
+### J1. Servisní účet v Google Cloud
+1. https://console.cloud.google.com → nahoře vyber projekt (může být ten od Firebase, `mhdgo-94411`).
+2. Otevři https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com → **Povolit (Enable)**.
+3. **IAM a správa → Servisní účty (Service accounts) → Vytvořit servisní účet** → název `mhdgo-play` → **Vytvořit a pokračovat**.
+4. Roli nevybírej, klikni na **Pokračovat → Hotovo**. Práva dostane až v Play Console.
+5. Klikni na nový účet → **Klíče (Keys) → Přidat klíč → Vytvořit nový klíč → JSON → Vytvořit**. Stáhne se soubor.
+6. Zkopíruj si e-mail účtu (`mhdgo-play@….iam.gserviceaccount.com`).
+
+### J2. Práva v Play Console
+1. Domovská stránka konzole → **Uživatelé a oprávnění (Users and permissions) → Pozvat nové uživatele**.
+2. Vlož e-mail servisního účtu.
+3. **Oprávnění k aplikacím → Přidat aplikaci → mhdGO → Použít** a zaškrtni:
+   - Zobrazit informace o aplikaci (View app information)
+   - Vydávat aplikace do testovacích stop (Release apps to testing tracks)
+   - Spravovat přítomnost v obchodě (Manage store presence)
+   - Vydávat do produkce (Release to production), jen pokud chceš z GitHubu vydávat i produkci
+4. **Pozvat uživatele → Odeslat pozvánku**. Oprávnění na úrovni celého účtu ani správce nedávej.
+
+### J3. Tajemství v GitHubu
+1. Repozitář → **Settings → Secrets and variables → Actions → New repository secret**.
+2. Název `PLAY_SERVICE_ACCOUNT`, hodnota je **celý obsah** staženého JSON → **Add secret**.
+3. Stažený soubor potom smaž. Nikdy ho nedávej do repozitáře ani neposílej, kdo ho má, může měnit tvoji aplikaci.
+
+`MHDGO_KEYSTORE_B64`, `MHDGO_KEYSTORE_PASS` a `GOOGLE_SERVICES_JSON` jsou stejné jako u sestavení APK.
+
+### J4. Spuštění
+**Actions → Nahrát na Google Play → Run workflow**, vyber *Co udělat* a klikni na zelené **Run workflow**.
+
+| Co udělat | Co ještě vyplnit | Výsledek |
+|---|---|---|
+| zkouška spojení | nic | ověří přístup a vypíše název z obchodu, nic nezmění |
+| popis v obchodě | nic | nahraje krátký a úplný popis, název, video a obrázky nechá |
+| telefon: nový balíček | stopa, kód (např. `5`), poznámky | sestaví, podepíše a nahraje |
+| hodinky: nový balíček | stopa, kód (např. `100006`), poznámky | totéž pro hodinky, až po části G |
+| posunout vydání do jiné stopy | odkud, cílová stopa | např. z `internal` do `alpha` bez nového sestavení |
+
+Stopy: `internal` = interní test, `alpha` = uzavřený test, `beta` = otevřený test, `production` = produkce.
+
+**Oprava zamítnutí touto cestou:** *zkouška spojení* → *popis v obchodě* → v konzoli A4 (vládní aplikace **Ne**) → **Přehled publikování → Odeslat změny ke kontrole**.
+Po zamítnutí Google většinou nedovolí odeslat změny ke kontrole automaticky, proto je tohle poslední kliknutí potřeba.
+
+### J5. Když běh skončí chybou
+
+| Hláška | Co udělat |
+|---|---|
+| Chybí tajemství PLAY_SERVICE_ACCOUNT | J3 |
+| 401 / 403, `The caller does not have permission` | práva z J2, nová práva se mohou projevit až za několik hodin |
+| `API has not been used` / `is disabled` | J1, krok 2 |
+| `Version code … has already been used` | zadat vyšší kód |
+| `Only releases with status draft may be created on draft app` | aplikace ještě nebyla vydaná: zvolit stav `draft` a vydání dokončit v konzoli |
+| `Track not found` u hodinek | nejdřív přidat Wear OS podle části G |
+| Posun vydání selže | zkontroluj, že ve stopě *odkud* nějaké vydání je |
+
+---
 
 Pravidla Google: [vládní informace](https://support.google.com/googleplay/android-developer/answer/9514050),
 [testování u nových osobních účtů](https://support.google.com/googleplay/android-developer/answer/14151465).
