@@ -133,8 +133,9 @@ mhdGO is an independent public transport app. It is not affiliated with any gove
 | `wear-release.aab` | hodinky |
 | `mhdgo-play-grafika.zip` | ikona, hlavní grafika a snímky |
 
-AAB stáhni z GitHubu: **Actions → Aplikace pro Android → poslední zelený běh → Artifacts → mhdgo-aab-google-play**.
-Tyto balíčky se sestavují s nastavením Firebase, takže v nich fungují oznámení i při zavřené aplikaci.
+AAB sestaví GitHub, ale **jen když má uložená tajemství z kroku J3**. Bez nich běh skončí zeleně, ale nic nesestaví.
+Potom: **Actions → Aplikace pro Android → poslední běh → Artifacts → mhdgo-aab-google-play**. Když tam Artifacts nejsou, tajemství chybí.
+Oznámení přes Firebase v balíčku fungují, jen když je uložené i `GOOGLE_SERVICES_JSON`.
 
 Zkontroluj, že se v anonymním okně otevře `https://mhdgo.vercel.app/soukromi.html` i `https://mhdgo.vercel.app/soukromi.html#smazani-uctu`.
 
@@ -381,7 +382,19 @@ Aplikace už musí v konzoli existovat a mít tam ručně nahraný aspoň jeden 
 2. Název `PLAY_SERVICE_ACCOUNT`, hodnota je **celý obsah** staženého JSON → **Add secret**.
 3. Stažený soubor potom smaž. Nikdy ho nedávej do repozitáře ani neposílej, kdo ho má, může měnit tvoji aplikaci.
 
-`MHDGO_KEYSTORE_B64`, `MHDGO_KEYSTORE_PASS` a `GOOGLE_SERVICES_JSON` jsou stejné jako u sestavení APK.
+Na *zkoušku spojení*, *popis* a *posun vydání* stačí tohle jedno. Pro **nový balíček** přidej stejným způsobem ještě:
+
+| Název | Hodnota |
+|---|---|
+| `MHDGO_KEYSTORE_B64` | soubor `mhdgo.jks` převedený na text (příkaz níže) |
+| `MHDGO_KEYSTORE_PASS` | heslo z `HESLO.txt` (jen text za „Heslo:“) |
+| `GOOGLE_SERVICES_JSON` | celý obsah `google-services.json` z Firebase, pro oznámení |
+
+Převod klíče, výsledek se rovnou zkopíruje do schránky:
+```
+Windows (PowerShell):  [Convert]::ToBase64String([IO.File]::ReadAllBytes("mhdgo.jks")) | Set-Clipboard
+Mac:                   base64 -i mhdgo.jks | pbcopy
+```
 
 ### J4. Spuštění
 **Actions → Nahrát na Google Play → Run workflow**, vyber *Co udělat* a klikni na zelené **Run workflow**.
