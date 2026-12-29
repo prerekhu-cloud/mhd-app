@@ -41,6 +41,7 @@ final class Trips {
     static final int EARLY_MIN = 10;             /* bez přesných budíků: o tolik minut smí systém budík opozdit */
     static final String TRIP = "cz.mhdgo.TRIP.", MUTE = "cz.mhdgo.MUTE", CANCEL = "cz.mhdgo.CANCEL";
     static long shift = 0;                       /* posun hodin jen pro testy */
+    static int rang = 0;                         /* kolikrát oznámení zaznělo (pro testy) */
     static long now() { return System.currentTimeMillis() + shift; }
     private Trips() {}
 
@@ -204,6 +205,7 @@ final class Trips {
         String k = t.due(s, f, early);
         boolean loud = k != null;
         if (loud) {
+            rang++;
             f.add(k);
             if ("lead".equals(k) && s.min <= 1) f.add("j0");
             sp(c).edit().putStringSet("f:" + id, f).remove("m:" + id).apply();

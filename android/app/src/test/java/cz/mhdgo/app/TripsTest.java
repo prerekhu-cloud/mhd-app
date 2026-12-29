@@ -42,7 +42,7 @@ public class TripsTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(true);
         t0 = System.currentTimeMillis() / M * M + 60 * M;
         at(0);
-        TripService.running = false;
+        TripService.running = false; Trips.rang = 0;
     }
     @After public void done() { if (svc != null) svc.destroy(); svc = null; Trips.shift = 0; }
 
@@ -86,9 +86,9 @@ public class TripsTest {
     }
     @Test public void zapnutoPozdejiNezPredstih() throws Exception {
         Trips.set(c, "a", trip(6, 30, 10, false, null));
-        assertNotNull(n("a")); assertTrue(loud("a")); assertTrue(started());
+        assertNotNull(n("a")); assertEquals(1, Trips.rang); assertTrue(started());
         Trips.set(c, "a", trip(6, 30, 10, false, 2));      /* nové zpoždění: obnova, ale už ne hlasitě */
-        assertFalse(loud("a")); assertTrue(title("a").contains("zpoždění 2 min"));
+        assertEquals(1, Trips.rang); assertTrue(title("a").contains("zpoždění 2 min"));
     }
     @Test public void sluzbaObnovujeKazdouMinutuAZvoniJednou() throws Exception {
         Trips.set(c, "a", trip(6, 20, 10, true, 0));
@@ -96,10 +96,10 @@ public class TripsTest {
         assertEquals("za 6 min odjezd včas", title("a"));
         assertEquals(Trips.nid("a"), shadowOf(svc.get()).getLastForegroundNotificationId());
         assertFalse((shadowOf(svc.get()).getLastForegroundNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) == 0);
-        int hlas = 0; List<String> t = new ArrayList<>();
-        for (int i = 1; i <= 20; i++) { run(1); t.add(title("a")); if (n("a") != null && loud("a")) hlas++; }
+        List<String> t = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) { run(1); t.add(title("a")); }
         assertTrue("" + t, t.contains("za 3 min odjezd včas")); assertTrue("" + t, t.contains("za 2 min příjezd včas")); assertTrue("" + t, t.contains("příjezd do cíle"));
-        assertTrue("hlasitě " + hlas, hlas >= 2 && hlas <= 6);
+        assertEquals("odjezd, minutu před ním, výstup, cíl", 4, Trips.rang);
         assertEquals("[cil, j0, lead, v0]", new TreeSet<>(Trips.sp(c).getStringSet("f:a", new HashSet<>())).toString());
         run(5);
         assertFalse(Trips.known(c, "a")); assertNull(n("a")); assertTrue(shadowOf(svc.get()).isStoppedBySelf());
@@ -109,7 +109,7 @@ public class TripsTest {
         Trips.set(c, "a", trip(200, 230, 10, false, null));
         assertEquals(Long.valueOf(180), alarms().first()); assertFalse(started());   /* o 10 min dřív, daleko: služba neběží */
         go(180); fire("a", 0);
-        assertNotNull("radši dřív než pozdě", n("a")); assertTrue(loud("a"));
+        assertNotNull("radši dřív než pozdě", n("a")); assertEquals(1, Trips.rang);
         Trips.set(c, "b", trip(180 + 60, 180 + 90, 10, false, null));
         assertNull(n("b"));
         svc = Robolectric.buildService(TripService.class).create().startCommand(0, 1);
