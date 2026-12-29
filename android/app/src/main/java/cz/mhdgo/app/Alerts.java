@@ -16,8 +16,8 @@ import org.json.JSONObject;
 import java.util.HashSet;
 import java.util.Set;
 
-/** upozornění na spojení: web předá časy oznámení, aplikace je naplánuje v systému
- *  (přijdou i při zavřené aplikaci; WebView neumí web push) */
+/** vzhled a kanály oznámení + starší způsob upozornění (hotové texty v daných časech): používá ho zkušební oznámení
+ *  a starší verze webu. Upozornění na spojení řeší Trips. */
 final class Alerts {
     static final String CH_LOUD = "odjezdy", CH_QUIET = "prubeh";
     private Alerts() {}
@@ -37,6 +37,15 @@ final class Alerts {
     static void cancel(Context c, String id) {
         unschedule(c, id);
         try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(("mhdgo-" + id).hashCode()); } catch (Exception ignored) {}
+        Set<String> ids = new HashSet<>(sp(c).getStringSet("ids", new HashSet<>()));
+        ids.remove(id);
+        sp(c).edit().putStringSet("ids", ids).remove("a:" + id).remove("loud:" + id).apply();
+    }
+
+    /** smaže starší záznam bez zavření zobrazeného oznámení */
+    static void forget(Context c, String id) {
+        if (!known(c, id)) return;
+        unschedule(c, id);
         Set<String> ids = new HashSet<>(sp(c).getStringSet("ids", new HashSet<>()));
         ids.remove(id);
         sp(c).edit().putStringSet("ids", ids).remove("a:" + id).remove("loud:" + id).apply();
@@ -117,14 +126,20 @@ final class Alerts {
     /** when = čas odjezdu / výstupu (odpočet v oznámení), until = kdy oznámení samo zmizí */
     static void show(Context c, String id, String title, String body, boolean loud, long when, long until) {
         long now = System.currentTimeMillis();
-        if (until > 0 && until < now) return;          /* budík přišel pozdě – zastaralé oznámení už neukazovat */
+        if (until > 0 && until < now) return;          /* spoj už odjel */
         /* budík z aplikace a zpráva ze serveru můžou přijít skoro zároveň – zvuk jen jednou */
         if (loud && id != null) {
             long last = sp(c).getLong("loud:" + id, 0);
             if (now - last < 70000) loud = false; else sp(c).edit().putLong("loud:" + id, now).apply();
         }
-        channels(c);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        try { nm.notify(("mhdgo-" + id).hashCode(), builder(c, title, body, loud, when, until).build()); } catch (SecurityException ignored) {}
+    }
+
+    @SuppressWarnings("deprecation")
+    static Notification.Builder builder(Context c, String title, String body, boolean loud, long when, long until) {
+        long now = System.currentTimeMillis();
+        channels(c);
         Intent open = new Intent(c, MainActivity.class).setAction("cz.mhdgo.GO.alerts").putExtra("go", "upozorneni")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 7, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -143,6 +158,15 @@ final class Alerts {
         if (when > now + 15000 && Build.VERSION.SDK_INT >= 24) nb.setUsesChronometer(true).setChronometerCountDown(true);
         if (until > now && Build.VERSION.SDK_INT >= 26) nb.setTimeoutAfter(until - now);
         if (Build.VERSION.SDK_INT < 26) { nb.setPriority(loud ? Notification.PRIORITY_HIGH : Notification.PRIORITY_LOW); if (loud) nb.setDefaults(Notification.DEFAULT_ALL); }
-        try { nm.notify(("mhdgo-" + id).hashCode(), nb.build()); } catch (SecurityException ignored) {}
+        return nb;
+    }
+
+    /** jsou oznámení povolená? (oprávnění i kanál odjezdů) */
+    static boolean allowed(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT < 26) return true;
+        NotificationChannel ch = nm.getNotificationChannel(CH_LOUD);
+        return ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 }

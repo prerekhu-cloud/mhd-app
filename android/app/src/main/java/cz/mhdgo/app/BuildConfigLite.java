@@ -1,7 +1,7 @@
 package cz.mhdgo.app;
 
-/** verze aplikace (bez generovaného BuildConfig) */
+/** verze aplikace pro web */
 final class BuildConfigLite {
-    static final String VERSION = "2026.12.19";
+    static final String VERSION = BuildConfig.VERSION_NAME;
     private BuildConfigLite() {}
 }

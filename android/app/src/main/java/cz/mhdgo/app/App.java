@@ -8,5 +8,6 @@ public class App extends Application {
         super.onCreate();
         Alerts.channels(this);
         Push.init(this);
+        Trips.guard(this);
     }
 }

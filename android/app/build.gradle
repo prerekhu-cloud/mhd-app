@@ -38,12 +38,20 @@ android {
         applicationId 'cz.mhdgo.app'
         minSdk 24
         targetSdk 36
-        versionCode((System.getenv('MHDGO_VERSION_CODE') ?: '4') as int)   // telefon: 1–99999
-        versionName '2026.12.21'
+        versionCode((System.getenv('MHDGO_VERSION_CODE') ?: '5') as int)   // telefon: 1–99999
+        versionName '2026.12.29'
         buildConfigField 'String', 'FCM_APP', "\"${fcm.app}\""
         buildConfigField 'String', 'FCM_KEY', "\"${fcm.key}\""
         buildConfigField 'String', 'FCM_PROJECT', "\"${fcm.project}\""
         buildConfigField 'String', 'FCM_SENDER', "\"${fcm.sender}\""
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            /* ROBO_DIR: složka s android-all-instrumented-*.jar, když ho testy nemůžou stáhnout samy */
+            all { if (System.getenv('ROBO_DIR')) { systemProperty 'robolectric.offline', 'true'; systemProperty 'robolectric.dependency.dir', System.getenv('ROBO_DIR') } }
+        }
     }
 
     buildFeatures { buildConfig true }
@@ -77,4 +85,9 @@ dependencies {
     implementation 'com.google.android.gms:play-services-wearable:18.2.0'
     /* oznámení ze serveru přes Firebase Cloud Messaging */
     implementation 'com.google.firebase:firebase-messaging:24.1.0'
+    /* pojistka upozornění na pozadí */
+    implementation 'androidx.work:work-runtime:2.10.5'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.18'
+    testImplementation 'androidx.work:work-testing:2.10.5'
 }

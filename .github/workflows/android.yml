@@ -28,7 +28,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # testy upozornění v simulovaném Androidu (budíky, služba v popředí, WorkManager, restart) – nepotřebují žádné tajemství
+  testy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.18-sdk34
+      - name: Testy
+        working-directory: android
+        run: gradle --no-daemon :app:testReleaseUnitTest
+      - name: Výpis chyb
+        if: failure()
+        run: grep -h -A3 "<failure" android/app/build/test-results/testReleaseUnitTest/*.xml | cut -c1-600
+
   apk:
+    needs: testy
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:

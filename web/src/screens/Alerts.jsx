@@ -5,10 +5,10 @@ import {Ic, Info, PageHead, Empty, Sheet, Chip, Brand} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
 import {ALERTS, LEADS, alertId, euAlertId, ntfy, NTFY_APPS} from '../alerts.js';
-import {nativeAlerts, nativeExactOk, nativeExactAsk, nativeBatteryOk, nativeBatteryAsk} from '../native.js';
+import {nativeAlerts, nativeExactOk, nativeExactAsk, nativeBatteryOk, nativeBatteryAsk, nativeNotifOk, nativeNotifAsk} from '../native.js';
 
 /* stav povolení oznámení: v aplikaci pro Android je řeší systém (oznámení naplánuje aplikace) */
-const notifPerm = () => 'Notification' in window ? Notification.permission : ALERTS.supported() ? 'granted' : 'unsupported';
+const notifPerm = () => nativeAlerts() ? (nativeNotifOk() ? 'granted' : 'default') : 'Notification' in window ? Notification.permission : ALERTS.supported() ? 'granted' : 'unsupported';
 const hmOf = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
 const dayOf = ms => { const a = new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric'}), t = a.format(new Date(ms)); return t === a.format(new Date()) ? 'dnes' : t === a.format(new Date(Date.now() + 864e5)) ? 'zítra' : t; };
 const leadTxt = m => m ? m + ' min předem' : 'při odjezdu';
@@ -49,6 +49,7 @@ export function AlertSheet({R, c, eu, onClose}) {
   <div className="al-lead">{LEADS.map(m => <Chip key={m} on={lead === m} onClick={() => setLead(m)}>{m ? m + ' min' : 'při odjezdu'}</Chip>)}</div>
   <div className="al-tg"><span><b>Upozornit i na výstup</b><small>2 minuty před přestupem a výstupem, pak „příjezd do cíle“</small></span><button className={'tgl' + (exit ? ' on' : '')} role="switch" aria-checked={exit} aria-label="Upozornit na výstup" onClick={() => setExit(!exit)} /></div>
   <Info label="Jak upozornění fungují">Oznámení se každou minutu přepíše: „za 8 min odjezd včas“ a po nástupu „za 20 min příjezd včas“, i se zpožděním. {/iPhone|iPad/.test(navigator.userAgent) ? <>Na iPhonu musí být <Brand /> přidané na plochu (Sdílet → Přidat na plochu).</> : 'Funguje i při zavřené aplikaci.'}</Info>
+  {nativeAlerts() && !nativeExactOk() ? <NativeRows /> : null}
   {err ? <div className="warn">{err}</div> : null}
   <button className="btn pink wide" onClick={save} disabled={busy}>{busy ? <span className="spin" /> : <Ic n="fa-bell" />} {old ? 'Uložit změny' : 'Zapnout upozornění'}</button>
   {old ? <button className="btn ghost wide" style={{marginTop: 8}} onClick={() => { ALERTS.remove(id); onClose(); }}><Ic n="fa-bell-slash" /> Vypnout upozornění</button> : null}
@@ -61,6 +62,8 @@ export default function Alerts() {
  const [perm, setPerm] = useState(notifPerm());
  const [testMsg, setTestMsg] = useState('');
  useEffect(() => { setPerm(notifPerm()); }, [L.length]);
+ const [, redraw] = useState(0);   /* po návratu z nastavení telefonu znovu ověřit povolení */
+ useEffect(() => { const f = () => { if (!document.hidden) { setPerm(notifPerm()); redraw(x => x + 1); } }; document.addEventListener('visibilitychange', f); addEventListener('focus', f); return () => { document.removeEventListener('visibilitychange', f); removeEventListener('focus', f); }; }, []);
  return <div className="page alerts">
   <PageHead eyebrow="Oznámení" title="Upozornění" icon={<Ic n="fa-bell" />} onClose={nav.pop} sub={L.length ? L.length + ' ' + (L.length === 1 ? 'spojení' : 'spojení') : ''} />
   {!L.length ? <Empty icon="fa-bell" title="Žádná upozornění" action={<button className="btn pink" onClick={() => nav.setTab('search')}><Ic n="fa-magnifying-glass" /> Najít spojení</button>}>U spojení ve výsledcích hledání klepněte na zvoneček a zvolte, kolik minut předem upozornit.</Empty> :
@@ -79,13 +82,20 @@ export default function Alerts() {
   <div className="sec-t">Oznámení v zařízení</div>
   <div className="card">
    <div className="set-row"><span><b>Povolení</b><small>{perm === 'granted' ? 'povoleno' : perm === 'denied' ? 'zakázáno – povolte v nastavení prohlížeče u tohoto webu' : perm === 'unsupported' ? 'tento prohlížeč oznámení neumí' : 'zatím nepovoleno'}</small></span>
-    {perm === 'default' ? <button className="btn sm" onClick={async () => setPerm(await Notification.requestPermission())}>Povolit</button> : null}</div>
-   {nativeAlerts() && !nativeExactOk() ? <div className="set-row"><span><b>Přesné časy</b><small>Telefon teď může oznámení odkládat. Povolte aplikaci „Budíky a připomenutí“, ať chodí přesně.</small></span><button className="btn sm" onClick={nativeExactAsk}>Povolit</button></div> : null}
-   {nativeAlerts() && !nativeBatteryOk() ? <div className="set-row"><span><b>Běh na pozadí</b><small>Úspora baterie může oznámení zdržet. V nastavení aplikace zvolte Baterie → Bez omezení.</small></span><button className="btn sm" onClick={nativeBatteryAsk}>Otevřít</button></div> : null}
-   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(notifPerm()); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
+    {perm === 'default' ? <button className="btn sm" onClick={async () => { if (nativeAlerts()) nativeNotifAsk(); else setPerm(await Notification.requestPermission()); }}>Povolit</button> : null}</div>
+   <NativeRows />
+   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'later' ? 'Odesláno. Druhé oznámení přijde za minutu, zatím zkuste aplikaci zavřít.' : k.k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(notifPerm()); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
   </div>
   <NtfyCard />
  </div>;
+}
+
+/* aplikace pro Android: co ještě povolit, aby upozornění chodila přesně */
+function NativeRows() {
+ return <>
+   {nativeAlerts() && !nativeExactOk() ? <div className="set-row"><span><b>Přesné časy</b><small>Telefon teď může oznámení odkládat. Povolte aplikaci „Budíky a připomenutí“, ať chodí přesně.</small></span><button className="btn sm" onClick={nativeExactAsk}>Povolit</button></div> : null}
+   {nativeAlerts() && !nativeBatteryOk() ? <div className="set-row"><span><b>Běh na pozadí</b><small>Úspora baterie může oznámení zdržet. V nastavení aplikace zvolte Baterie → Bez omezení.</small></span><button className="btn sm" onClick={nativeBatteryAsk}>Otevřít</button></div> : null}
+ </>;
 }
 
 /* záložní doručení přes aplikaci ntfy – bez Firebase, i při zavřeném prohlížeči a aplikaci */

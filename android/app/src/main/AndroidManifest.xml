@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- přesné budíky pro upozornění: od Androidu 14 je povolí uživatel (web nabídne Přesné časy → Povolit), bez nich
          aplikace použije méně přesné budíky. USE_EXACT_ALARM Google Play dovoluje jen budíkům a kalendářům. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -65,6 +68,11 @@
         <service android:name=".WService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <receiver android:name=".TickReceiver" android:exported="false" />
         <receiver android:name=".AlertReceiver" android:exported="false" />
+        <!-- průběh cesty v oznámení: jen od prvního upozornění do příjezdu; v Play Console vyžaduje prohlášení (GOOGLE-PLAY.md, část C3) -->
+        <service android:name=".TripService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Live countdown and delay updates for a public transport trip the user asked to be reminded about; runs from the first reminder until arrival." />
+        </service>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -60,7 +60,7 @@ const CF_MODEL = '@cf/zai-org/glm-4.7-flash';
 const AI_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
 const AI_TOOLS = new Set(['plan_trip', 'get_departures', 'nearby_stops', 'walking_route', 'get_weather', 'get_ticket_info', 'list_favorites', 'web_search']);
 const SYSTEM_PREFIX = 'Jsi Rádce mhdGO';
-const HITS = new Map(), AUTH_HITS = new Map(), STT_HITS = new Map(); let HOUR = {t: 0, n: 0};
+const HITS = new Map(), AUTH_HITS = new Map(), STT_HITS = new Map(), DL_HITS = new Map(); let HOUR = {t: 0, n: 0};
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.api\.chromium\.org)$/;
 const enc = new TextEncoder();
 
@@ -500,6 +500,7 @@ export async function fcmAuth(env, fetchFn) {
 export function fcmBody(token, msg, opt) {
  const data = {title: String(msg.title || ''), body: String(msg.body || ''), tag: String(msg.tag || 'mhdgo'), loud: msg.silent ? '0' : '1',
   phase: String(msg.phase || ''), ts: String(msg.ts || Date.now()), until: String(msg.until || Date.now() + 5 * 60e3)};
+ if (Array.isArray(msg.dl)) data.dl = JSON.stringify(msg.dl.map(x => x == null ? null : Math.round(x)));
  const android = {priority: 'HIGH', ttl: ((opt && opt.ttl) || 90) + 's'};
  if (opt && opt.topic) android.collapse_key = String(opt.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
  return {message: {token, data, android}};
@@ -596,8 +597,13 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
   return json({db: true, vapid: v, fcm: !!env.FCM_SA, ntfy: ntfyHosts(env), cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
  }
  if (req.method !== 'POST') return fail(405, 'Použij POST.');
- const lim = limit(AUTH_HITS, req, 60, false, env); if (lim) return fail(429, 'Příliš mnoho požadavků.');
+ /* zpoždění si aplikace pro Android obnovuje každou minutu cesty – má vlastní, volnější limit */
+ const lim = p === '/push/zpozdeni' ? limit(DL_HITS, req, 300, false, env) : limit(AUTH_HITS, req, 60, false, env); if (lim) return fail(429, 'Příliš mnoho požadavků.');
  const b = await req.json().catch(() => null); if (!b) return fail(400, 'Neplatný požadavek.');
+ if (p === '/push/zpozdeni') {
+  const legs = cleanLegs(b.legs); if (!legs) return fail(400, 'Neplatné spojení.');
+  return json({dl: await delaysNow(env, legs, Array.isArray(b.dl) ? b.dl : [], Date.now())});
+ }
  if (p === '/push/zrusit') {
   if (typeof b.endpoint !== 'string') return fail(400, 'Chybí endpoint.');
   await env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(b.endpoint, String(b.id || '')).run();
@@ -713,6 +719,29 @@ function bboxOf(g, pad) {
  return [w - pad, s - pad, e + pad, n + pad].map(x => x.toFixed(2)).join(',');
 }
 
+const areaOf = g => !g || !g.lv ? null : g.lv.n ? 'trains' : bboxOf(g, .04);
+const liveNow = (env, bb) => { const base = String(env.LIVE_URL || 'https://mhdgo-live.prerekhu.workers.dev/').replace(/\/?$/, '/');
+ return getJson(env, env.LIVE, bb === 'trains' ? base + '?bbox=12,48.5,18.9,51.1' : base + '?bbox=' + bb + '&trains=0', 9000); };
+async function odisNow(env) {
+ const url = env.ODIS_URL == null ? 'https://opavago.prerekhu.workers.dev/' : env.ODIS_URL, out = []; if (!url) return out;
+ const j = await getJson(env, env.ODIS, url, 8000), list = Array.isArray(j) ? j : (j.transmitters || j.odis || []);
+ for (const t of list) {
+  if (!t || !Number.isFinite(t.x) || t.cat === 1 || (t.t && t.t !== 'H')) continue;
+  const f = String(t.cn || '').split('|'), cis = /^\d{6}$/.test(f[0]) ? f[0] : '';
+  out.push({src: 'ODIS', cis, line: cis ? String(+cis.slice(3)) : f[0], spoj: +f[2] || 0, lat: t.x, lon: t.y, delay: Number.isFinite(t.dm) ? t.dm : null, head: f[9] || ''});
+ }
+ return out;
+}
+/* zpoždění aktuální jízdy (aplikace pro Android si o něj říká sama, i bez Firebase); neznámé zůstává, jak bylo */
+export async function delaysNow(env, legs, dl, now) {
+ const out = legs.map((_, i) => dl[i] == null ? null : num(dl[i])), i = alertState({legs}, now, out).i, g = legs[i], bb = areaOf(g);
+ if (!g || !g.lv || now < g.dep - 45 * 60e3) return out;
+ const [src, od] = await Promise.all([bb ? liveNow(env, bb).catch(() => null) : null, g.lv.odis ? odisNow(env).catch(() => []) : []]);
+ const d = matchDelay(g, {trains: src ? src.trains || [] : [], vehicles: (src ? src.vehicles || [] : []).concat(od)}, now);
+ if (d != null) out[i] = Math.round(d);
+ return out;
+}
+
 /* ---------- každou minutu (Cron Trigger) ---------- */
 export async function pushTick(env, nowArg) {
  const now = nowArg || Date.now();
@@ -736,26 +765,13 @@ export async function pushTick(env, nowArg) {
   const bb = g.lv.n ? 'trains' : bboxOf(g, .04);
   if (bb && !need.has(bb)) need.set(bb, null);
  }
- const liveBase = String(env.LIVE_URL || 'https://mhdgo-live.prerekhu.workers.dev/').replace(/\/?$/, '/');
  await Promise.all([...need.keys()].slice(0, 30).map(async bb => {
   try {
-   const u = bb === 'trains' ? liveBase + '?bbox=12,48.5,18.9,51.1' : liveBase + '?bbox=' + bb + '&trains=0';
-   need.set(bb, await getJson(env, env.LIVE, u, 9000)); stat.live = 'ok';
+   need.set(bb, await liveNow(env, bb)); stat.live = 'ok';
   } catch (e) { stat.live = 'chyba: ' + String(e.message || e).slice(0, 80); }
  }));
  let odisList = [];
- const odisUrl = env.ODIS_URL == null ? 'https://opavago.prerekhu.workers.dev/' : env.ODIS_URL;
- if (odis && odisUrl) {
-  try {
-   const j = await getJson(env, env.ODIS, odisUrl, 8000), list = Array.isArray(j) ? j : (j.transmitters || j.odis || []);
-   for (const t of list) {
-    if (!t || !Number.isFinite(t.x) || t.cat === 1 || (t.t && t.t !== 'H')) continue;
-    const f = String(t.cn || '').split('|'), cis = /^\d{6}$/.test(f[0]) ? f[0] : '';
-    odisList.push({src: 'ODIS', cis, line: cis ? String(+cis.slice(3)) : f[0], spoj: +f[2] || 0, lat: t.x, lon: t.y, delay: Number.isFinite(t.dm) ? t.dm : null, head: f[9] || ''});
-   }
-   stat.odis = 'ok';
-  } catch (e) { stat.odis = 'chyba: ' + String(e.message || e).slice(0, 80); }
- }
+ if (odis) { try { odisList = await odisNow(env); stat.odis = 'ok'; } catch (e) { stat.odis = 'chyba: ' + String(e.message || e).slice(0, 80); } }
  const sends = [], writes = [];
  for (const j of jobs) {
   if (j.drop) { writes.push(env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(j.r.ep, j.r.id)); continue; }
@@ -783,7 +799,7 @@ export async function pushTick(env, nowArg) {
    f.cil = 1; loud = !!cfg.exit;
   }
   /* until: když další zpráva nepřijde (server, síť), oznámení v aplikaci pro Android samo zmizí a nezůstane viset */
-  const msg = {title: s.title, body: s.body, tag: 'mhdgo-' + j.r.id, silent: !loud, renotify: loud, dark: !!cfg.dark, ts: now, phase: s.phase, until: now + (s.phase === 'cil' ? 3 : 5) * 60e3};
+  const msg = {title: s.title, body: s.body, tag: 'mhdgo-' + j.r.id, silent: !loud, renotify: loud, dark: !!cfg.dark, ts: now, phase: s.phase, until: now + (s.phase === 'cil' ? 3 : 5) * 60e3, dl: delays};
   sends.push(sendPush(env, sub, msg, {topic: 'mg' + j.r.id, ttl: 75}).then(st => {
    stat.sent++;
    if (st === 404 || st === 410) writes.push(env.DB.prepare('DELETE FROM alerts WHERE ep = ?').bind(j.r.ep));

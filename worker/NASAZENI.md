@@ -82,6 +82,7 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
    - Nahlášené odpovědi pana Linky (tlačítko *Nahlásit* u odpovědi, vyžaduje ho Google Play): Cloudflare →
      **D1 → mhdgo → Console**, dotaz `SELECT * FROM reports ORDER BY t DESC`.
    - Když v aplikaci zapneš upozornění na spojení, do minuty má `/push/stav` ukazovat `"live":"ok"`. Pokud tam je `"chyba: …"`, chybí vazba `LIVE` z kroku 5.
+   - Aplikace pro Android si zpoždění hlídaného spojení obnovuje sama přes `/push/zpozdeni` (i bez Firebase). Nic se kvůli tomu nenastavuje, stačí nasadit aktuální `linka-worker.js`.
 
 **Co je otestované (lokálně, s náhradní databází SQLite a bez skutečného odeslání do Googlu):**
 - registrace, přihlášení, špatné heslo, uložení a načtení oblíbených, odhlášení;

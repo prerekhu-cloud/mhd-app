@@ -11,8 +11,8 @@ import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
 
 /** upozornění ze serveru přes Firebase Cloud Messaging: server (worker mhdgo-linka) každou minutu pošle
- *  aktuální text oznámení se živým zpožděním („za 4 min odjezd, zpoždění 2 min“). Každá zpráva nese čas,
- *  kdy má oznámení samo zmizet – když další zprávy nepřijdou, nezůstane viset. Zprávy k upozornění,
+ *  aktuální stav se živým zpožděním („za 4 min odjezd, zpoždění 2 min“). Text si aplikace
+ *  složí sama (Trips), zpráva hlavně probudí telefon a přinese zpoždění. Zprávy k upozornění,
  *  které uživatel v aplikaci zrušil, se zahodí. Bez google-services.json v sestavení je FCM vypnuté. */
 public class Push extends FirebaseMessagingService {
     private static boolean on = false;
@@ -42,6 +42,13 @@ public class Push extends FirebaseMessagingService {
         String tag = d.get("tag");
         if (tag == null) return;
         String id = tag.startsWith("mhdgo-") ? tag.substring(6) : tag;
+        if (Trips.known(this, id)) {
+            Trips.sp(this).edit().putLong("s:" + id, System.currentTimeMillis()).apply();
+            try { Trips.delays(this, id, new org.json.JSONArray(d.get("dl"))); } catch (Exception ignored) {}
+            Trips.ensure(this);                   /* zpráva s vysokou prioritou smí službu spustit */
+            Trips.tick(this, id, 0);
+            return;
+        }
         if (!"test".equals(id) && !Alerts.known(this, id)) return;
         long until = 0;
         try { until = Long.parseLong(d.containsKey("until") ? d.get("until") : "0"); } catch (Exception ignored) {}

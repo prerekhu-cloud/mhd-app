@@ -111,6 +111,14 @@ export function startWidgetSync() {
    a čas, kdy samo zmizí – po odjezdu / výstupu už nezůstane viset. Se živým zpožděním se plán posune. */
 export const nativeAlerts = () => !!(A() && A().alertSet);
 const hmP = ms => new Intl.DateTimeFormat('cs-CZ', {timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit'}).format(new Date(ms));
+/* novější aplikace (od 2026.12.29) dostane celé spojení a text, budíky i zpoždění řeší sama; starší dostane hotové texty s časy */
+export const nativeTrips = () => !!(A() && A().alertTrip);
+export function nativeTripSet(a, delays, tx, srv) {
+ A().alertTrip(a.id, JSON.stringify({lead: a.lead || 0, exit: !!a.exit, legs: a.legs, dl: delays, tx, srv}));
+}
+export const nativeDropped = () => { try { return A() && A().alertDropped ? JSON.parse(A().alertDropped()) : []; } catch (_) { return []; } };
+export const nativeNotifOk = () => { try { return !A() || !A().notifOk || A().notifOk() !== 'no'; } catch (_) { return true; } };
+export const nativeNotifAsk = () => { try { A() && A().notifAsk && A().notifAsk(); } catch (_) {} };
 export function nativeAlertSet(a, alertText, delays) {
  const dl = delays || a.legs.map(() => null), out = [], now = Date.now(), sh = i => Math.max(0, Math.round(dl[i] || 0)) * 6e4;
  const add = (at, when, until, loud, leg, kind) => {

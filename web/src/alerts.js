@@ -5,7 +5,7 @@
    • když server nejde (nebo prohlížeč push neumí), posílá oznámení sama otevřená aplikace.
    Počítá se v celých minutách hodin (stejně jako ukazují hodiny), proto oznámení nejsou o minutu pozadu. */
 import {MG, D, C, LV} from './core.js';
-import {nativeAlerts, nativeAlertSet, nativeAlertCancel, nativeFcm} from './native.js';
+import {nativeAlerts, nativeAlertSet, nativeAlertCancel, nativeFcm, nativeTrips, nativeTripSet, nativeDropped} from './native.js';
 
 const KEY = 'upozorneni';
 const KIND = {metro: 'Metro', tram: 'Tram', trol: 'Trol', mhd: 'Bus', regio: 'Bus', mezi: 'Bus', vlak: 'Vlak', lan: 'Lanovka', lod: 'Loď'};
@@ -84,7 +84,11 @@ export const txOf = () => { if (!MG.t || !MG.lang || MG.lang === 'cs') return un
 const T = (k, ...a) => (MG.t ? MG.t(k) : k).replace(/\{(\d+)\}/g, (x, n) => a[n] != null ? a[n] : x);
 const minOf = ms => Math.floor(ms / 60000);
 const stavTxt = d => d == null ? '' : d <= 0 ? T('včas') : T('zpoždění {0} min', d);
-const nativeDl = new Map();
+const nativeDl = new Map(), retry = new Map();
+/* texty, které aplikace pro Android skládá navíc (tlačítko v oznámení, pevné časy) */
+const TXN = ['Vypnout upozornění', 'Odjezd {0}', 'Přestup – odjezd {0}', 'Výstup {0}', 'Přestup {0}'];
+const txNative = () => { const o = txOf(); if (!o) return undefined; for (const k of TXN) o[k] = MG.t(k); return o; };
+const toNative = (a, dl) => nativeTrips() ? nativeTripSet(a, dl, txNative(), W()) : nativeAlertSet(a, alertText, dl);
 const zaT = (m, ph, x) => T((m <= 0 ? 'teď ' : 'za {0} min ') + ph, m, x);
 const tm = (ms, d, tz) => hmOf(ms, tz) + (d > 0 ? ' (+' + d + ')' : '');
 /* u přestupního spojení: aktuální jízda a za ní ta další, každá s vlastními časy
@@ -226,12 +230,12 @@ export const ALERTS = {
   let srv = false, why = '';
   /* aplikace pro Android: oznámení naplánuje systém (přijdou i při zavřené aplikaci) */
   if (nativeAlerts()) {
-   try { nativeAlertSet(a, alertText, this.delays(a)); srv = true; } catch (e) { why = String(e.message || e); }
+   try { toNative(a, this.delays(a)); srv = true; } catch (e) { why = String(e.message || e); }
    /* + přes Firebase ze serveru: text se každou minutu obnoví se živým zpožděním (budíky v telefonu zůstávají jako záloha) */
    let fcm = false; const tok = nativeFcm();
    if (tok && W()) { try { await post('push/cesta', {sub: {fcm: tok}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: this.delays(a), tx: txOf()}); fcm = true; } catch (e) { MG.err && MG.err('fcm', e); } }
    const nt = await this.syncNtfy(a);
-   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm; x.ntfy = nt; x.why = why; this.save(L); } return srv;
+   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm ? tok : ''; x.ntfy = nt; x.why = why; this.save(L); } return srv;
   }
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
@@ -258,7 +262,8 @@ export const ALERTS = {
   try { const reg = await swReg(); const ns = reg ? await reg.getNotifications({tag: 'mhdgo-' + id}) : []; ns.forEach(n => n.close()); } catch (_) {}
  },
  async test() {
-  if (nativeAlerts() && window.MhdGoAndroid.alertTest) { window.MhdGoAndroid.alertTest(T('Oznámení mhdGO fungují'), T('Takhle vypadá upozornění na odjezd.')); return {k: 'push'}; }
+  if (nativeAlerts() && window.MhdGoAndroid.alertTest) { const N = window.MhdGoAndroid, t = T('Oznámení mhdGO fungují'); N.alertTest(t, T('Takhle vypadá upozornění na odjezd.'));
+   if (N.alertTestLater) { N.alertTestLater(t, T('Upozornění na odjezd přijde i po zavření aplikace.')); return {k: 'later'}; } return {k: 'push'}; }
   if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
   let why = '';
   try {
@@ -275,9 +280,16 @@ export const ALERTS = {
   const tick = async () => {
    const now = Date.now(), L = this.list(), keep = L.filter(a => a.legs && a.legs.length && a.legs[a.legs.length - 1].arr + 10 * 6e4 > now);
    if (keep.length !== L.length) this.save(keep);
+   const gone = nativeDropped(); if (gone.length) { for (const id of gone) await this.remove(id); return; }   /* vypnuto tlačítkem v oznámení */
    for (const a of keep) {
     /* aplikace pro Android: při změně živého zpoždění přeplánovat systémová oznámení */
-    if (nativeAlerts()) { const k = JSON.stringify(this.delays(a)); if (nativeDl.get(a.id) !== k) { nativeDl.set(a.id, k); try { nativeAlertSet(a, alertText, this.delays(a)); } catch (_) {} } continue; }
+    if (nativeAlerts()) {
+     const k = JSON.stringify(this.delays(a)); if (nativeDl.get(a.id) !== k) { nativeDl.set(a.id, k); try { toNative(a, this.delays(a)); } catch (_) {} }
+     /* token Firebase se objevil až po zapnutí nebo se změnil → přihlásit znovu */
+     const tok = nativeFcm(), was = retry.get(a.id) || 0;
+     if (tok && a.fcm !== tok && now - was > 5 * 6e4) { retry.set(a.id, now); await this.sync(a); }
+     continue;
+    }
     if (!a.srv && (!a._retry || now - a._retry > 5 * 6e4)) { a._retry = now; if (await this.sync(a)) continue; }
     if (a.srv || !('Notification' in window) || Notification.permission !== 'granted') continue;
     const s = this.state(a, now), f = a.f || (a.f = {}), g0 = a.legs[0];

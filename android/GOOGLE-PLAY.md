@@ -212,6 +212,23 @@ Cílová skupina 18+ nikomu nebrání aplikaci používat. U mladších skupin p
 
 → **Další → zkontrolovat náhled → Uložit**.
 
+### C3. Služba v popředí (od verze 5)
+Od kódu verze 5 aplikace během hlídané cesty používá službu v popředí. Google k ní chce prohlášení, jinak vydání nepustí.
+Položka se objeví až po nahrání balíčku s tímto oprávněním.
+**Zásady a programy → Obsah aplikace → Oprávnění služeb v popředí (Foreground service permissions) → Zahájit**
+
+1. Typ: **Zvláštní použití (Special use)**.
+2. Popis funkce:
+```
+The user taps the bell on a public transport connection to be reminded about it. From the first reminder until arrival, the app shows an ongoing notification with a live countdown to departure, transfer and arrival, including current delays. The user can stop it at any time with the "Vypnout upozornění" button in the notification.
+```
+3. Dopad, když se úloha odloží nebo přeruší:
+```
+The reminder would arrive late or show an outdated time, and the user would miss the vehicle. No other foreground service type covers a live trip countdown.
+```
+4. Odkaz na video: natoč na telefonu obrazovku (hledání → zvoneček → zapnout → zavřít aplikaci → oznámení s odpočtem), nahraj na YouTube jako **neveřejné (unlisted)** a vlož odkaz.
+5. **Uložit**.
+
 ---
 
 # D. Záznam v obchodě
@@ -329,7 +346,7 @@ Doporučuji nejdřív dostat ven telefon a hodinky přidat potom. Případné za
 # H. Další verze
 
 - **Změna webu:** nahraj ZIP na Vercel. Nové AAB není potřeba.
-- **Změna Android části:** použij část J (kód verze zadáš při spuštění), nebo ručně zvyš `versionCode` v `android/app/build.gradle` (teď 4) nebo `android/wear/build.gradle` (teď 100005),
+- **Změna Android části:** použij část J (kód verze zadáš při spuštění), nebo ručně zvyš `versionCode` v `android/app/build.gradle` (teď 5) nebo `android/wear/build.gradle` (teď 100005),
   nech balíček sestavit na GitHubu a vytvoř nové vydání.
 - **Nový zdroj dat:** přidej jeho odkaz do popisu v Play i do aplikace (*O aplikaci → Zdroje*).
 - **Firebase:** worker `mhdgo-linka` potřebuje tajemství `FCM_SA`, viz `worker/NASAZENI.md`.
@@ -403,7 +420,7 @@ Mac:                   base64 -i mhdgo.jks | pbcopy
 |---|---|---|
 | zkouška spojení | nic | ověří přístup a vypíše název z obchodu, nic nezmění |
 | popis v obchodě | nic | nahraje krátký a úplný popis, název, video a obrázky nechá |
-| telefon: nový balíček | stopa, kód (např. `5`), poznámky | sestaví, podepíše a nahraje |
+| telefon: nový balíček | stopa, kód (např. `5`, vždy vyšší než minule), poznámky | sestaví, podepíše a nahraje |
 | hodinky: nový balíček | stopa, kód (např. `100006`), poznámky | totéž pro hodinky, až po části G |
 | posunout vydání do jiné stopy | odkud, cílová stopa | např. z `internal` do `alpha` bez nového sestavení |
 
@@ -421,6 +438,7 @@ Po zamítnutí Google většinou nedovolí odeslat změny ke kontrole automatick
 | `API has not been used` / `is disabled` | J1, krok 2 |
 | `Version code … has already been used` | zadat vyšší kód |
 | `Only releases with status draft may be created on draft app` | aplikace ještě nebyla vydaná: zvolit stav `draft` a vydání dokončit v konzoli |
+| Zmínka o `FOREGROUND_SERVICE` | vyplnit C3 |
 | `Track not found` u hodinek | nejdřív přidat Wear OS podle části G |
 | Posun vydání selže | zkontroluj, že ve stopě *odkud* nějaké vydání je |
 

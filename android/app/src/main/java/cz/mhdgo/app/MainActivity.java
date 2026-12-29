@@ -134,7 +134,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** povolit oznámení: dotaz systému; když ho už uživatel odmítl (nebo vypnul kanál), otevře nastavení oznámení */
+    void openNotifications() {
+        boolean ask = Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        android.content.SharedPreferences sp = Trips.sp(this);
+        if (ask && (!sp.getBoolean("asked", false) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) { askNotifications(); return; }
+        try {
+            Intent i = Build.VERSION.SDK_INT >= 26 ? new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+                    : new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
     void askNotifications() {
+        Trips.sp(this).edit().putBoolean("asked", true).apply();
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2));
     }
@@ -172,6 +185,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        Trips.ensure(getApplicationContext());
         if (loaded) web.evaluateJavascript("window.mhdgoWidgetSync&&mhdgoWidgetSync()", null);
     }
 
@@ -413,10 +427,21 @@ public class MainActivity extends Activity {
             a.askNotifications();
         }
 
+        /** upozornění na spojení: {legs, lead, exit, dl, tx, srv} – vše ostatní řeší aplikace (Trips) */
+        @JavascriptInterface public void alertTrip(String id, String json) {
+            Trips.set(a.getApplicationContext(), id, json);
+            if (!Alerts.allowed(a)) a.askNotifications();
+        }
+        /** upozornění zrušená tlačítkem v oznámení (JSON pole id); po přečtení se zapomenou */
+        @JavascriptInterface public String alertDropped() { return Trips.dropped(a.getApplicationContext()); }
+        /** "ok" / "no" – jsou oznámení aplikace povolená */
+        @JavascriptInterface public String notifOk() { return Alerts.allowed(a) ? "ok" : "no"; }
+        @JavascriptInterface public void notifAsk() { a.runOnUiThread(a::openNotifications); }
+
         /** token Firebase Cloud Messaging pro server oznámení ("" = vypnuté) */
         @JavascriptInterface public String fcmToken() { return Push.token(a.getApplicationContext()); }
 
-        @JavascriptInterface public void alertCancel(String id) { Alerts.cancel(a.getApplicationContext(), id); }
+        @JavascriptInterface public void alertCancel(String id) { Alerts.cancel(a.getApplicationContext(), id); Trips.cancel(a.getApplicationContext(), id); }
 
         /** "ok" / "no" – přesné budíky (bez nich chodí oznámení pozdě) */
         @JavascriptInterface public String exactAlarms() { return Alerts.exactOk(a.getApplicationContext()) ? "ok" : "no"; }
@@ -444,6 +469,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void alertTest(String title, String body) {
             a.askNotifications();
             Alerts.show(a.getApplicationContext(), "test", title, body, true);
+        }
+        /** zkouška budíku: druhé oznámení za minutu, i po zavření aplikace */
+        @JavascriptInterface public void alertTestLater(String title, String body) {
+            try {
+                Alerts.set(a.getApplicationContext(), "test2", new org.json.JSONArray().put(new org.json.JSONObject().put("at", System.currentTimeMillis() + 60000)
+                        .put("title", title).put("body", body).put("loud", true)).toString());
+            } catch (Exception ignored) {}
         }
 
         /* hodinky: připojení kódem z displeje hodinek (Nastavení → Připojit zařízení) */
