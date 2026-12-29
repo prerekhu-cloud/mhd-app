@@ -5,6 +5,9 @@ G=${GRADLE:-gradle}
 P=app/src/main/play
 CS=$P/listings/cs-CZ
 
+# uzavřený test hodinek se v Play Console jmenuje Hodinky1 (stopa wear:alpha neexistuje)
+hodinky() { if [ "$1" = alpha ]; then echo "wear:${WEAR_ALPHA:-Hodinky1}"; else echo "wear:$1"; fi; }
+
 poznamky() {
   if [ -n "${POZNAMKY:-}" ]; then printf '%s\n' "$POZNAMKY" > "$1/src/main/play/release-notes/cs-CZ/default.txt"; fi
 }
@@ -43,13 +46,13 @@ case "$CO" in
     MHDGO_VERSION_CODE=$KOD $G --no-daemon :app:publishReleaseBundle --track "$STOPA" --release-status "$STAV" ;;
   "hodinky: nový balíček")
     poznamky wear
-    MHDGO_VERSION_CODE=$KOD $G --no-daemon :wear:publishReleaseBundle --track "wear:$STOPA" --release-status "$STAV" ;;
+    MHDGO_VERSION_CODE=$KOD $G --no-daemon :wear:publishReleaseBundle --track "$(hodinky "$STOPA")" --release-status "$STAV" ;;
   "telefon: posunout"*)
     poznamky app
     $G --no-daemon :app:promoteReleaseArtifact --from-track "$ODKUD" --promote-track "$STOPA" --release-status "$STAV" ;;
   "hodinky: posunout"*)
     poznamky wear
-    $G --no-daemon :wear:promoteReleaseArtifact --from-track "wear:$ODKUD" --promote-track "wear:$STOPA" --release-status "$STAV" ;;
+    $G --no-daemon :wear:promoteReleaseArtifact --from-track "$(hodinky "$ODKUD")" --promote-track "$(hodinky "$STOPA")" --release-status "$STAV" ;;
   *) echo "::error::Neznámá volba: $CO"; exit 1 ;;
 esac
 echo "::notice::Hotovo. Zkontrolujte Play Console → Přehled publikování; pokud tam změny čekají, klikněte na Odeslat změny ke kontrole."

@@ -407,7 +407,7 @@ Mac:                   base64 -i mhdgo.jks | pbcopy
 | hodinky: nový balíček | stopa, kód (např. `100006`), poznámky | totéž pro hodinky, až po části G |
 | posunout vydání do jiné stopy | odkud, cílová stopa | např. z `internal` do `alpha` bez nového sestavení |
 
-Stopy: `internal` = interní test, `alpha` = uzavřený test, `beta` = otevřený test, `production` = produkce.
+Stopy: `internal` = interní test, `alpha` = uzavřený test, `beta` = otevřený test, `production` = produkce. U hodinek workflow místo `alpha` samo použije stopu `Hodinky1`.
 
 **Oprava zamítnutí touto cestou:** *zkouška spojení* → *popis v obchodě* → v konzoli A4 (vládní aplikace **Ne**) → **Přehled publikování → Odeslat změny ke kontrole**.
 Po zamítnutí Google většinou nedovolí odeslat změny ke kontrole automaticky, proto je tohle poslední kliknutí potřeba.
