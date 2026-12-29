@@ -618,6 +618,8 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .about p { margin: 0 0 8px; color: var(--mut); line-height: 1.5; font-size: 14px; } .about b { color: var(--tx); font-weight: 500; }
 .about .src-btn { margin: 4px 0 2px; display: inline-flex; gap: 8px; align-items: center; }
 .about .src-list { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.about .disc { color: var(--tx); } .about .disc b { font-weight: 600; }
+.about .src-links { margin: 0 0 10px; padding-left: 18px; color: var(--mut); font-size: 14px; line-height: 1.6; } .about .src-links a { overflow-wrap: anywhere; }
 .acct .inp { margin-bottom: 10px; }
 .acct-err { color: var(--bad); font-size: 13.5px; margin: 4px 2px 8px; }
 .acct-ok { display: flex; align-items: center; gap: 12px; }

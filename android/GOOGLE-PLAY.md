@@ -1,227 +1,354 @@
-# mhdGO na Google Play – návod krok za krokem
+# mhdGO na Google Play: kompletní návod
 
-Co je připravené v repozitáři:
+Názvy v menu Play Console se občas mění a český překlad se může mírně lišit, proto je u hlavních kroků i anglický název.
+Když položku nenajdeš, použij vyhledávání nahoře v konzoli.
 
-| | Telefon | Hodinky (Wear OS) |
-|---|---|---|
-| Balíček pro Play | `app-release.aab` | `wear-release.aab` |
-| `applicationId` | `cz.mhdgo.app` | `cz.mhdgo.app` (stejné, jedna aplikace v Play) |
-| `versionCode` | 3 | 100003 (musí se lišit od telefonu) |
-| `targetSdk` | 36 (Android 16) | 36 |
+| Kde jsi | Začni v části |
+|---|---|
+| Google aplikaci zamítl („Missing Source Link for Government Information“) | **A** |
+| Zakládáš aplikaci od začátku | **B**, pak popořadě |
+| Čekáš na produkci | **F** |
 
-- Zásady ochrany soukromí: `https://mhdgo.vercel.app/soukromi.html` (soubor `soukromi.html` je v balíku pro Vercel – **nasaď ho dřív, než aplikaci pošleš ke kontrole**).
-- Smazání účtu: v aplikaci *Více → Účet → Smazat účet*, popis na webu: `https://mhdgo.vercel.app/soukromi.html#smazani-uctu`.
-- Pan Linka má u každé odpovědi tlačítko **Nahlásit** (Google Play to vyžaduje u generativní AI). Nahlášené odpovědi
-  jsou v Cloudflare → *D1 → mhdgo → Console*: `SELECT * FROM reports ORDER BY t DESC`.
-- Aplikace už nepoužívá oprávnění `USE_EXACT_ALARM` (Play ho povoluje jen budíkům a kalendářům). Přesné časy upozornění
-  si uživatel od Androidu 14 povolí sám tlačítkem *Přesné časy → Povolit*, jinak chodí s méně přesným budíkem
-  a zpřesní je oznámení přes Firebase.
+---
 
-## 1. Sestavení
+# A. Oprava zamítnutí
 
-**Doporučeno:** balíčky z GitHub Actions. Workflow *Aplikace pro Android* je při každé změně ve složce `android/`
-sestaví s `google-services.json` z tajemství, takže v nich funguje Firebase Cloud Messaging. Najdeš je v artefaktu
-**mhdgo-aab-google-play** u posledního běhu (*Actions → Aplikace pro Android → poslední běh → Artifacts*).
+**Co vadilo:** popis uváděl údaje státu (CIS JŘ, Ministerstvo dopravy, Správa železnic), ale bez odkazů na zdroje.
+Google chce v popisu funkční odkazy a dobře viditelné prohlášení, že aplikace nezastupuje úřad.
+**Stačí opravit text.** Nový balíček AAB kvůli tomu není potřeba. Odvolání (Appeal) neposílej, to je pro toho,
+kdo má pověření od úřadu nebo si myslí, že se Google zmýlil.
 
-Místně:
+### A1. Nasaď nový web
+1. Nahraj na Vercel `mhdgo-vercel.zip` stejně jako dřív.
+2. Na telefonu otevři mhdGO → **Více → Nastavení** (nebo ikona posuvníků nahoře) → dole **O aplikaci**.
+3. Zkontroluj tučnou větu „mhdGO není aplikací státu…“ a po klepnutí na **Zdroje** seznam odkazů.
 
+### A2. Vyzkoušej odkazy
+Otevři v prohlížeči **každý** odkaz z části *ZDROJE ÚDAJŮ* (text je v A3). Google požaduje funkční odkazy.
+Když se některý neotevře, najdi správnou adresu stejné organizace a oprav ji. Řádek jen tak nemaž, pokud z něj aplikace bere data.
+
+### A3. Vyměň popis
+1. https://play.google.com/console → klikni na **mhdGO**.
+2. Vlevo **Rozšiřte uživatelskou základnu (Grow users) → Přítomnost v obchodě (Store presence) → Záznamy v obchodě (Store listings)**.
+3. U **výchozího záznamu (Default / Main store listing)** klikni na šipku nebo **Upravit**.
+4. **Krátký popis:** smaž a vlož:
 ```
-cd android
-cp /cesta/google-services.json app/        # bez něj se FCM vypne (oznámení pak jen z budíků v telefonu)
-MHDGO_KEYSTORE=/cesta/mhdgo.jks MHDGO_KEYSTORE_PASS=… gradle :app:bundleRelease :wear:bundleRelease
-# → app/build/outputs/bundle/release/app-release.aab    (telefon)
-# → wear/build/outputs/bundle/release/wear-release.aab  (hodinky)
+Nezávislá aplikace: odjezdy, spojení a živé polohy MHD, autobusů a vlaků
+```
+5. **Úplný popis:** klikni do pole, Ctrl+A, Delete, a vlož celý text (stejný je v `android/play-texty/uplny-popis-cs.txt`):
+```
+UPOZORNĚNÍ: mhdGO je nezávislá aplikace. Není aplikací státu, ministerstva, kraje, obce ani dopravce a nezastupuje žádný úřad. Oficiální zdroje údajů jsou uvedené níže v části ZDROJE ÚDAJŮ.
+
+mhdGO je průvodce veřejnou dopravou po celé České republice: městská doprava, regionální autobusy i vlaky v jedné aplikaci. Spojení najde i do zahraničí.
+
+ODJEZDY A SPOJENÍ
+• Odjezdy z nejbližších zastávek, se zpožděním tam, kde je k dispozici
+• Spojení mezi zastávkami, obcemi, adresami i institucemi, s přestupy a pěšími úseky
+• Dřívější a pozdější spoje, celý průběh spoje a výluky
+• Sdílení cesty odkazem
+
+MAPA
+• Živé polohy vozidel ve 2D i 3D
+• Průlet trasou a jízda vozidlem ve 3D (modely jsou ilustrační)
+
+UPOZORNĚNÍ NA CESTU
+• Odjezd, přestup a výstup s živým zpožděním
+
+PAN LINKA
+• AI rádce: zeptejte se textem nebo hlasem na spojení a odjezdy
+• Odpovědi vytváří umělá inteligence a mohou obsahovat chyby, důležité údaje si ověřte. Nevhodnou odpověď můžete nahlásit.
+
+NA PLOŠE A NA HODINKÁCH
+• Widgety: oblíbené linky, odjezdy z okolí a oblíbené trasy
+• Hodinky Wear OS: odjezdy z okolí a oblíbené (potřebuje mhdGO v telefonu)
+
+DALŠÍ
+• Offline jízdní řády a adresy ve stažených oblastech
+• Počasí podle místa
+• Účet je dobrovolný, slouží jen k synchronizaci oblíbených
+• 32 evropských jazyků, bez reklam a bez sledování
+
+ZDROJE ÚDAJŮ
+Jízdní řády ČR:
+• CIS JŘ, celostátní informační systém o jízdních řádech: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy ČR: https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+
+Polohy vozidel, zpoždění a výluky:
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+
+Zahraničí:
+• Transitous: https://transitous.org/sources/
+• Norsko, Entur: https://entur.no/
+• Londýn, Powered by TfL Open Data: https://tfl.gov.uk/info-for/open-data-users/
+• Švýcarsko: https://transport.opendata.ch/
+• Belgie, iRail: https://irail.be/
+
+Mapy © OpenStreetMap a © Mapbox, počasí Open-Meteo.
+
+Údaje jsou informativní, závazné jsou informace dopravců a organizátorů dopravy. Jízdenky mhdGO neprodává, odkazuje na prodej dopravců.
+```
+6. Klikni na **Uložit**.
+7. Máš-li záznam i v jiném jazyce, musí mít odkazy a prohlášení také. Jinak ten překlad odeber.
+
+### A4. Zkontroluj prohlášení o vládní aplikaci
+**Zásady a programy (Policy and programs) → Obsah aplikace (App content) → Vládní aplikace (Government apps)**
+→ u otázky, zda je aplikace vyvinutá vládou nebo jejím jménem, zvol **Ne** → **Uložit**.
+
+### A5. Pošli ke kontrole
+1. Vlevo **Přehled publikování (Publishing overview)**.
+2. V části *Změny, které zatím nebyly odeslané ke kontrole* musí být záznam v obchodě a tvoje vydání.
+3. Pokud tam vydání chybí: otevři svou stopu (**Testování a vydání → …**) → **Upravit vydání** nebo **Vytvořit vydání** →
+   **Přidat z knihovny (Add from library)** → vyber už nahraný balíček → **Další → Uložit**. Pak se vrať do přehledu.
+4. Klikni na **Odeslat změny ke kontrole (Send changes for review)** a potvrď.
+5. Výsledek přijde e-mailem, může to trvat i několik dní. Stav vidíš v *Přehledu publikování* a v *Zásady a programy → Stav zásad (Policy status)*.
+
+### A6. Když to zamítnou znovu
+Otevři *Stav zásad → podrobnosti* a podívej se, **kterou** část označili (popis, snímek, aplikaci). Oprav ji a pošli znovu.
+Jsou-li odkazy i prohlášení v pořádku, klikni na **Odvolat se (Submit an appeal)** a vlož:
+```
+mhdGO is an independent public transport app. It is not affiliated with any government entity and does not provide government services. The full description starts with a clear disclaimer and contains the section "ZDROJE ÚDAJŮ" with direct links to the original official sources, including the Czech Ministry of Transport (https://md.gov.cz/) and the national timetable system CIS JŘ (https://portal.cisjr.cz/pub/). The same disclaimer and links are in the app: Více (More) > Nastavení (Settings) > O aplikaci (About) > Zdroje (Sources). Please review the listing again.
 ```
 
-Každá další verze pro Play musí mít **vyšší `versionCode`** v `app/build.gradle` (4, 5, …) a v `wear/build.gradle`
-(100004, 100005, …). Změny webu nové AAB nepotřebují, aplikace načítá živý web.
+---
 
-## 2. Účet vývojáře
+# B. Příprava a založení aplikace
 
-1. https://play.google.com/console → registrace (jednorázový poplatek 25 USD) → typ účtu **Osobní**.
-2. Ověření totožnosti dokladem a ověření telefonu a e-mailu. Kontaktní e-mail vývojáře se v Play zobrazuje veřejně.
-3. **Nové osobní účty** musí před vydáním do produkce projít **uzavřeným testem: aspoň 12 testerů, kteří mají aplikaci
-   přihlášenou 14 dní v kuse** (krok 6). Bez toho tlačítko pro produkci nepůjde použít.
+### B1. Soubory
 
-## 3. Vytvoření aplikace
+| Soubor | K čemu |
+|---|---|
+| `app-release.aab` | telefon |
+| `wear-release.aab` | hodinky |
+| `mhdgo-play-grafika.zip` | ikona, hlavní grafika a snímky |
 
-*Domovská stránka → Vytvořit aplikaci*:
-- Název: **mhdGO – spojení a odjezdy** (max. 30 znaků)
-- Výchozí jazyk: **čeština – cs-CZ**
-- Aplikace / Hra: **Aplikace**, Zdarma / Placená: **Zdarma**
-- potvrdit prohlášení (Zásady pro vývojáře, exportní předpisy USA).
+AAB stáhni z GitHubu: **Actions → Aplikace pro Android → poslední zelený běh → Artifacts → mhdgo-aab-google-play**.
+Tyto balíčky se sestavují s nastavením Firebase, takže v nich fungují oznámení i při zavřené aplikaci.
 
-## 4. Podpisový klíč (Play App Signing) – rozhodni před prvním nahráním
+Zkontroluj, že se v anonymním okně otevře `https://mhdgo.vercel.app/soukromi.html` i `https://mhdgo.vercel.app/soukromi.html#smazani-uctu`.
 
-Google podepisuje aplikace v Play vlastním „klíčem pro podpis aplikace“. Po prvním vydání už ho nejde jednoduše změnit.
+### B2. Účet vývojáře
+1. https://play.google.com/console/signup → přihlas se účtem Google → **Osobní účet**.
+2. Vyplň jméno vývojáře (vidí ho všichni), adresu, telefon a kontaktní e-mail. Zaplať jednorázově 25 USD.
+3. Dokonči ověření totožnosti, telefonu a e-mailu podle výzev na úvodní stránce konzole.
 
-**Doporučuji použít stávající klíč `mhdgo.jks` i pro Play.** APK z webu, z Firebase App Distribution i z Play pak mají
-stejný podpis, takže se dají navzájem aktualizovat a hodinky se spárují s telefonem bez ohledu na to, odkud je která aplikace.
+### B3. Vytvoření aplikace
+**Domovská stránka → Vytvořit aplikaci (Create app)**
 
-Postup (při vytváření prvního vydání, nebo *Test a vydání → Integrita aplikace → Podpis aplikace*):
-1. Zvol **Použít jiný klíč → Exportovat a nahrát klíč z úložiště klíčů Java**.
-2. Stáhni `pepk.jar` a veřejný šifrovací klíč (`encryption_public_key.pem`) z konzole.
-3. Spusť (heslo je v `HESLO.txt`, zadáš ho dvakrát, za úložiště i za klíč):
-   ```
-   java -jar pepk.jar --keystore=mhdgo.jks --alias=mhdgo --output=mhdgo-play.zip \
-        --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
-   ```
-   Přesné znění příkazu konzole ukáže sama, platí to, co je tam.
-4. Nahraj `mhdgo-play.zip`. Klíč pro nahrávání (upload key) pak může zůstat stejný `mhdgo.jks`.
+| Pole | Co zadat |
+|---|---|
+| Název aplikace | `mhdGO – spojení a odjezdy` |
+| Výchozí jazyk | čeština – cs-CZ |
+| Aplikace nebo hra | Aplikace |
+| Zdarma nebo placená | Zdarma |
+| Prohlášení | zaškrtnout všechna |
 
-Otisk certifikátu `mhdgo.jks` (SHA-256), pro kontrolu:
-`4E:77:1F:91:DE:87:2F:29:AF:ED:89:DC:38:C2:DB:9A:FA:A7:4B:82:20:63:6A:79:CA:0F:9E:41:A1:5B:5A:B8`
+→ **Vytvořit aplikaci**.
 
-*Druhá možnost:* nechat Google vygenerovat nový klíč (výchozí volba). Pak `mhdgo.jks` slouží jen k nahrávání.
-Kdo má nainstalované APK z webu, musí ho před instalací z Play jednou odinstalovat, a APK z webu už nepůjde nainstalovat
-přes verzi z Play.
+---
 
-## 5. Interní testování (bez čekání, do ~100 testerů)
+# C. Obsah aplikace
 
-*Test a vydání → Testování → Interní testování*:
-1. **Testeři** → vytvoř seznam e-mailů (účty Google) → uložit.
-2. **Vytvořit nové vydání** → nahrát `app-release.aab` → poznámky k verzi (česky) → *Další* → *Uložit a publikovat*.
-3. Testerům pošli **odkaz pro přihlášení** z karty Testeři. Aplikaci pak najdou v Play pod svým účtem.
+**Zásady a programy → Obsah aplikace (App content)**. U každé položky klikni na **Zahájit prohlášení**, vyplň a **Uložit**.
 
-## 6. Uzavřené testování (12 testerů × 14 dní, nutné pro nové osobní účty)
-
-*Testování → Uzavřené testování → Alfa (Spravovat skupinu)*:
-1. Země: **Česko** (případně i Slovensko).
-2. Testeři: seznam e-mailů nebo Skupina Google, aspoň **12 lidí**. Každý musí otevřít odkaz pro přihlášení
-   a nainstalovat aplikaci z Play. Počítá se 14 dní, kdy je přihlášených aspoň 12 současně.
-3. *Vytvořit vydání* → nahrát stejný AAB (nebo *Povýšit vydání* z interního testu) → *Odeslat ke kontrole*.
-4. Po 14 dnech: *Přehled → Požádat o přístup k produkci* (krátký dotazník o průběhu testu) → po schválení
-   *Produkce → Vytvořit vydání*.
-
-## 7. Hodinky (Wear OS)
-
-1. *Test a vydání → Pokročilá nastavení → Typy zařízení (Form factors) → Přidat → Wear OS* → odsouhlasit podmínky.
-2. V *Hlavním záznamu v obchodě* přibude oddíl **Wear OS**: nahraj snímky z hodinek `dist/play/hodinky-1.png` … `hodinky-6.png`
-   (900 × 900, čtvercové, bez rámečku a bez kulatého ořezu – Play chce min. 384 × 384 px, poměr 1 : 1, jen obrazovku aplikace):
-   úvod, odjezdy z okolí (2×), oblíbené linky, oblíbené trasy, propojení kódem. Jsou vykreslené přesně podle rozvržení
-   `wear/…/MainActivity.java` (velikosti, barvy, okraje kulatého displeje) z dat, která aplikace v telefonu posílá do hodinek
-   (opavská MHD z jízdního řádu, zpoždění smyšlená). `dist/play/hodinky-prehled.png` (1920 × 1080) je přehled „jak to funguje“
-   na web a sociální sítě, do oddílu Wear OS nepatří. Skutečný snímek z připojených hodinek: `adb exec-out screencap -p > hodinky1.png`.
-3. Vydání pro hodinky se nahrává do zvláštní stopy: v Testování nebo Produkci přepni výběr stopy na **Jen Wear OS**
-   → *Vytvořit vydání* → nahrát `wear-release.aab`.
-4. Kontrola hodinek trvá déle (Google ověřuje kvalitu pro Wear OS). Aplikace v hodinkách potřebuje mhdGO v telefonu,
-   což je v manifestu uvedené (`standalone=false`). Napiš to i do popisu.
-
-## 8. Záznam v obchodě (Rozšiřte uživatelskou základnu → Záznam v obchodě)
-
-- **Ikona** 512 × 512 PNG: `dist/play/ikona-512.png` (celý čtverec bez průhlednosti, zaoblení přidá Play sám).
-- **Hlavní grafika** 1024 × 500: `dist/play/hlavni-obrazek.png`.
-- **Snímky telefonu** (2–8, 9:16): `dist/play/telefon-1.png` … `telefon-8.png` (1080 × 1920): úvod, hledání, detail spojení,
-  mapa, pan Linka, průlet trasou, Evropa, odjezdy ze zastávky.
-- **7palcový tablet:** `tablet7-1.png` … `tablet7-5.png` (1920 × 1080). **10palcový tablet:** `tablet10-1.png` … `tablet10-5.png` (2560 × 1440).
-- Rozkládací zařízení a video jsou volitelné.
-- Snímky se dělají skriptem v prohlížeči z aktuální verze (`dist/web/index.html`); odpověď pana Linky na snímku
-  je sestavená přesně z výsledku nástroje hledání spojení (skutečné spoje z jízdního řádu).
-- Kategorie: **Mapy a navigace**. Štítky: Veřejná doprava, Jízdní řády.
-- Kontakt: e-mail (povinný, veřejný), web `https://mhdgo.vercel.app`.
-- Zásady ochrany soukromí: `https://mhdgo.vercel.app/soukromi.html`.
-
-**Krátký popis** (max. 80 znaků):
-> Odjezdy, spojení a živé polohy MHD, autobusů a vlaků po celé ČR i v Evropě
-
-**Úplný popis** (max. 4000 znaků):
-> mhdGO je průvodce veřejnou dopravou po celé České republice: městská doprava, regionální autobusy i vlaky v jedné aplikaci. Spojení najde i do zahraničí a po Evropě.
->
-> Odjezdy a spojení
-> • Odjezdy z nejbližších zastávek podle polohy, se zpožděním tam, kde je k dispozici
-> • Hledání spojení mezi zastávkami, obcemi, adresami i institucemi, s přestupy a pěšími úseky po chodnících
-> • Dřívější a pozdější spoje, celý průběh spoje a výluky přímo u spojů
-> • Sdílení cesty odkazem: příjemce ji sleduje živě i se zpožděním
->
-> Mapa
-> • Živé polohy vozidel ve 2D i 3D
-> • Průlet trasou: animace celé cesty od zastávky až do cíle
-> • Jízda vozidlem ve 3D (modely vozidel jsou ilustrační)
->
-> Upozornění
-> • Upozornění na odjezd, přestup a výstup s živým zpožděním
-> • Chodí i při zavřené aplikaci, volitelně také přes aplikaci ntfy
->
-> Pan Linka
-> • AI rádce: zeptejte se textem nebo hlasem na spojení a odjezdy
-> • Živý rozhovor: mluvte plynule a pan Linka odpovídá nahlas
-> • Odpovědi vytváří umělá inteligence a mohou obsahovat chyby, důležité údaje si ověřte. Nevhodnou odpověď můžete nahlásit.
->
-> Na ploše a na hodinkách
-> • Widgety: oblíbené linky, odjezdy z okolí a oblíbené trasy
-> • Aplikace pro hodinky Wear OS: odjezdy z okolí a oblíbené (potřebuje mhdGO v telefonu)
->
-> Další
-> • Offline režim: jízdní řády celé ČR a adresy ve stažených oblastech i bez signálu
-> • Evropa: spojení s oficiálními daty jednotlivých států a odjezdy ze zastávek v zahraničí
-> • Počasí podle místa
-> • Účet je dobrovolný, slouží jen k synchronizaci oblíbených mezi zařízeními
-> • Rozhraní ve 32 evropských jazycích
-> • Bez reklam a bez sledování
->
-> Data: jízdní řády CIS JŘ (Ministerstvo dopravy) a otevřená data organizátorů dopravy; živé polohy z veřejných zdrojů (Správa železnic, PID/Golemio, IDS JMK, ODIS a další); spojení v Evropě Transitous a otevřená data národních dopravců; mapy © OpenStreetMap a © Mapbox; počasí Open-Meteo.
->
-> mhdGO není oficiální aplikací žádného dopravce ani organizátora dopravy. Jízdenky neprodává, odkazuje na prodej dopravců.
-
-Anglický záznam (*Spravovat překlady → Přidat vlastní překlad → angličtina*) je volitelný. Krátký popis:
-> Departures, journeys and live vehicles for Czech and European public transport
-
-Nepoužívej loga dopravců (PID, ODIS, ČD…) ani slova jako „nejlepší“ či „č. 1“. Play je kvůli zavádějícím metadatům odmítá.
-
-## 9. Obsah aplikace (Zásady → Obsah aplikace)
-
-| Položka | Odpověď |
+| Položka | Co vyplnit |
 |---|---|
 | Zásady ochrany soukromí | `https://mhdgo.vercel.app/soukromi.html` |
-| Reklamy | Ne |
-| Přístup k aplikaci | Všechny funkce jsou dostupné bez zvláštního přístupu. **Pokud je ve workeru nastavený `AI_CODE`**, zvol „Některé funkce jsou omezené“ a napiš kód a postup (*Pan Linka → zadat kód*). |
-| Hodnocení obsahu | Dotazník IARC, kategorie *Nástroje, produktivita, komunikace a jiné*. Násilí, sex, hazard, nákupy: ne. Sdílení přesné polohy s ostatními uživateli: ano (odkaz na hledání z „Moje poloha“ ji obsahuje; věk to nemění). Komunikace mezi uživateli: ne. Na dotaz na AI/generovaný obsah odpověz ano (pan Linka). |
-| Cílová skupina | Jen **18 a více**. Skupiny 13–15 i 16–17 Google v některých zemích počítá jako děti a pak by platily zásady pro rodiny (věkový filtr, žádná přesná poloha ani účet a AI pro děti bez souhlasu rodičů). Aplikaci můžou používat všichni, cílová skupina říká jen, pro koho je navržená. „Přitahuje neúmyslně děti?“ → Ne. |
-| Zpravodajská aplikace | Ne |
-| Vládní aplikace | Ne (popis výslovně říká, že nejde o oficiální aplikaci) |
-| Finanční funkce | Aplikace žádné finanční funkce neposkytuje |
-| Zdraví | Ne |
-| Reklamní ID | Ne (aplikace ho nepoužívá, oprávnění `AD_ID` nemá) |
-| Poloha na pozadí, služby v popředí, přesné budíky | Nic z toho aplikace nemá, prohlášení se nevyplňuje |
+| Reklamy | **Ne**, aplikace neobsahuje reklamy |
+| Přístup k aplikaci | **Všechny funkce jsou dostupné bez omezení.** Jen když je ve workeru nastavený `AI_CODE`, zvol „omezené“, napiš kód a postup *Pan Linka → zadat kód*. |
+| Hodnocení obsahu | viz C1 |
+| Cílová skupina | jen **18 a více**; „mohla by neúmyslně přitahovat děti?“ → **Ne** |
+| Bezpečnost údajů | viz C2 |
+| Reklamní ID | **Ne** |
+| Vládní aplikace | **Ne** |
+| Finanční funkce | **Moje aplikace neposkytuje žádné finanční funkce** |
+| Zdraví | **Aplikace nemá zdravotní funkce** |
+| Zpravodajská aplikace (když se zobrazí) | **Ne** |
 
-### Bezpečnost údajů (Data safety)
+Cílová skupina 18+ nikomu nebrání aplikaci používat. U mladších skupin platí přísnější zásady pro rodiny.
 
-Obecné otázky: aplikace shromažďuje údaje **Ano** · šifrování při přenosu **Ano** · možnost požádat o smazání **Ano**
-(URL `https://mhdgo.vercel.app/soukromi.html#smazani-uctu`) · účet lze vytvořit **Ano, e-mailem a heslem**.
+### C1. Hodnocení obsahu
+1. **Spustit dotazník** → zadej svůj e-mail → kategorie **Nástroje, produktivita, komunikace a jiné** → souhlas → **Další**.
+2. Násilí, strach, sexualita, vulgarity, drogy, hazard, digitální nákupy: **Ne**.
+3. Komunikace nebo výměna obsahu mezi uživateli: **Ne**.
+4. Sdílení polohy s ostatními uživateli: **Ano** (odkaz na hledání z „Moje poloha“ obsahuje souřadnice).
+5. Generativní AI, pokud se dotazník ptá: **Ano** (pan Linka).
+6. **Uložit → Další → Odeslat**.
 
-| Typ údajů | Shromažďuje | Sdílí | Jen dočasně | Povinné | Účel |
-|---|---|---|---|---|---|
-| Poloha → přibližná | ano | ne | ano | volitelné | Funkce aplikace |
-| Poloha → přesná | ano | ne | ano | volitelné | Funkce aplikace |
-| Osobní údaje → e-mailová adresa | ano | ne | ne | volitelné | Správa účtu |
-| Aktivita v aplikaci → historie vyhledávání v aplikaci | ano | ne | ano | volitelné | Funkce aplikace |
-| Aktivita v aplikaci → jiný obsah vytvořený uživatelem (zprávy panu Linkovi) | ano | ne | ano | volitelné | Funkce aplikace |
-| ID zařízení nebo jiná ID (token pro oznámení) | ano | ne | ne | volitelné | Funkce aplikace |
+### C2. Bezpečnost údajů (Data safety)
+**Úvodní otázky**
 
-„Sdílí: ne“ platí proto, že služby, které data jen zpracovávají za aplikaci (Cloudflare, Firebase, Open-Meteo, mapy),
-se podle Google za sdílení nepočítají. Uložená nahlášená odpověď AI se týká jen toho, kdo ji sám nahlásí.
+| Otázka | Odpověď |
+|---|---|
+| Shromažďuje nebo sdílí aplikace požadované typy údajů? | Ano |
+| Šifrují se všechny údaje při přenosu? | Ano |
+| Způsob vytvoření účtu | Uživatelské jméno a heslo (e-mail + heslo) |
+| Odkaz pro smazání účtu | `https://mhdgo.vercel.app/soukromi.html#smazani-uctu` |
+| Lze požádat o smazání údajů? | Ano |
 
-## 10. Firebase a Google Play
+**Zaškrtni tyto typy** a u každého vyplň: *Shromažďováno* ano, *Sdíleno* ne, *Uživatelé si mohou vybrat* (volitelné).
 
-- **Oznámení (FCM)** fungují i ve verzi z Play bez dalšího nastavení, pokud AAB vznikl s `google-services.json`
-  (GitHub Actions nebo místně v `android/app/`). Worker `mhdgo-linka` musí mít tajemství `FCM_SA` (viz `worker/NASAZENI.md`).
-- **Otisky klíče ve Firebase:** konzole Firebase → *Nastavení projektu → Vaše aplikace → cz.mhdgo.app → Přidat otisk*.
-  Pro FCM nejsou potřeba. Pokud bys ale později přidal přihlašování Googlem nebo App Check, přidej SHA-256 výše
-  (a když Play generoval vlastní klíč, i otisk z *Play Console → Integrita aplikace → Podpis aplikace*).
-- **Propojení s Play** (volitelné): Firebase → *Nastavení projektu → Integrace → Google Play → Propojit*.
-- **App Distribution** běží dál pro APK. Testeři z Firebase a z Play mají stejnou aplikaci (`cz.mhdgo.app`).
-  Při stejném podpisovém klíči (krok 4) se aktualizují obojím.
+| Typ | Zpracováno jen dočasně | Účel |
+|---|---|---|
+| Poloha → Přibližná poloha | Ano | Funkce aplikace |
+| Poloha → Přesná poloha | Ano | Funkce aplikace |
+| Osobní údaje → E-mailová adresa | Ne | Správa účtu |
+| Zvukové soubory → Hlasové nebo zvukové záznamy | Ano | Funkce aplikace |
+| Aktivita v aplikaci → Historie vyhledávání v aplikaci | Ano | Funkce aplikace |
+| Aktivita v aplikaci → Jiný obsah vytvořený uživateli | **Ne** (nahlášený dotaz panu Linkovi se ukládá) | Funkce aplikace |
+| ID zařízení nebo jiná ID | Ne | Funkce aplikace |
 
-## 11. Časté důvody zamítnutí a jak jim předejít
+→ **Další → zkontrolovat náhled → Uložit**.
 
-- **„Jen obal webu“ (minimální funkčnost):** v popisu a na snímcích ukaž widgety, oznámení a hodinky, tedy to, co web neumí.
-- **Nefunkční odkaz na zásady** nebo **chybějící smazání účtu:** před odesláním otevři obě URL z bodu 9.
-- **Generativní AI:** tlačítko *Nahlásit* je u každé odpovědi pana Linky. Při kontrole se na to Google může zeptat.
-- **Metadata:** žádná cizí loga, žádné sliby přesnosti („100% přesné časy“).
-- **Cílová úroveň API:** Play každý rok v srpnu zvedá minimální `targetSdk`. Když konzole upozorní na novou úroveň,
-  stačí zvýšit `compileSdk`/`targetSdk` v obou `build.gradle`, sestavit a otestovat.
+---
 
-## 12. Servery (Cloudflare)
+# D. Záznam v obchodě
 
-Postup nasazení workerů `mhdgo-live` (živé polohy, výluky) a `mhdgo-linka` (pan Linka, účty, oznámení, překlad,
-nahlášení odpovědí) je v `worker/NASAZENI.md`.
+### D1. Kategorie a kontakt
+**Rozšiřte uživatelskou základnu → Přítomnost v obchodě → Nastavení obchodu (Store settings)**
+1. Kategorie aplikace → **Upravit** → Aplikace, **Mapy a navigace** → štítky podle nabídky (doprava, navigace) → **Uložit**.
+2. Kontaktní údaje → **Upravit** → e-mail (**bude veřejný**), telefon nech prázdný, web `https://mhdgo.vercel.app` → **Uložit**.
+
+### D2. Texty a obrázky
+**Přítomnost v obchodě → Záznamy v obchodě → výchozí záznam**
+
+| Pole | Co vložit |
+|---|---|
+| Název | `mhdGO – spojení a odjezdy` |
+| Krátký a úplný popis | texty z **A3** |
+| Ikona | `ikona-512.png` |
+| Hlavní grafika | `hlavni-obrazek.png` |
+| Snímky telefonu | `telefon-1.png` až `telefon-8.png` |
+| 7palcový tablet | `tablet7-1.png` až `tablet7-5.png` |
+| 10palcový tablet | `tablet10-1.png` až `tablet10-5.png` |
+| Wear OS (po kroku G) | `hodinky-1.png` až `hodinky-6.png`, **ne** `hodinky-prehled.png` |
+| Video | prázdné |
+
+→ **Uložit**. Nepřidávej loga dopravců ani úřadů a slova jako „oficiální“, „nejlepší“ nebo „č. 1“.
+
+---
+
+# E. Podpis a interní test
+
+### E1. Podpisový klíč: rozhodni před prvním vydáním
+Pokud už máš v Play nahrané vydání, je rozhodnuto a tento krok přeskoč.
+
+**Doporučeno je použít stávající `mhdgo.jks`**, aby šly APK z webu a verze z Play navzájem aktualizovat.
+1. **Testování a vydání → Integrita aplikace → Podepisování aplikací Play → Nastavení** (nebo odkaz při vytváření prvního vydání).
+2. Zvol **Použít jiný klíč → Exportovat a nahrát klíč z úložiště klíčů Java**.
+3. Stáhni `pepk.jar` a šifrovací klíč a dej je do složky s `mhdgo.jks`.
+4. Spusť příkaz, který konzole ukáže. Vypadá zhruba takto (heslo je v `HESLO.txt`):
+```
+java -jar pepk.jar --keystore=mhdgo.jks --alias=mhdgo --output=mhdgo-play.zip --include-cert --rsa-aes-encryption --encryption-key-path=encryption_public_key.pem
+```
+5. Nahraj `mhdgo-play.zip` → **Uložit**.
+
+Kontrolní otisk SHA-256: `4E:77:1F:91:DE:87:2F:29:AF:ED:89:DC:38:C2:DB:9A:FA:A7:4B:82:20:63:6A:79:CA:0F:9E:41:A1:5B:5A:B8`
+
+`mhdgo.jks` a heslo si zálohuj a nikomu neposílej.
+
+### E2. Interní test
+**Testování a vydání → Testování → Interní testování**
+1. Karta **Testeři → Vytvořit seznam e-mailů** → název `Testeři mhdGO` → vlož účty Google → **Uložit**.
+2. **Vytvořit nové vydání** → nahraj `app-release.aab`. Hlásí-li konzole, že kód verze už byl použit, zvol **Přidat z knihovny**.
+3. Poznámky k verzi:
+```
+<cs-CZ>
+První verze: odjezdy, spojení, živá mapa, upozornění, widgety a pan Linka.
+</cs-CZ>
+```
+4. **Další → Uložit a publikovat**.
+5. Na kartě *Testeři* zkopíruj odkaz, otevři ho v telefonu, přijmi pozvánku a nainstaluj aplikaci z Play.
+6. Vyzkoušej hledání, polohu, upozornění, widget, pana Linku a tlačítko *Nahlásit*.
+
+---
+
+# F. Uzavřený test a produkce
+
+Osobní účty založené po 13. 11. 2023 potřebují uzavřený test: **aspoň 12 přihlášených testerů nepřetržitě 14 dní**.
+
+### F1. Uzavřený test
+**Testování a vydání → Testování → Uzavřené testování → Alfa → Spravovat skupinu**
+1. **Země/oblasti → Přidat** → Česko, případně Slovensko → **Uložit**.
+2. **Testeři** → vyber seznam nebo Skupinu Google → e-mail pro zpětnou vazbu → **Uložit**. Pozvi raději 15 až 20 lidí.
+3. **Vydání → Vytvořit nové vydání → Přidat z knihovny** → **Další → Uložit**.
+4. **Přehled publikování → Odeslat změny ke kontrole**.
+5. Po schválení pošli testerům tento text s odkazem z karty *Testeři*:
+```
+Ahoj, testuji aplikaci mhdGO pro veřejnou dopravu. Otevři prosím odkaz, klikni na „Stát se testerem“ a nainstaluj ji z Google Play. Aspoň 14 dní zůstaň přihlášený a aplikaci občas použij. Co nefunguje, mi napiš.
+```
+6. Zapisuj si připomínky a co jsi podle nich opravil. Budeš to potřebovat v F2.
+
+### F2. Žádost o produkci
+**Hlavní panel (Dashboard) → Požádat o přístup k produkci (Apply for production)**. Odpovídej podle skutečnosti:
+
+| Otázka | Co popsat |
+|---|---|
+| Jak jsi získal testery? | odkud je znáš, kolik jich bylo |
+| Jak aplikaci používali? | které funkce zkoušeli a jak často |
+| Jaká byla zpětná vazba? | konkrétní připomínky a kudy přišly |
+| Pro koho aplikace je? | cestující veřejnou dopravou v Česku a po Evropě |
+| Jakou má hodnotu? | odjezdy, spojení, živé polohy a upozornění na jednom místě |
+| Co jsi změnil? | skutečné opravy během testu |
+| Proč je připravená? | výsledky testu, počet pádů, vyřešené připomínky |
+
+### F3. Vydání do produkce
+**Testování a vydání → Produkce**
+1. **Země/oblasti → Přidat** → Česko a další země, kde ji chceš nabízet.
+2. **Vytvořit nové vydání → Přidat z knihovny** → poznámky k verzi → **Další**.
+3. Oprav červené chyby. Žlutá upozornění si přečti, vydání většinou neblokují.
+4. **Uložit → Přehled publikování → Odeslat změny ke kontrole**.
+5. Je-li zapnuté **Spravované publikování**, klikni po schválení ještě na **Publikovat změny**. Jinak aplikace vyjde sama.
+
+---
+
+# G. Hodinky
+
+1. **Testování a vydání → Pokročilá nastavení → Typy zařízení (Form factors) → Přidat typ zařízení → Wear OS**.
+2. Ve výchozím záznamu nahraj snímky hodinek (tabulka D2) → **Uložit**.
+3. V *Typech zařízení* u Wear OS klikni na **Spravovat** a odsouhlas podmínky kontroly.
+4. Otevři stopu testování nebo produkce, vpravo nahoře přepni typ zařízení na **Jen Wear OS (Wear OS only)**.
+5. **Vytvořit nové vydání** → `wear-release.aab` → **Další → Uložit → Přehled publikování → Odeslat změny ke kontrole**.
+
+Doporučuji nejdřív dostat ven telefon a hodinky přidat potom. Případné zamítnutí hodinek pak telefon nezdrží.
+
+---
+
+# H. Další verze
+
+- **Změna webu:** nahraj ZIP na Vercel. Nové AAB není potřeba.
+- **Změna Android části:** zvyš `versionCode` v `android/app/build.gradle` (teď 4) nebo `android/wear/build.gradle` (teď 100005),
+  nech balíček sestavit na GitHubu a vytvoř nové vydání.
+- **Nový zdroj dat:** přidej jeho odkaz do popisu v Play i do aplikace (*O aplikaci → Zdroje*).
+- **Firebase:** worker `mhdgo-linka` potřebuje tajemství `FCM_SA`, viz `worker/NASAZENI.md`.
+
+Místní sestavení (`google-services.json` musí být v `android/app/`):
+```
+cd android
+MHDGO_KEYSTORE=/cesta/mhdgo.jks MHDGO_KEYSTORE_PASS=… gradle :app:bundleRelease :wear:bundleRelease
+```
+
+# I. Časté problémy
+
+| Hláška | Co udělat |
+|---|---|
+| Chybí zdroj vládních informací | část A |
+| Kód verze už byl použit | Přidat z knihovny, nebo zvýšit `versionCode` |
+| Neplatné zásady soukromí | nasadit ZIP na Vercel a otevřít odkaz v anonymním okně |
+| Neúplná bezpečnost údajů | porovnat s C2 |
+| AI obsah | v odvolání uvést, že každá odpověď pana Linky má tlačítko *Nahlásit* |
+| Minimální funkčnost, „jen web“ | ukázat widgety, oznámení, offline režim a hodinky |
+| Tlačítko pro produkci nejde použít | není splněno 12 testerů po 14 dní, viz hlavní panel |
+
+Pravidla Google: [vládní informace](https://support.google.com/googleplay/android-developer/answer/9514050),
+[testování u nových osobních účtů](https://support.google.com/googleplay/android-developer/answer/14151465).

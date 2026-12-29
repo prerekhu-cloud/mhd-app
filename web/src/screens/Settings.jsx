@@ -7,6 +7,30 @@ import {useStored, useMGEvent} from '../hooks.js';
 import {LANGS, lang as curLang, setLang} from '../i18n.js';
 import {offState, offJob, offDownload, offRemoveAll, offStop, offSupported, manifest, suggestAreas, offUsage} from '../offline.js';
 
+/* původní (oficiální) zdroje dat s odkazy – Google Play je vyžaduje u aplikací, které zobrazují údaje státu a krajů */
+const SRC_LINKS = [
+ ['CIS JŘ', 'https://portal.cisjr.cz/pub/'],
+ ['Ministerstvo dopravy', 'https://md.gov.cz/'],
+ ['Správa železnic', 'https://www.spravazeleznic.cz/'],
+ ['PID', 'https://pid.cz/o-systemu/opendata/'],
+ ['Golemio (Praha)', 'https://golemio.cz/'],
+ ['IDS JMK', 'https://www.idsjmk.cz/'],
+ ['ODIS', 'https://www.odis.cz/'],
+ ['IDOL', 'https://www.iidol.cz/'],
+ ['JIKORD', 'https://www.jikord.cz/'],
+ ['IDZK', 'https://www.idzk.cz/'],
+ ['DÚK', 'https://www.dopravaustecka.cz/'],
+ ['IREDO', 'https://www.oredo.cz/'],
+ ['CestujOK', 'https://www.cestujok.cz/'],
+ ['MHD Hradec Králové', 'https://www.dpmhk.cz/'],
+ ['Transitous', 'https://transitous.org/sources/'],
+ ['Entur (NO)', 'https://entur.no/'],
+ ['TfL Open Data (UK)', 'https://tfl.gov.uk/info-for/open-data-users/'],
+ ['transport.opendata.ch (CH)', 'https://transport.opendata.ch/'],
+ ['iRail (BE)', 'https://irail.be/'],
+ ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
+ ['Open-Meteo', 'https://open-meteo.com/']];
+
 const HELP = [
  ['fa-bus-simple', 'Jízda', 'Na úvodní obrazovce zadáte do pole „Kam?“ cíl cesty. Pod ním jsou zastávky ve vašem okolí s nejbližšími odjezdy.'],
  ['fa-clock', 'Odjezdy', 'Ukážou odjezdy z nejbližší zastávky. Jinou zastávku v okolí vyberete jedním klepnutím, kteroukoli další najdete přes Najít zastávku.'],
@@ -115,13 +139,16 @@ export default function Settings({help}) {
   <div className="card about">
    <p><Brand /> – spojení a více. Vytvořil PŘ, s využitím AI.</p>
    {typeof __MHDGO_BUILD__ !== 'undefined' ? <p className="ver">Verze ze dne {__MHDGO_BUILD__}</p> : null}
-   <p className="ver"><a href="https://mhdgo.vercel.app/soukromi.html" target="_blank" rel="noopener">Ochrana soukromí</a> · <a href="https://github.com/prerekhu-cloud/mhd-app" target="_blank" rel="noopener">Kód (MIT) a kontakt</a> · mhdGO není oficiální aplikací žádného dopravce.</p>
+   <p className="ver"><a href="https://mhdgo.vercel.app/soukromi.html" target="_blank" rel="noopener">Ochrana soukromí</a> · <a href="https://github.com/prerekhu-cloud/mhd-app" target="_blank" rel="noopener">Kód (MIT) a kontakt</a></p>
+   <p className="disc"><b>mhdGO není aplikací státu, ministerstva, kraje ani dopravce a nezastupuje žádný úřad.</b> Jízdní řády a provozní údaje přebírá z veřejných zdrojů uvedených v části Zdroje. Závazné jsou informace dopravců a organizátorů dopravy.</p>
    <button className="btn ghost sm src-btn" onClick={() => setSrc(!src)}><Ic n="fa-database" /> Zdroje <Ic n={src ? 'fa-chevron-up' : 'fa-chevron-down'} /></button>
    {src ? <div className="src-list">
     <p><b>Jízdní řády:</b> CIS JŘ (Ministerstvo dopravy), obnovují se každý týden{D.core ? ', aktuální do ' + MG.ymdAdd(D.core.d0, D.core.nd - 1).split('-').reverse().map(Number).join('. ') : ''}.</p>
     <p><b>Živé polohy a zpoždění:</b> Správa železnic, PID (Golemio), IDS JMK, ODIS, celostátní GTFS-RT (IDOL, JIKORD, IDZK, DÚK…), IREDO, CestujOK a MHD Hradec Králové.</p>
     <p><b>Evropa (mimo ČR):</b> spojení a odjezdy <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> – komunitní služba nad otevřenými jízdními řády (<a href="https://transitous.org/sources/" target="_blank" rel="noopener">zdroje dat</a>).</p>
     <p><b>Mapy a trasy:</b> © Mapbox, © OpenStreetMap (ODbL); pěší trasy Mapbox a Valhalla (FOSSGIS); hledání adres Photon (komoot).</p>
+    <p><b>Odkazy na původní zdroje:</b></p>
+    <ul className="src-links">{SRC_LINKS.map(([n, h]) => <li key={h}>{n}: <a href={h} target="_blank" rel="noopener">{h.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</a></li>)}</ul>
     <p><b>Další:</b> počasí Open-Meteo; pan Linka Cloudflare Workers AI; 3D modely vozidel jsou vlastní, ilustrační – generované v aplikaci podle typu vozidla, počtu článků či vozů a barev dopravce; neodpovídají přesně skutečným vozům; animace GSAP, posouvání Lenis, komponenty React Bits (© David Haz, MIT + Commons Clause).</p>
    </div> : null}
   </div>

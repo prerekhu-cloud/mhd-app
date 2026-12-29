@@ -1,0 +1,60 @@
+UPOZORNĚNÍ: mhdGO je nezávislá aplikace. Není aplikací státu, ministerstva, kraje, obce ani dopravce a nezastupuje žádný úřad. Oficiální zdroje údajů jsou uvedené níže v části ZDROJE ÚDAJŮ.
+
+mhdGO je průvodce veřejnou dopravou po celé České republice: městská doprava, regionální autobusy i vlaky v jedné aplikaci. Spojení najde i do zahraničí.
+
+ODJEZDY A SPOJENÍ
+• Odjezdy z nejbližších zastávek, se zpožděním tam, kde je k dispozici
+• Spojení mezi zastávkami, obcemi, adresami i institucemi, s přestupy a pěšími úseky
+• Dřívější a pozdější spoje, celý průběh spoje a výluky
+• Sdílení cesty odkazem
+
+MAPA
+• Živé polohy vozidel ve 2D i 3D
+• Průlet trasou a jízda vozidlem ve 3D (modely jsou ilustrační)
+
+UPOZORNĚNÍ NA CESTU
+• Odjezd, přestup a výstup s živým zpožděním
+
+PAN LINKA
+• AI rádce: zeptejte se textem nebo hlasem na spojení a odjezdy
+• Odpovědi vytváří umělá inteligence a mohou obsahovat chyby, důležité údaje si ověřte. Nevhodnou odpověď můžete nahlásit.
+
+NA PLOŠE A NA HODINKÁCH
+• Widgety: oblíbené linky, odjezdy z okolí a oblíbené trasy
+• Hodinky Wear OS: odjezdy z okolí a oblíbené (potřebuje mhdGO v telefonu)
+
+DALŠÍ
+• Offline jízdní řády a adresy ve stažených oblastech
+• Počasí podle místa
+• Účet je dobrovolný, slouží jen k synchronizaci oblíbených
+• 32 evropských jazyků, bez reklam a bez sledování
+
+ZDROJE ÚDAJŮ
+Jízdní řády ČR:
+• CIS JŘ, celostátní informační systém o jízdních řádech: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy ČR: https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+
+Polohy vozidel, zpoždění a výluky:
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+
+Zahraničí:
+• Transitous: https://transitous.org/sources/
+• Norsko, Entur: https://entur.no/
+• Londýn, Powered by TfL Open Data: https://tfl.gov.uk/info-for/open-data-users/
+• Švýcarsko: https://transport.opendata.ch/
+• Belgie, iRail: https://irail.be/
+
+Mapy © OpenStreetMap a © Mapbox, počasí Open-Meteo.
+
+Údaje jsou informativní, závazné jsou informace dopravců a organizátorů dopravy. Jízdenky mhdGO neprodává, odkazuje na prodej dopravců.
