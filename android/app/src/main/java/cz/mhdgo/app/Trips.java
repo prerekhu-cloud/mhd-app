@@ -40,6 +40,8 @@ final class Trips {
     static final long EARLY_FGS = 90 * 60000L;   /* bez přesných budíků: služba hlídá čas už takhle dlouho předem */
     static final int EARLY_MIN = 10;             /* bez přesných budíků: o tolik minut smí systém budík opozdit */
     static final String TRIP = "cz.mhdgo.TRIP.", MUTE = "cz.mhdgo.MUTE", CANCEL = "cz.mhdgo.CANCEL";
+    static long shift = 0;                       /* posun hodin jen pro testy */
+    static long now() { return System.currentTimeMillis() + shift; }
     private Trips() {}
 
     static SharedPreferences sp(Context c) { return c.getSharedPreferences("mhdgo-trips", 0); }
@@ -138,7 +140,7 @@ final class Trips {
     }
     static void schedule(Context c, Trip t) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        long now = System.currentTimeMillis(); boolean exact = Alerts.exactOk(c);
+        long now = now(); boolean exact = Alerts.exactOk(c);
         List<Long> p = t.points();
         for (int i = 0; i < p.size(); i++) {
             long at = p.get(i) - (!exact && i == 0 ? EARLY_MIN * 60000L : 0);
@@ -169,7 +171,7 @@ final class Trips {
     /** po restartu, aktualizaci, změně času nebo oprávnění a z WorkManageru: všechno znovu naplánovat a dohnat */
     static void restore(Context c) {
         for (Trip t : all(c)) {
-            if (t.end() <= System.currentTimeMillis()) { remove(c, t.id); continue; }
+            if (t.end() <= now()) { remove(c, t.id); continue; }
             synchronized (Trips.class) { unschedule(c, t); schedule(c, t); }
             tick(c, t.id, 0);
         }
@@ -186,7 +188,7 @@ final class Trips {
     /** spustí službu, když je co hlídat (z pozadí to systém dovolí jen po přesném budíku nebo zprávě FCM) */
     static void ensure(Context c) {
         if (TripService.running) { TripService.poke(c); return; }
-        if (inWindow(c, System.currentTimeMillis()).isEmpty()) return;
+        if (inWindow(c, now()).isEmpty()) return;
         Intent i = new Intent(c, TripService.class);
         try { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i); } catch (Exception ignored) {}
     }
@@ -194,7 +196,7 @@ final class Trips {
     /* ---------- NotificationManager ---------- */
     /** ukáže nebo obnoví oznámení podle toho, co platí právě teď; early viz Trip.due */
     static synchronized Notification tick(Context c, String id, int early) {
-        Trip t = get(c, id); long now = System.currentTimeMillis();
+        Trip t = get(c, id); long now = now();
         if (t == null) return null;
         if (now >= t.end()) { remove(c, id); nm(c).cancel(nid(id)); return null; }
         Set<String> f = strings(c, "f:" + id);
@@ -228,7 +230,7 @@ final class Trips {
 
     /* ---------- živé zpoždění ze serveru (i bez Firebase); volat mimo hlavní vlákno ---------- */
     static void refresh(Context c, List<Trip> l) {
-        long now = System.currentTimeMillis();
+        long now = now();
         for (Trip t : l) {
             String srv = t.o.optString("srv");
             if (!srv.startsWith("https://") || now - sp(c).getLong("s:" + t.id, 0) < 90000) continue;   /* právě přišlo přes FCM */

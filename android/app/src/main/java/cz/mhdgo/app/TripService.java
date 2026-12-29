@@ -44,7 +44,7 @@ public class TripService extends Service {
 
     private void step() {
         h.removeCallbacks(loop);
-        long now = System.currentTimeMillis();
+        long now = Trips.now();
         List<Trip> l = Trips.inWindow(this, now);
         if (l.isEmpty()) {
             if (shown == 0) front(1, Alerts.builder(this, "mhdGO", "", false, 0, 0).build());   /* systém startForeground vyžaduje vždy */
@@ -64,9 +64,9 @@ public class TripService extends Service {
         if (hold) wl.acquire(3 * 60000L); else if (wl != null && wl.isHeld()) wl.release();
         if (!busy) {
             busy = true;
-            net.execute(() -> { try { Trips.refresh(this, l); } finally { busy = false; } h.post(() -> { if (running) for (Trip t : Trips.inWindow(this, System.currentTimeMillis())) Trips.tick(this, t.id, 0); }); });
+            net.execute(() -> { try { Trips.refresh(this, l); } finally { busy = false; } h.post(() -> { if (running) for (Trip t : Trips.inWindow(this, Trips.now())) Trips.tick(this, t.id, 0); }); });
         }
-        h.postDelayed(loop, 60000 - System.currentTimeMillis() % 60000 + 500);
+        h.postDelayed(loop, 60000 - Trips.now() % 60000 + 500);
     }
 
     private void front(int nid, Notification n) {

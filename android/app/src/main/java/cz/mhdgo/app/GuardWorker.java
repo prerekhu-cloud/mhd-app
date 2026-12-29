@@ -11,7 +11,7 @@ public class GuardWorker extends Worker {
     public GuardWorker(@NonNull Context c, @NonNull WorkerParameters p) { super(c, p); }
 
     @NonNull @Override public Result doWork() {
-        Context c = getApplicationContext(); long now = System.currentTimeMillis();
+        Context c = getApplicationContext(); long now = Trips.now();
         java.util.List<Trip> soon = new java.util.ArrayList<>();
         for (Trip t : Trips.all(c)) if (t.points().get(0) - now < 30 * 60000L) soon.add(t);
         Trips.refresh(c, soon);

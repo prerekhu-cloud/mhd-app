@@ -23,7 +23,6 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ServiceController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlarmManager;
-import org.robolectric.shadows.ShadowSystemClock;
 
 import java.io.InputStream;
 import java.time.Duration;
@@ -41,11 +40,11 @@ public class TripsTest {
         nm = c.getSystemService(NotificationManager.class); am = c.getSystemService(AlarmManager.class);
         WorkManagerTestInitHelper.initializeTestWorkManager(c);
         ShadowAlarmManager.setCanScheduleExactAlarms(true);
-        t0 = System.currentTimeMillis() / M * M + M;
-        ShadowSystemClock.advanceBy(Duration.ofMillis(t0 - System.currentTimeMillis()));
+        t0 = System.currentTimeMillis() / M * M + 60 * M;
+        at(0);
         TripService.running = false;
     }
-    @After public void done() { if (svc != null) svc.destroy(); svc = null; }
+    @After public void done() { if (svc != null) svc.destroy(); svc = null; Trips.shift = 0; }
 
     String trip(int dep, int arr, int lead, boolean exit, Integer dl) throws Exception {
         return new JSONObject().put("lead", lead).put("exit", exit).put("dl", new JSONArray().put(dl == null ? JSONObject.NULL : dl))
@@ -53,7 +52,10 @@ public class TripsTest {
     }
     Notification n(String id) { return shadowOf(nm).getNotification(Trips.nid(id)); }
     String title(String id) { Notification n = n(id); return n == null ? null : n.extras.getString("android.title"); }
-    void go(double min) { ShadowSystemClock.advanceBy(Duration.ofMillis((long) (min * M))); }
+    long min;
+    void at(long m) { min = m; Trips.shift = t0 + m * M + 600 - System.currentTimeMillis(); }   /* 0,6 s po začátku minuty */
+    void go(int m) { at(min + m); }
+    void run(int m) { for (int i = 0; i < m; i++) { go(1); shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMinutes(1)); } }
     TreeSet<Long> alarms() { TreeSet<Long> s = new TreeSet<>(); for (ShadowAlarmManager.ScheduledAlarm a : shadowOf(am).getScheduledAlarms()) s.add((a.triggerAtTime - t0) / M); return s; }
     void fire(String id, int i) { new AlertReceiver().onReceive(c, new Intent(c, AlertReceiver.class).setAction(Trips.TRIP + id + "." + i).putExtra("trip", id)); }
     boolean started() { Intent i = shadowOf((Application) c).getNextStartedService(); return i != null && i.getComponent().getClassName().endsWith("TripService"); }
@@ -95,11 +97,11 @@ public class TripsTest {
         assertEquals(Trips.nid("a"), shadowOf(svc.get()).getLastForegroundNotificationId());
         assertFalse((shadowOf(svc.get()).getLastForegroundNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) == 0);
         int hlas = 0; List<String> t = new ArrayList<>();
-        for (int i = 1; i <= 20; i++) { shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMinutes(1)); t.add(title("a")); if (n("a") != null && loud("a")) hlas++; }
+        for (int i = 1; i <= 20; i++) { run(1); t.add(title("a")); if (n("a") != null && loud("a")) hlas++; }
         assertTrue("" + t, t.contains("za 3 min odjezd včas")); assertTrue("" + t, t.contains("za 2 min příjezd včas")); assertTrue("" + t, t.contains("příjezd do cíle"));
         assertTrue("hlasitě " + hlas, hlas >= 2 && hlas <= 6);
         assertEquals("[cil, j0, lead, v0]", new TreeSet<>(Trips.sp(c).getStringSet("f:a", new HashSet<>())).toString());
-        for (int i = 0; i < 5; i++) shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMinutes(1));
+        run(5);
         assertFalse(Trips.known(c, "a")); assertNull(n("a")); assertTrue(shadowOf(svc.get()).isStoppedBySelf());
     }
     @Test public void bezPresnychBudiku() throws Exception {
@@ -113,7 +115,7 @@ public class TripsTest {
         svc = Robolectric.buildService(TripService.class).create().startCommand(0, 1);
         assertEquals("za 60 min odjezd", title("b")); assertEquals(Alerts.CH_QUIET, n("b").getChannelId());   /* služba hlídá čas sama, tiše */
         assertTrue(org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock().isHeld());
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMinutes(50));
+        run(50);
         assertEquals("za 10 min odjezd", title("b")); assertEquals(Alerts.CH_LOUD, n("b").getChannelId());
         assertTrue(Trips.sp(c).getStringSet("f:b", new HashSet<>()).contains("lead"));
     }
