@@ -45,13 +45,18 @@ for (const s of SRCSET) {
 
 const S = {lang: 'cs', map: null, got: {}, cache: new Map(), obs: null};
 export const lang = () => S.lang;
+/* název aplikace: česky a slovensky mhdGO, v ostatních jazycích youGO */
+export const brandA = () => S.lang === 'cs' || S.lang === 'sk' ? 'mhd' : 'you';
 
 const store = (k, v) => { if (v === undefined) return MG.store.get(k, null); MG.store.set(k, v); };
 
 /* --- překlad jednoho textu --- */
-const lookup = k => { const v = S.map[k]; return v != null ? v : null; };
+const lookup = k => { const v = S.map[k]; return v == null ? null : brandA() === 'mhd' ? v : v.replace(/mhdGO/g, 'youGO'); };
 function trCore(s) {
  if (SRCSET.has(s)) return lookup(s);
+ /* text jen s jinak velkým prvním písmenem („Zataženo“ × „zataženo“) */
+ const c0 = s[0], f = c0 === c0.toLowerCase() ? c0.toUpperCase() : c0.toLowerCase(), alt = f + s.slice(1);
+ if (f !== c0 && SRCSET.has(alt)) { const v = lookup(alt); if (v) return c0 === c0.toLowerCase() ? v : v[0].toUpperCase() + v.slice(1); }
  const words = wordsOf(s); if (!words.length) return null;
  let best = null, bm = null;
  for (const w of new Set(words)) {
@@ -157,11 +162,13 @@ async function loadPack(L) {
   if (!j || typeof j !== 'object') return;
   store(PKEY(L), j);
   if (L !== S.lang) return;
-  S.got = j; S.map = Object.assign({}, j, DICT[L] || {}); S.cache.clear(); retranslate();
+  S.got = j; S.map = Object.assign({}, j, DICT[L] || {}); S.cache.clear(); retranslate(); langEvent(L);
  } catch (_) {}
 }
 function retranslate() { if (document.body) { if (S.obs) S.obs.takeRecords(); doTree(document.body); } }
 
+/* název v záhlaví okna a překreslení textů, které si obrazovky skládají samy (počasí…) */
+function langEvent(L) { if (L === 'cs' || S.map) document.title = brandA() + 'GO - ' + t('spojení a více'); window.dispatchEvent(new CustomEvent('mhdgo-lang', {detail: L})); }
 /* --- volba jazyka --- */
 export function setLang(L, quiet) {
  L = LANGS.some(l => l[0] === L) ? L : 'cs';
@@ -176,17 +183,21 @@ export function setLang(L, quiet) {
   observe(true); retranslate();
   loadPack(L);
  }
- window.dispatchEvent(new CustomEvent('mhdgo-lang', {detail: L}));
+ langEvent(L);
  return L;
 }
 /* jazyk pro Intl (data, čísla) */
 export const locale = () => ({cs: 'cs-CZ', en: 'en-GB', no: 'nb-NO'})[S.lang] || S.lang;
 MG.locale = locale;
 
+/* první spuštění: jazyk zařízení (neznámý → angličtina), uživatel ho potvrdí nebo změní v úvodním výběru */
+export const FIRST = {on: false};
+export const deviceLang = () => { for (const x of navigator.languages || [navigator.language || 'cs']) { const c = x.slice(0, 2).toLowerCase().replace(/^(nb|nn)$/, 'no'); if (LANGS.some(l => l[0] === c)) return c; } return 'en'; };
 export function initI18n() {
  /* staré strojové překlady (worker /tr) pryč */
  try { for (const l of LANGS0) if (localStorage.getItem('mhdgo-i18n-' + l[0]) != null) localStorage.removeItem('mhdgo-i18n-' + l[0]); } catch (_) {}
- let L = MG.store.get('lang', 'cs');
+ let L = MG.store.get('lang', null);
+ if (!L) { if (MG.store.get('v2-tab', null) != null) MG.store.set('lang', L = 'cs'); else { MG.store.set('lang', L = deviceLang()); FIRST.on = true; } }   /* dosavadní uživatelé zůstanou u češtiny */
  if (!LANGS.some(l => l[0] === L)) L = 'cs';
  MG.lang = 'cs';
  if (L && L !== 'cs') { const go = () => setLang(L, true); if (document.body) go(); else document.addEventListener('DOMContentLoaded', go, {once: true}); }

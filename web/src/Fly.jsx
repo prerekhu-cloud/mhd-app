@@ -10,6 +10,7 @@ import {MG, KIND_IC} from './core.js';
 import {Ic, LineBadge} from './ui.jsx';
 import {modelUrl, personId, PERSON_FR} from './models3d.js';
 import {specOf, carFeats} from './screens/Map3D.jsx';
+import {loadTrakce, trakceReady, electricOf, electricPts} from './trakce.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const wrap = d => ((d % 360) + 540) % 360 - 180;
@@ -59,8 +60,8 @@ const vehPx = len => Math.min(145, 52 + 2.3 * len) / len;            /* autobus 
 /* vozidlo úseku: druh, dopravce a město jako u jízdy vozidlem; dlouhé vlaky zkrácené na čelo, jeden vůz a konec */
 function flySpec(s) {
  let sp = null;
- try { sp = specOf({L: s.L, p: s.p, j: s.j}); } catch (_) {}
- if (!sp && s.L && s.L.k !== 'lod' && s.L.k !== 'lan') try { sp = specOf({L: {...s.L, k: 'mhd'}}); } catch (_) {}
+ try { sp = specOf({L: s.L, p: s.p, j: s.j}, null, s.L.k === 'vlak' ? (electricOf(s.p) === true ? true : electricPts(s.P)) : null); } catch (_) {}
+ if (!sp && s.L && s.L.k !== 'vlak' && s.L.k !== 'lod' && s.L.k !== 'lan') try { sp = specOf({L: {...s.L, k: 'mhd'}}); } catch (_) {}
  if (!sp || !sp.secs || !sp.secs.length) return null;
  if (sp.secs.length > 3) { const secs = [sp.secs[0], sp.secs[1], sp.secs[sp.secs.length - 1]]; sp = {...sp, secs, len: secs.reduce((x, c) => x + c.len + c.gap, 0)}; }
  return sp;
@@ -189,7 +190,9 @@ export default function Fly({segs, is3d, get2d, get3d, fit, onClose}) {
    const dtR = Math.min(.1, (now - last) / 1000); last = now;
    const m = mapNow(); if (!m) return;
    if (m !== st.map) { attach(m); setMark(segs[st.i]); }
-   if (is3d && !st.g && st.gTry < 3 && m.getSource && m.getSource('rt')) { st.gTry++; st.g = setup3d(m, segs); if (st.g) setMark(segs[st.i]); else st.gTry = 3; }
+   /* vlaky: nejdřív vědět, kde jsou dráty (elektrický, nebo dieselový model) */
+   if (is3d && st.wires == null) { const tr = segs.some(s => s.L && s.L.k === 'vlak'); st.wires = !tr || trakceReady(); if (tr && !st.wires) loadTrakce().catch(() => {}).then(() => { st.wires = true; }); }
+   if (is3d && st.wires && !st.g && st.gTry < 3 && m.getSource && m.getSource('rt')) { st.gTry++; st.g = setup3d(m, segs); if (st.g) setMark(segs[st.i]); else st.gTry = 3; }
    if (st.done) { if (st.g && !st.endPosed) { st.endPosed = true; const sl = segs[segs.length - 1]; show3(m, sl, 1, dtR, false); } return; }
    let s = segs[st.i];
    if (st.need) { st.need = false; setMark(s); moveTo(s, posAt(s, st.t / s.dur), now); setHud(h => ({...h, i: st.i})); }

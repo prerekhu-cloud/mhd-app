@@ -1,5 +1,6 @@
 /* sdílení cesty: odkaz přímo do mhdGO, který u příjemce otevře stejné spojení s živým zpožděním.
    V odkazu cesty jsou jen zastávky a spoje; odkaz hledání nese odkud a kam (Moje poloha jako adresa). */
+import {brandA} from './i18n.js';
 import {MG, D, C} from './core.js';
 import {msOf} from './alerts.js';
 
@@ -43,7 +44,7 @@ const dayTxt = (ymd, t) => ymd === C.clk().ymd && t < 1440 ? '' : ' ' + new Date
 const baseUrl = () => /^https?:$/.test(location.protocol) && !/claude|localhost|127\.0\.0\.1/.test(location.host) ? location.origin + location.pathname.replace(/[^/]*$/, '') : APP;
 async function send(text, url, done) {
  try {
-  if (navigator.share) await navigator.share({title: 'mhdGO', text, url});
+  if (navigator.share) await navigator.share({title: brandA() + 'GO', text, url});
   else { await navigator.clipboard.writeText(text + ' ' + url); MG.toast && MG.toast(done, 3000); }
  } catch (e) { if (e && e.name !== 'AbortError') { try { await navigator.clipboard.writeText(text + ' ' + url); MG.toast && MG.toast(done, 3000); } catch (_) {} } }
 }

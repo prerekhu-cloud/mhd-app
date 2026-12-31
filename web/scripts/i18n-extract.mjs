@@ -62,6 +62,8 @@ for (const f of FILES) {
  let ast; try { ast = parse(code, {sourceType: 'module', plugins: ['jsx'], errorRecovery: true}); } catch (e) { console.warn('i18n: přeskočeno', path.relative(root, f), e.message); continue; }
  visit(ast.program, null);
 }
+/* slova bez diakritiky, která obecná pravidla nepoznají (počasí, podtitul načítací obrazovky z index.html) */
+for (const s of ['jasno', 'skoro jasno', 'polojasno', 'mlha', 'spojení a více']) out.add(s);
 const list = [...out].sort();
 fs.mkdirSync(path.join(root, 'web/src/i18n'), {recursive: true});
 const dst = path.join(root, 'web/src/i18n/src.json'), json = JSON.stringify(list);

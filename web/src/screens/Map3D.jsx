@@ -46,7 +46,7 @@ const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-moti
    od přiblížení 14,5, při menším přiblížení trochu zvětšené; stojí na trase spoje a jsou natočené podle ní */
 export const MZ = 14.5, ROT0 = 180;   /* model má předek na +Z = na jih; natočení roste po směru hodin */
 export const hasModel = (L) => !!vehicleSpec(L);
-export const specOf = (it) => it && it.L ? vehicleSpec(it.L, it.p, it.j, it.live) : null;
+export const specOf = (it, pos, el) => it && it.L ? vehicleSpec(it.L, it.p, it.j, it.live, pos, el) : null;
 const R2D = 180 / Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /* články a vozy jako samostatné prvky vrstvy modelů: každý stojí na trase ve své vzdálenosti a je natočený
    podle trasy v tom místě – kloubová vozidla, tramvaje a vlaky se tak v zatáčkách lomí jako skutečné.
@@ -202,7 +202,7 @@ export default function Map3D({center, zoom, data, showVeh, lines, onVeh, onStop
    /* plynulý pohyb (motion.js); 3D navíc: model vozidla a u trolejbusu sběrače – zvednou / stáhnou se jen
       v zastávce podle úseku, který následuje */
    const poles = (o, now) => {
-    const it = o.it, g = o.g; o.spec = specOf(it);
+    const it = o.it, g = o.g; o.spec = specOf(it, o.lat != null ? [o.lat, o.lon] : null);
     if (!o.spec || !o.spec.poles) return;
     if (!o.raw && g && o.s != null) {
      const k = stopIdx(g, o.s), atStop = (it.pos && it.pos.at) || (Math.abs(o.s - stopD(g, k)) < 30 && (o.vd || 0) < 1);

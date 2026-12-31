@@ -11,7 +11,7 @@ import {useNav} from '../App.jsx';
 import TextType from '../bits/TextType.jsx';
 import {t} from '../i18n.js';
 
-const NAVRHY = ['Jak se dostanu domů?', 'Co mi jede z nejbližší zastávky?', 'Stihnu přestup, když má spoj zpoždění?', 'Budu dnes potřebovat deštník?', 'Jak daleko je to pěšky na zastávku?'];
+const NAVRHY = ['Jak se dostanu domů?', 'Co mi jede z nejbližší zastávky?', 'Budu dnes potřebovat deštník?'];
 const ACT = {conn: ['fa-route', 'Spojení'], deps: ['fa-clock', 'Odjezdy'], walk: ['fa-person-walking', 'Trasa pěšky'], wx: ['fa-cloud-sun', 'Počasí']};
 
 function Acts({acts}) {
@@ -154,7 +154,7 @@ export default function Advisor({q}) {
  /* posouvá se jen seznam zpráv (stránka stojí); na nízké obrazovce bez zámku celé okno */
  const toEnd = (smooth) => { const el = logRef.current; if (!el) return; if (el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflowY !== 'visible') el.scrollTo({top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto'}); else window.scrollTo({top: document.body.scrollHeight, behavior: smooth ? 'smooth' : 'auto'}); };
  useEffect(() => { if (AI.log.length) toEnd(true); }, [AI.log.length, AI.log.length && AI.log[AI.log.length - 1].t]);
- useEffect(() => { requestAnimationFrame(() => toEnd(false)); }, []);
+ useEffect(() => { if (AI.log.length) requestAnimationFrame(() => toEnd(false)); }, []);   /* prázdný úvod zůstává nahoře, ať je vidět pan Linka */
  /* odpověď nahlas: když je zapnuté čtení, nebo když se uživatel ptal hlasem */
  const last = AI.log[AI.log.length - 1];
  useEffect(() => {
@@ -184,8 +184,7 @@ export default function Advisor({q}) {
    {empty ? <div className="lk-hello lk-scroll" ref={logRef} data-lenis-prevent>
     <span ref={mascot} className="lk-big lk-face" role="img" aria-label="Pan Linka"><img src={LINKA_IMG} alt="" /></span>
     <TextType key={MG.lang} as="h2" className="lk-hi notranslate" text={[t('Dobrý den, jsem pan Linka!')]} loop={false} typingSpeed={50} showCursor cursorCharacter="▍" />
-    <p>Poradím se spojením, zpožděním, cestou pěšky na zastávku i počasím – kdekoli v Česku.</p>
-    <p className="mut">Vidím jízdní řády celé ČR, živé polohy vozidel, vaše Moje místa a počasí. Časy vždy ověřte v odjezdech.{canListen() ? ' Ptát se můžete i hlasem.' : ''}</p>
+    <p>Poradím se spojením, zpožděním i počasím.</p>
     {off ? null : !ready ? <div className="card lk-off"><p><Ic n="fa-plug-circle-xmark" /> Pan Linka se teď nemůže připojit. Zkuste to prosím za chvíli.</p><button className="btn sm" onClick={() => { setReady(null); setTries(x => x + 1); }}><Ic n="fa-rotate" /> Zkusit znovu</button></div>
      : <>{canLive() ? <button className="btn pink lk-golive" onClick={() => setLive(true)}><Ic n="fa-headset" /> Mluvit s panem Linkou živě</button> : null}
       <div className="lk-sug">{NAVRHY.map(s => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div></>}

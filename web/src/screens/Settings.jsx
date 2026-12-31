@@ -45,6 +45,10 @@ const HELP = [
  ['fa-tower-broadcast', 'Živé zpoždění', 'Zelená znamená včas, oranžová a červená zpoždění. „asi“ označuje zpoždění odhadnuté z polohy vozidla, „plán“ znamená, že o spoji nemáme živá data a počítá se s jízdním řádem.'],
  ['fa-wand-magic-sparkles', 'Pan Linka', 'Rádce odpovídá podle jízdních řádů, živých dat a počasí a pod odpovědí nabídne tlačítka (spojení, odjezdy, trasa). Důležité časy si raději ověřte v odjezdech.']
 ];
+/* další aplikace autora; 3D mapa zatím na současné adrese */
+const MORE = [
+ ['OpavaGO', 'MHD v Opavě', 'https://opavago.vercel.app', 'fa-bus-simple'],
+ ['OpavaGO 3D', '3D mapa Opavy', 'https://prerekhu-cloud.github.io/Mhd/opavago/', 'fa-cube']];
 const MB = b => (b / 1e6 < 10 ? (b / 1e6).toFixed(1).replace('.', ',') : Math.round(b / 1e6)) + ' MB';
 const dmy = ymd => ymd.split('-').reverse().map(Number).join('. ');
 
@@ -135,6 +139,8 @@ export default function Settings({help}) {
   {!help ? <DeviceCard /> : null}
   <div className="sec-t">{help ? 'Jak na to' : 'Návod'}</div>
   {HELP.map(([ic, t, d]) => <div key={t} className="card help"><Ic n={ic} /><div><b>{t}</b><p>{d}</p></div></div>)}
+  <div className="sec-t">Další od PŘ</div>
+  <div className="card more-pr">{MORE.map(([n, d, h, ic]) => <a key={h} className="set-row" href={h} target="_blank" rel="noopener"><span><b className="notranslate">{n}</b><small>{d}</small></span><Ic n={ic} /></a>)}</div>
   <div className="sec-t">O aplikaci</div>
   <div className="card about">
    <p><Brand /> – spojení a více. Vytvořil PŘ, s využitím AI.</p>

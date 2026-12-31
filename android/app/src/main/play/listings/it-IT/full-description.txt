@@ -1,0 +1,32 @@
+youGO è un’app indipendente. Non è un’app di governi, ministeri, regioni, comuni o aziende di trasporto e non rappresenta alcuna autorità. Le fonti ufficiali dei dati sono indicate sotto.
+
+Guida al trasporto pubblico di tutta la Repubblica Ceca, con viaggi verso altri Paesi europei: partenze dalle fermate vicine, ricerca con cambi, ritardi dove disponibili, veicoli in tempo reale su mappe 2D e 3D, avvisi di viaggio, widget, app Wear OS e orari offline. Senza pubblicità né tracciamento.
+
+Il consulente IA Signor Linea risponde a domande sui viaggi. Le risposte sono generate dall’IA, possono contenere errori e si possono segnalare.
+
+FONTI DEI DATI
+• CIS JŘ: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy (CZ): https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+• Transitous: https://transitous.org/sources/
+• Entur (NO): https://entur.no/
+• Powered by TfL Open Data (London): https://tfl.gov.uk/info-for/open-data-users/
+• Swiss public transport: https://transport.opendata.ch/
+• iRail (BE): https://irail.be/
+• DE: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
+• Linz AG (AT): https://www.linzag.at/
+
+© OpenStreetMap, © Mapbox, Open-Meteo.
+
+Dati indicativi; fanno fede le informazioni delle aziende di trasporto. youGO non vende biglietti.

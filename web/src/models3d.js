@@ -46,7 +46,8 @@ const t3x2 = () => [sec('t3', 15.1, .9), sec('t3', 15.1)];
 const emu = (n, len) => Array.from({length: n}, (_, i) => sec(i === 0 || i === n - 1 ? 'head' : 'mid', len || 24, .7));
 const mix = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
 const locoTrain = (n) => [sec('loco', 18.9, .8)].concat(Array.from({length: n}, () => sec('car', 26.4, .8)));
-export function vehicleSpec(L, p, j, live) {
+/* pos = poloha vozidla [lat, lon], el = trakce známá předem (průlet) */
+export function vehicleSpec(L, p, j, live, pos, el0) {
  if (!L) return null;
  const ag = (p && p.a != null && L.a && L.a[p.a] ? [L.a[p.a]] : L.a || []).join(' | ');
  const cityN = String(L.city || '').replace(/,$/, ''), city = CITY[cityN] || '', plate = live && live.plate ? parseInt(live.plate, 10) || 0 : 0;
@@ -56,9 +57,11 @@ export function vehicleSpec(L, p, j, live) {
  if (L.k === 'vlak') {
   const liv = /RegioJet/i.test(ag) ? 'rj' : /arriva/i.test(ag) ? 'arriva' : /Leo Express/i.test(ag) ? 'le' : 'cd';
   const num = String((p && p.n && p.n[j || 0]) || (live && live.num) || ''), cat = String(L.cat || (live && live.cat) || (num && +num < 2000 ? 'R' : ''));
-  const el = ELEC(p, live), dsl = el === false, h = mix(num || String(L.n || '') + String(L.i || ''));
+  const el = el0 != null ? el0 : ELEC(p, pos || (live && isFinite(live.lat) ? [live.lat, live.lon] : null), live && live.num);
+  /* za hranicí o trakci nevíme: dálkové vlaky a příměstské S jsou elektrické, místní vlaky raději bez pantografu */
+  const dsl = el === false || (el == null && !!L.eu && !/^\s*(S\s?\d|S-?Bahn|SC|IC|EC|ICE|TGV|AVE|RJ|NJ|EN|ES|WB|FR|FA|EIP|EIC|TLK|THA|ESD|Eurostar|Lyria|OUI|IR)/i.test(String(L.lab || L.n || ''))), h = mix(num || String(L.n || '') + String(L.i || ''));
   const U = (ps, len, gap) => ps.map(v => sec(v, len, gap == null ? .7 : gap));
-  const longCat = /^(Ex|EC|IC|EN|NJ|rj|RJ|LE|SC)/.test(cat), R = /^(R|RE)\b/.test(cat), Sp = /^Sp\b/.test(cat);
+  const longCat = /^(Ex|EC|IC|EN|NJ|rj|RJ|LE|SC)/.test(cat) || (!!L.eu && /^\s*(IC|EC|ICE|TGV|AVE|RJ|NJ|EN|EIP|EIC|TLK|WB|FR|THA|ESD|Eurostar|OUI)/i.test(String(L.lab || L.n || ''))), R = /^(R|RE)\b/.test(cat), Sp = /^Sp\b/.test(cat);
   /* poloha první zastávky (CityElefant jezdí hlavně kolem Prahy, Brna a Ostravy) */
   let ll = null; try { const D = MGD(), A = D && p && p.s && p.s.length && D.pl.get(p.s[0]); if (A) ll = [A.lat, A.lon]; } catch (_) {}
   const nearC = (la, lo, km) => !!ll && dist(ll[0], ll[1], la, lo) < km * 1000;

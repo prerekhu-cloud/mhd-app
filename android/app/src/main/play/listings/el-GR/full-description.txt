@@ -1,0 +1,32 @@
+Το youGO είναι ανεξάρτητη εφαρμογή. Δεν ανήκει σε κυβέρνηση, υπουργείο, περιφέρεια, δήμο ή μεταφορέα και δεν εκπροσωπεί καμία αρχή. Οι επίσημες πηγές δεδομένων αναφέρονται παρακάτω.
+
+Οδηγός δημόσιων συγκοινωνιών για όλη την Τσεχία, με διαδρομές προς άλλες χώρες της Ευρώπης: αναχωρήσεις από κοντινές στάσεις, αναζήτηση με μετεπιβιβάσεις, καθυστερήσεις όπου υπάρχουν, οχήματα ζωντανά σε χάρτες 2D και 3D, ειδοποιήσεις ταξιδιού, widget, εφαρμογή Wear OS και δρομολόγια εκτός σύνδεσης. Χωρίς διαφημίσεις και παρακολούθηση.
+
+Ο σύμβουλος AI Κύριος Γραμμή απαντά σε ερωτήσεις για διαδρομές. Οι απαντήσεις δημιουργούνται από AI, μπορεί να έχουν λάθη και μπορείτε να τις αναφέρετε.
+
+ΠΗΓΕΣ ΔΕΔΟΜΕΝΩΝ
+• CIS JŘ: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy (CZ): https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+• Transitous: https://transitous.org/sources/
+• Entur (NO): https://entur.no/
+• Powered by TfL Open Data (London): https://tfl.gov.uk/info-for/open-data-users/
+• Swiss public transport: https://transport.opendata.ch/
+• iRail (BE): https://irail.be/
+• DE: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
+• Linz AG (AT): https://www.linzag.at/
+
+© OpenStreetMap, © Mapbox, Open-Meteo.
+
+Τα στοιχεία είναι ενδεικτικά· δεσμευτικές είναι οι πληροφορίες των μεταφορέων. Το youGO δεν πουλά εισιτήρια.

@@ -102,3 +102,13 @@ service worker. Pak nefungují push oznámení, instalace na plochu ani práce o
 3. Otevři `https://mhdgo.pages.dev` v Chrome a dej **⋮ → Přidat na plochu / Instalovat aplikaci**.
 
 Po každé nové verzi stačí v projektu **Create deployment** a nahrát nový `index.html`.
+
+## Hlas pana Linky a zahraniční vyhledávače (mhdgo-linka)
+
+- **Hlas (volitelné):** v ElevenLabs vytvořte API klíč (stačí oprávnění Text to Speech) a uložte ho v Cloudflare
+  u workeru mhdgo-linka: Settings → Variables and Secrets → Add → typ **Secret**, název `ELEVENLABS_API_KEY`.
+  Volitelně `ELEVENLABS_VOICE` (id jiného hlasu), `TTS_IP_LIMIT` (vět na adresu za 10 min, výchozí 60)
+  a `TTS_DAY_CHARS` (přibližný strop znaků za den, výchozí 20000). Kredity čerpají všichni uživatelé dohromady.
+  Bez klíče mluví pan Linka mužským hlasem zařízení. Klíč nikdy nepatří do aplikace ani do repozitáře.
+- **Zahraničí:** `/efa/<oblast>` předává hledání spojení vyhledávačům svazů a zemí (bw, mvv, vgn, vrr, gvh, rlp, vmv, linz).
+  Nic se nenastavuje. Adresy jsou z veřejného seznamu public-transport/transport-apis.

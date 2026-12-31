@@ -60,7 +60,7 @@ const CF_MODEL = '@cf/zai-org/glm-4.7-flash';
 const AI_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
 const AI_TOOLS = new Set(['plan_trip', 'get_departures', 'nearby_stops', 'walking_route', 'get_weather', 'get_ticket_info', 'list_favorites', 'web_search']);
 const SYSTEM_PREFIX = 'Jsi Rádce mhdGO';
-const HITS = new Map(), AUTH_HITS = new Map(), STT_HITS = new Map(), DL_HITS = new Map(); let HOUR = {t: 0, n: 0};
+const HITS = new Map(), AUTH_HITS = new Map(), STT_HITS = new Map(), TTS_HITS = new Map(), EFA_HITS = new Map(), DL_HITS = new Map(); let HOUR = {t: 0, n: 0};
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|android\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com|push\.api\.chromium\.org)$/;
 const enc = new TextEncoder();
 
@@ -78,7 +78,7 @@ export default {
   const p = url.pathname.replace(/\/+$/, '') || '/';
   try {
    if (p === '/' && req.method === 'GET') return new Response('mhdGO – pan Linka (AI rádce), účty a oznámení.\nRádce: ' + (engine === 'claude' ? 'Claude' : engine === 'cloudflare' ? 'Cloudflare Workers AI (' + (env.CF_MODEL || CF_MODEL) + ')' : 'vypnutý – přidej vazbu Workers AI s názvem AI') + '\nÚčty a oznámení: ' + (env.DB ? 'zapnuté' : 'chybí vazba D1 s názvem DB') + '\n', {headers: Object.assign({'Content-Type': 'text/plain; charset=utf-8'}, h)});
-   if (p === '/ai/status' || p === '/status') return json({enabled: on, open, code: on && !open, engine, model: engine === 'cloudflare' ? (env.CF_MODEL || CF_MODEL) : env.AI_MODEL || null, mapbox, accounts: !!env.DB, push: !!env.DB});
+   if (p === '/ai/status' || p === '/status') return json({enabled: on, open, code: on && !open, engine, model: engine === 'cloudflare' ? (env.CF_MODEL || CF_MODEL) : env.AI_MODEL || null, mapbox, accounts: !!env.DB, push: !!env.DB, tts: !!env.ELEVENLABS_API_KEY, efa: true});
    if (p === '/config') return json({mapbox});
 
    /* ---------- AI rádce ---------- */
@@ -104,6 +104,8 @@ export default {
    /* ---------- překlad rozhraní aplikace (jednou za jazyk, uloží se pro všechny) ---------- */
    if (p === '/ai/nahlasit' && req.method === 'POST') return aiReport(req, env, json, fail);
    if (p === '/ai/stt' && req.method === 'POST') return aiStt(req, env, json, fail);
+   if (p === '/ai/tts' && req.method === 'POST') return aiTts(req, env, ctx, h, fail);
+   if (p.startsWith('/efa/') && req.method === 'GET') return efa(p.slice(5), url, req, env, ctx, h, fail);
    if (p === '/tr' && req.method === 'POST') return trPost(req, env, json, fail);
    if (p.startsWith('/tr/') && req.method === 'GET') return trPack(p.slice(4), req, env, ctx, h, fail);
 
@@ -588,6 +590,52 @@ async function aiStt(req, env, json, fail) {
  let r; try { r = await env.AI.run(env.STT_MODEL || '@cf/openai/whisper-large-v3-turbo', input); } catch (e) { return fail(502, 'Přepis řeči se nepodařil.'); }
  const text = String((r && (r.text || (r.transcription_info && r.transcription_info.text))) || '').replace(/\s+/g, ' ').trim().slice(0, 600);
  return json({text});
+}
+/* hlas pana Linky: ElevenLabs s vlastním klíčem (tajná proměnná ELEVENLABS_API_KEY). Bez klíče aplikace mluví
+   mužským hlasem telefonu. ELEVENLABS_VOICE = id jiného hlasu, TTS_IP_LIMIT = vět na adresu za 10 min,
+   TTS_DAY_CHARS = přibližný strop znaků za den (počítá se zvlášť v každé instanci workeru). Stejná věta se bere z mezipaměti. */
+const TTS_FLASH = new Set('en de pl es it fr pt hr sk cs uk ru bg ro el fi sv da no hu nl tr'.split(' '));
+let TTS_DAY = {d: '', n: 0};
+async function aiTts(req, env, ctx, h, fail) {
+ if (!env.ELEVENLABS_API_KEY) return fail(501, 'Hlas není nastavený (chybí ELEVENLABS_API_KEY).');
+ let b; try { b = JSON.parse(await req.text()); } catch (_) { return fail(400, 'Špatný požadavek.'); }
+ const text = String(b.text || '').replace(/\s+/g, ' ').trim(), lang = String(b.lang || 'cs').slice(0, 2).toLowerCase();
+ if (!text || text.length > 600) return fail(400, 'Text chybí nebo je delší než 600 znaků.');
+ const voice = /^[A-Za-z0-9]{10,40}$/.test(env.ELEVENLABS_VOICE || '') ? env.ELEVENLABS_VOICE : 'JBFqnCBsd6RMkjVDRYzb';
+ const model = TTS_FLASH.has(lang) ? 'eleven_flash_v2_5' : 'eleven_v3';
+ const dig = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode([voice, model, lang, text].join('|'))))].map(x => x.toString(16).padStart(2, '0')).join('');
+ const ck = new Request('https://tts.mhdgo/' + dig), cache = typeof caches !== 'undefined' && caches.default;
+ const out = (body, hit) => new Response(body, {headers: Object.assign({'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=86400', 'X-Cache': hit}, h)});
+ if (cache) { const c = await cache.match(ck); if (c) return out(c.body, 'HIT'); }
+ const lim = limit(TTS_HITS, req, +env.TTS_IP_LIMIT || 60, false, env); if (lim) return fail(429, lim);
+ const day = new Date().toISOString().slice(0, 10); if (TTS_DAY.d !== day) TTS_DAY = {d: day, n: 0};
+ if (TTS_DAY.n + text.length > (+env.TTS_DAY_CHARS || 20000)) return fail(429, 'Dnešní limit hlasu je vyčerpaný.');
+ TTS_DAY.n += text.length;
+ const body = {text, model_id: model}; if (model === 'eleven_flash_v2_5') body.language_code = lang;
+ const r = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + voice + '?output_format=mp3_44100_64', {method: 'POST', headers: {'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+ if (!r.ok) return fail(502, 'Hlas teď nefunguje (' + r.status + ').');
+ const buf = await r.arrayBuffer();
+ if (cache) ctx.waitUntil(cache.put(ck, new Response(buf, {headers: {'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=2592000'}})));
+ return out(buf, 'MISS');
+}
+/* vyhledávače spojení dopravních svazů a zemí (EFA). Jen pevný seznam adres a jen hledání spojení;
+   odpověď se 60 s drží v mezipaměti, ať se svazy zbytečně nezatěžují. */
+const EFA = {mvv: 'https://efa.mvv-muenchen.de/ng/', vgn: 'https://efa.vgn.de/vgn/', vrr: 'https://efa.vrr.de/standard/', bw: 'https://www.efa-bw.de/nvbw3L/', gvh: 'https://app.efa.de/mdv_server/app_gvh/', rlp: 'https://mandanten.vrn.de/takt2/', vmv: 'https://fahrplanauskunft-mv.de/vmv3/', linz: 'https://www.linzag.at/linz2/'};
+async function efa(reg, url, req, env, ctx, h, fail) {
+ const base = Object.hasOwn(EFA, reg) && EFA[reg], q = url.searchParams, co = k => /^-?\d{1,2}\.\d{1,6}:\d{2}\.\d{1,6}$/.test(q.get(k) || '') ? q.get(k) : null;
+ if (!base) return fail(404, 'Neznámá oblast.');
+ const from = co('from'), to = co('to'), date = q.get('date') || '', time = q.get('time') || '';
+ if (!from || !to || !/^\d{8}$/.test(date) || !/^\d{4}$/.test(time)) return fail(400, 'Špatný požadavek.');
+ const u = base + 'XML_TRIP_REQUEST2?' + new URLSearchParams({outputFormat: 'rapidJSON', version: '10.4.18.18', language: 'de', coordOutputFormat: 'WGS84[dd.ddddd]', type_origin: 'coord', name_origin: from + ':WGS84[dd.ddddd]', type_destination: 'coord', name_destination: to + ':WGS84[dd.ddddd]',
+  itdDate: date, itdTime: time, itdTripDateTimeDepArr: 'dep', calcNumberOfTrips: '6', useRealtime: '1', locationServerActive: '1'});
+ const ck = new Request(u), cache = typeof caches !== 'undefined' && caches.default, H = Object.assign({'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60'}, h);
+ if (cache) { const c = await cache.match(ck); if (c) return new Response(c.body, {headers: H}); }
+ const lim = limit(EFA_HITS, req, 60, false, env); if (lim) return fail(429, lim);
+ const ctl = new AbortController(), to_ = setTimeout(() => ctl.abort(), 12000); let t = '';
+ try { const r = await fetch(u, {signal: ctl.signal, headers: {'User-Agent': 'mhdgo-worker/1.0', Accept: 'application/json'}}); if (!r.ok) return fail(502, reg + ' HTTP ' + r.status); t = await r.text(); JSON.parse(t); }
+ catch (_) { return fail(502, 'Zdroj ' + reg + ' neodpovídá.'); } finally { clearTimeout(to_); }
+ if (cache) ctx.waitUntil(cache.put(ck, new Response(t, {headers: {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60'}})));
+ return new Response(t, {headers: H});
 }
 async function pushApi(p, req, env, ctx, json, fail, url) {
  if (p === '/push/klic') { const v = await vapid(env); return json({klic: v.pub}); }

@@ -47,7 +47,7 @@ export function pragueISO(ymd, m) {
 
 /* druh dopravy MOTIS → druh v aplikaci (ikony, barvy) */
 const KIND = {SUBWAY: 'metro', TRAM: 'tram', BUS: 'mhd', COACH: 'mezi', FERRY: 'lod', AERIAL_LIFT: 'lan', FUNICULAR: 'lan', CABLE_CAR: 'tram', AIRPLANE: 'mezi', ODM: 'regio'};
-export const kindOf = (mode, rt) => rt === 11 || (rt >= 800 && rt < 900) ? 'trol' : KIND[mode] || (/RAIL|TRAIN|SUBURBAN|METRO_RAIL/.test(mode || '') ? 'vlak' : 'regio');
+export const kindOf = (mode, rt) => rt === 11 || (rt >= 800 && rt < 900) ? 'trol' : KIND[mode] || (/RAIL|TRAIN|SUBURBAN|LONG_DISTANCE/.test(mode || '') || rt === 2 || (rt >= 100 && rt < 200) ? 'vlak' : 'regio');
 /* odznak linky ve stejném tvaru jako české linky (LineBadge) */
 export function lineOf(x) {
  const k = kindOf(x.mode, x.routeType), lab = (x.routeShortName || x.displayName || x.tripShortName || x.routeLongName || '').trim() || '?';
@@ -122,7 +122,7 @@ export async function euShift(it, li, dir) {
  return reIt(it, legs);
 }
 /* časy celého spojení po změně jízdy: pěší úseky se posunou k sousedním jízdám */
-function reIt(it, legs) {
+export function reIt(it, legs) {
  legs = legs.map(x => ({...x}));
  for (let k = 0; k < legs.length; k++) {
   const x = legs[k]; if (!x.walk) continue;

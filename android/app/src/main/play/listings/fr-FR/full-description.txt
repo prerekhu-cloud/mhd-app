@@ -1,0 +1,32 @@
+youGO est une application indépendante. Elle n’émane d’aucun gouvernement, ministère, région, ville ni transporteur et ne représente aucune autorité. Les sources officielles des données sont indiquées ci-dessous.
+
+Guide des transports publics de toute la République tchèque, avec des trajets vers d’autres pays d’Europe : départs des arrêts proches, recherche avec correspondances, retards lorsqu’ils sont disponibles, véhicules en direct sur cartes 2D et 3D, alertes de voyage, widgets, application Wear OS et horaires hors ligne. Sans publicité ni suivi.
+
+Le conseiller IA Monsieur Ligne répond aux questions sur les trajets. Ses réponses sont générées par une IA, peuvent contenir des erreurs et être signalées.
+
+SOURCES DES DONNÉES
+• CIS JŘ: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy (CZ): https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+• Transitous: https://transitous.org/sources/
+• Entur (NO): https://entur.no/
+• Powered by TfL Open Data (London): https://tfl.gov.uk/info-for/open-data-users/
+• Swiss public transport: https://transport.opendata.ch/
+• iRail (BE): https://irail.be/
+• DE: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
+• Linz AG (AT): https://www.linzag.at/
+
+© OpenStreetMap, © Mapbox, Open-Meteo.
+
+Informations indicatives ; seules celles des transporteurs font foi. youGO ne vend pas de billets.

@@ -1,4 +1,5 @@
 /* mhdGO 2 – drobné společné komponenty */
+import {brandA} from './i18n.js';
 import React, {useEffect, useRef, useState, useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {gsap} from 'gsap';
@@ -46,7 +47,7 @@ export function DelayPill({x, plan}) {
 
 /* záhlaví podstránky (jako v OpavaGO: nadpis, nad ním drobný štítek, vpravo akce a křížek) */
 /* název aplikace ve stylu loga: tenké „mhd“, tučné „GO“ */
-export const Brand = () => <span className="brandtx"><span className="bt-a">mhd</span><span className="bt-b">GO</span></span>;
+export const Brand = () => <span className="brandtx"><span className="bt-a">{brandA()}</span><span className="bt-b">GO</span></span>;
 export function PageHead({eyebrow, title, icon, onClose, actions, sub}) {
  return <div className="phead">
   {icon ? <span className="phead-ic">{icon}</span> : null}

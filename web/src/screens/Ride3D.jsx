@@ -3,6 +3,7 @@
    Panel: příští zastávka, vzdálenost, průběh a seznam zastávek. Zvuk: motor / pohon podle druhu vozidla (engine.js).
    Trolejbus zvedá / stahuje sběrače v zastávce podle úseku, který následuje (pod trolejí / na baterie). Kloubová vozidla, tramvaje a vlaky se v zatáčkách lomí. */
 import React, {useEffect, useRef, useState} from 'react';
+import {loadTrakce, electricOf, electricPts} from '../trakce.js';
 import {MG, D, fmtDist, shortName} from '../core.js';
 import {Ic, LineBadge} from '../ui.jsx';
 import {rideGeometry} from '../routes.js';
@@ -65,12 +66,13 @@ export default function Ride3D({it, getMap, ctl, trim, setRoute, onEnd, onOther}
    const stops = gm.stops.map(s => ({...s, dist: T.cd[clamp(s.x, 0, T.cd.length - 1)]}));
    for (let i = 1; i < stops.length; i++) if (stops[i].dist < stops[i - 1].dist) stops[i].dist = stops[i - 1].dist;
    if (trol) loadWires().catch(() => {});
+   if (L_ && L_.k === 'vlak') await loadTrakce().catch(() => {});   /* elektrický, nebo dieselový model */
    /* počkat na 3D mapu (po přepnutí z 2D se teprve načítá) */
    for (let k = 0; alive && k < 200; k++) { m = getMap(); if (m && m.getSource && m.getSource('vr')) break; m = null; await new Promise(ok => setTimeout(ok, 150)); }
    if (!alive) return; if (!m) throw Error('3D mapa se nenačetla.');
    const d0 = startDist(T, stops, it), p0 = pointAt(T, d0), pa = pointAt(T, d0 - 8), pb = pointAt(T, d0 + 12), hd0 = MG.bearing(pa[0], pa[1], pb[0], pb[1]);
    const r = R.current = {T, stops, d: d0, next: nextIdx(stops, d0), mult: 1, paused: false, follow: true, yaw: 0, pitch: RIDE_VIEW.pitch, zoom: RIDE_VIEW.zoom, sb: hd0,
-    dwell: 0, done: false, sound: false, up: true, upK: null, hold: performance.now() + 1700, t: 0, lastTrim: 0, pos: p0, spec: specOf(it), v: it.pos && it.pos.at ? 0 : RIDE_V * .7, ch: hd0};
+    dwell: 0, done: false, sound: false, up: true, upK: null, hold: performance.now() + 1700, t: 0, lastTrim: 0, pos: p0, spec: specOf(it, null, L_ && L_.k === 'vlak' ? (electricOf(p) === true ? true : electricPts(gm.pts)) : null), v: it.pos && it.pos.at ? 0 : RIDE_V * .7, ch: hd0};
    /* sběrače pro úsek od zastávky i: podle trolejí na celém úseku (mění se jen v zastávce) */
    r.segUp = (i) => { if (!trol) return; const a = stops[Math.max(0, i)], b = stops[Math.min(stops.length - 1, i + 1)]; if (!a || !b || b.dist <= a.dist) return;
     const u = segUnderWire(d => pointAt(r.T, d), a.dist, b.dist); if (u != null) { r.up = u; r.upK = i; } };

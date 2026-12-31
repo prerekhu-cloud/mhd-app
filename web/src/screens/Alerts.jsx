@@ -40,7 +40,7 @@ export function AlertSheet({R, c, eu, onClose}) {
  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
  const save = async () => {
   setBusy(true); setErr('');
-  try { MG.store.set('al-lead', lead); MG.store.set('al-exit', exit); const a = eu ? await ALERTS.setEu(eu.it, eu.from, eu.to, {lead, exit}) : await ALERTS.set(R, c, {lead, exit}); MG.toast && MG.toast(a && a.srv ? 'Upozornění zapnuto – přijde i při zavřené aplikaci' : (a && a.why ? MG.tf('Upozornění zapnuto (server oznámení: {0})', a.why) : 'Upozornění zapnuto'), a && a.srv ? 2600 : 6000); onClose(); }
+  try { MG.store.set('al-lead', lead); MG.store.set('al-exit', exit); const a = eu ? await ALERTS.setEu(eu.it, eu.from, eu.to, {lead, exit}) : await ALERTS.set(R, c, {lead, exit}); MG.toast && MG.toast(a && a.srv ? 'Upozornění zapnuto' : (a && a.why ? MG.tf('Upozornění zapnuto (server oznámení: {0})', a.why) : 'Upozornění zapnuto'), a && a.srv ? 2600 : 6000); onClose(); }
   catch (e) { setErr(String(e.message || e)); }
   setBusy(false);
  };
@@ -75,7 +75,7 @@ export default function Alerts() {
       <button className="ib sm" aria-label="Zrušit upozornění" title="Zrušit" onClick={() => ALERTS.remove(a.id)}><Ic n="fa-xmark" /></button></div>
      <div className="al-legs">{a.legs.map((g, i) => <div key={i}><span className={'ln' + (g.kind === 'Vlak' ? ' train' : '')} style={{'--lc': g.c || 'var(--acc)', '--lt': g.tc || 'var(--acc-ink)'}}>{g.kind === 'Vlak' ? g.line : g.kind + ' ' + g.line}</span><span><b>{hmOf(g.dep)}</b> {g.from} → <b>{hmOf(g.arr)}</b> {g.to}</span></div>)}</div>
      <div className="al-meta"><span><Ic n="fa-calendar" s="regular" /> {dayOf(g0.dep)}</span><span><Ic n="fa-bell" s="regular" /> {leadTxt(a.lead)}</span>{a.exit ? <span><Ic n="fa-person-walking-arrow-right" /> i výstup</span> : null}
-      {a.srv ? <span><Ic n="fa-cloud" /> i při zavřené aplikaci</span> : null}{a.ntfy ? <span><Ic n="fa-tower-broadcast" /> ntfy</span> : null}</div>
+      {a.ntfy ? <span><Ic n="fa-tower-broadcast" /> ntfy</span> : null}</div>
      <span className="mut" style={{fontSize: 12.5}}>{a.from} → {a.to} · příjezd {hmOf(gN.arr)}</span>
     </div>;
    })}</div>}
@@ -84,7 +84,7 @@ export default function Alerts() {
    <div className="set-row"><span><b>Povolení</b><small>{perm === 'granted' ? 'povoleno' : perm === 'denied' ? 'zakázáno – povolte v nastavení prohlížeče u tohoto webu' : perm === 'unsupported' ? 'tento prohlížeč oznámení neumí' : 'zatím nepovoleno'}</small></span>
     {perm === 'default' ? <button className="btn sm" onClick={async () => { if (nativeAlerts()) nativeNotifAsk(); else setPerm(await Notification.requestPermission()); }}>Povolit</button> : null}</div>
    <NativeRows />
-   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'later' ? 'Odesláno. Druhé oznámení přijde za minutu, zatím zkuste aplikaci zavřít.' : k.k === 'push' ? 'Odesláno přes server – přijde i při zavřené aplikaci.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(notifPerm()); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
+   <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'later' ? 'Odesláno. Druhé oznámení přijde za minutu, zatím zkuste aplikaci zavřít.' : k.k === 'push' ? 'Odesláno.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(notifPerm()); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
   </div>
   <NtfyCard />
  </div>;

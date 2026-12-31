@@ -1,0 +1,32 @@
+A youGO független alkalmazás. Nem állam, minisztérium, régió, város vagy közlekedési társaság alkalmazása, és semmilyen hatóságot nem képvisel. A hivatalos adatforrások lent találhatók.
+
+Tömegközlekedési útikalauz egész Csehországhoz, útvonalakkal más európai országokba: indulások a közeli megállókból, útvonalkeresés átszállásokkal, késések, ahol elérhetők, járművek élőben 2D-s és 3D-s térképen, utazási értesítések, widgetek, Wear OS-alkalmazás és offline menetrendek. Reklám és követés nélkül.
+
+Az MI-tanácsadó Vonal úr útvonalakkal kapcsolatos kérdésekre válaszol. A válaszokat mesterséges intelligencia készíti, hibásak lehetnek, és bejelenthetők.
+
+ADATFORRÁSOK
+• CIS JŘ: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy (CZ): https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+• Transitous: https://transitous.org/sources/
+• Entur (NO): https://entur.no/
+• Powered by TfL Open Data (London): https://tfl.gov.uk/info-for/open-data-users/
+• Swiss public transport: https://transport.opendata.ch/
+• iRail (BE): https://irail.be/
+• DE: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
+• Linz AG (AT): https://www.linzag.at/
+
+© OpenStreetMap, © Mapbox, Open-Meteo.
+
+Az adatok tájékoztató jellegűek, a szolgáltatók információi a mérvadók. A youGO nem árul jegyeket.

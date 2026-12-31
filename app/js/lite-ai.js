@@ -66,7 +66,7 @@
    try {
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
     const r = await fetch(b + 'ai/status', {cache: 'no-store', signal: ac.signal}); clearTimeout(tm);
-    const j = await r.json(), st = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model, engine: j && j.engine, base: b};
+    const j = await r.json(), st = {enabled: !!j && j.enabled === true, open: !!j && j.open === true, model: j && j.model, engine: j && j.engine, tts: !!j && j.tts === true, base: b};
     if (j && j.mapbox && /^pk\./.test(j.mapbox) && !MG.cfg.MAPBOX) { MG.cfg.MAPBOX = j.mapbox; MG.emit && MG.emit('mapbox'); }
     if (st.enabled && (st.open || AI.cfg.code)) { AI.base = b; return AI.status = st; }
     if (!first) first = st;
@@ -209,7 +209,7 @@
  AI.workerStatus = workerStatus; AI.ready = () => ready(); AI.saveCfg = () => saveCfg(); AI.MODELS = MODELS;
 
  /* ---------- výzva a kontext ---------- */
- const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Jmenuješ se pan Linka (maskot aplikace, zdvořilý pán v čepici průvodčího); když se představuješ, jsi pan Linka a uživateli vykáš. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
+ const SYSTEM = 'Jsi Rádce mhdGO – přátelský a věcný průvodce veřejnou dopravou v Česku uvnitř aplikace mhdGO. Jmenuješ se pan Linka (maskot aplikace, zdvořilý pán v čepici průvodčího); když se představuješ, jsi pan Linka a uživateli vykáš. „Pan Linka“ (i přeložené, např. Herr Linie, Mr Line) je JEN tvoje jméno: uživatele jím nikdy neoslovuj a nezačínej jím odpověď. Jméno uživatele neznáš, oslovení proto vynech. Odpovídáš česky, stručně a prakticky, protože uživatel čte na mobilu: krátké odstavce nebo odrážky, časy jako 14:05, tučně jen to podstatné (čas odjezdu, linka).\n\n' +
   'Zásady:\n' +
   '- Odjezdy, spojení, zpoždění, pěší trasy a počasí nikdy nevymýšlej – zjisti je nástroji. Když nástroj nic nenajde nebo selže, řekni to a navrhni, co dál.\n' +
   '- Dobu chůze (na zastávku, při přestupu i do cíle) uváděj přesně tak, jak ji vrátil nástroj (minutes, walk_min), nepřepočítávej ji ani neodhaduj – aplikace ukazuje stejná čísla.\n' +
@@ -223,6 +223,9 @@
   '- Když chybí podstatná informace (odkud, kam), zeptej se jednou krátkou otázkou.\n' +
   '- Na otázky mimo cestování, dopravu a počasí odpověz krátce a nabídni pomoc s cestou.\n' +
   '- Nepiš interní identifikátory ani JSON. Odkazy piš jako markdown [text](url).';
+ /* pojistka: slabší model někdy uživatele osloví svým jménem („Herr Linie, die nächste Fahrt…“) – oslovení na začátku řádku pryč */
+ const VOC = /^((?:(?:dobrý den|guten tag|hello|bonjour|hola|buongiorno)[ ,]+)?(?:pan[ei]? link[ao]|pán linka|mr\.? line|herr linie|pan(?:ie)? lini[ao]|monsieur ligne|señor l[ií]nea|signor linea|senhor linha|meneer lijn|vonal úr|domnul linie|gospodin(?:e)? linij[ao]|gospod linija|hr\.? linje|herr linje|herra linja|härra liin|ponas linija|līnijas kungs|zoti linjë|bay hat|senyor línia|señor liña|κύριε? γραμμή|κύριος γραμμή|господине? лини[яй]о?|господинот линија|господине линија|пан(?:е)? ліні[яє]))\s*[,!:–]\s*(\p{L})/gimu;
+ const noVocative = AI.noVocative = s => s.replace(VOC, (m, a, c) => c.toUpperCase());
  async function contextText() {
   const p = MG.pragueParts(MG.now()), out = [];
   out.push('Dnes je ' + MG.dowName(p.ymd) + ' ' + p.d + '. ' + p.mo + '. ' + p.y + ', ' + MG.pad(p.h) + ':' + MG.pad(p.mi) + ' (Praha).');
@@ -236,7 +239,7 @@
   if (cx.conn && cx.conn.from && cx.conn.to) out.push('Naposledy hledal spojení ' + cx.conn.from.name + ' → ' + cx.conn.to.name + '.');
   const F = A.favs(); out.push(F.length ? 'Moje místa: ' + F.map(f => f.label + (f.name && f.name !== f.label ? ' (' + f.name + ')' : '')).join('; ') + '.' : 'Moje místa: zatím žádná.');
   if (MG.lang && MG.lang !== 'cs') out.push('Uživatel má aplikaci v jazyce ' + (MG.langName ? MG.langName(MG.lang) : MG.lang) + ' (' + MG.lang + '). Odpovídej výhradně v tomto jazyce, přirozeně a stručně jako rodilý mluvčí (stejný formát jednoho řádku na spojení); názvy zastávek, linek a obcí ponech v češtině.' +
-   (MG.tf && MG.tf('Pan Linka') !== 'Pan Linka' ? ' V tomto jazyce se jmenuješ „' + MG.tf('Pan Linka') + '“ – tak se představuj a tak o sobě mluv (ne pan Linka).' : ''));
+   (MG.tf && MG.tf('Pan Linka') !== 'Pan Linka' ? ' V tomto jazyce se jmenuješ „' + MG.tf('Pan Linka') + '“ – je to jen tvoje jméno (ne pan Linka), uživatele jím neoslovuj. Aplikace se v tomto jazyce jmenuje ' + (MG.lang === 'sk' ? 'mhdGO' : 'youGO') + '.' : ''));
   if (D.core) out.push('Jízdní řády v aplikaci platí ' + D.core.d0 + ' až ' + MG.ymdAdd(D.core.d0, D.core.nd - 1) + '.');
   /* živý hlasový rozhovor: odpověď se čte nahlas hned, jak vzniká */
   if (AI.live) out.push('Uživatel s tebou teď mluví hlasem v živém rozhovoru a odpověď uslyší, ne přečte: odpovídej krátce (nejvýš 2–3 krátké věty), přirozeně jako v hovoru, bez odrážek, tabulek, odkazů a markdownu; časy piš jako 14:05. Když potřebuješ upřesnit (odkud, kam), zeptej se jednou krátkou otázkou.');
@@ -269,7 +272,7 @@
    for (let guard = 0; guard < 12; guard++) {
     const stream = AI.stream = cl.beta.messages.stream(params());
     const base = bot.t;
-    stream.on('text', d => { bot.t += d; bot.st = ''; paintBot(bot); });
+    stream.on('text', d => { bot.t = noVocative(bot.t + d); bot.st = ''; paintBot(bot); });
     stream.on('streamEvent', ev => { if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'server_tool_use') { bot.st = 'Hledám na oficiálních webech…'; paintBot(bot); } });
     let msg;
     try { msg = await stream.finalMessage(); jsonRetries = 0; }

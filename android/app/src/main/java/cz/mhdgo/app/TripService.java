@@ -48,7 +48,7 @@ public class TripService extends Service {
         for (Trip t : Trips.all(this)) if (t.end() <= now) Trips.tick(this, t.id, 0);   /* dojeté cesty uklidit hned */
         List<Trip> l = Trips.inWindow(this, now);
         if (l.isEmpty()) {
-            if (shown == 0) front(1, Alerts.builder(this, "mhdGO", "", false, 0, 0).build());   /* systém startForeground vyžaduje vždy */
+            if (shown == 0) front(1, Alerts.builder(this, getString(R.string.app_name), "", false, 0, 0).build());   /* systém startForeground vyžaduje vždy */
             stopFront(); stopSelf(); return;
         }
         for (int k = 0; k < l.size(); k++) {
@@ -56,7 +56,7 @@ public class TripService extends Service {
             Notification n = Trips.tick(this, t.id, 0);
             if (k == 0 && n != null && nid != shown) front(nid, n);
         }
-        if (shown == 0) front(1, Alerts.builder(this, "mhdGO", "", false, 0, 0).build());
+        if (shown == 0) front(1, Alerts.builder(this, getString(R.string.app_name), "", false, 0, 0).build());
         boolean hold = !Alerts.exactOk(this);
         if (hold && wl == null) {
             wl = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mhdgo:cesta");

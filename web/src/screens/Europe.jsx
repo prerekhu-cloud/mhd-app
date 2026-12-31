@@ -7,7 +7,7 @@ import {Ic, LineBadge, Empty, Spinner, VehBadgeIc, PageHead, Sheet, Chip} from '
 import {useNav} from '../App.jsx';
 import {useNow} from '../hooks.js';
 import {euNearby, euShift, euStopTimes, euTrip, hmTz, minsTo, pragueISO, countryName, flagOf, EU_SOURCES} from '../eu.js';
-import {NAT_SRC} from '../nat.js';
+import {NAT_SRC, natShift} from '../nat.js';
 import {BellBtn} from './Alerts.jsx';
 import {TimeSheet} from '../TimeWheel.jsx';
 import {shareEu} from '../share.js';
@@ -19,7 +19,7 @@ export const EuCredit = ({src, ds}) => {
  const ns = (Array.isArray(src) ? src : src ? [src] : []).filter((x, i, a) => NAT_SRC[x] && a.indexOf(x) === i), cs = dsUniq(ds);
  return <p className="eu-credit"><Ic n="fa-earth-europe" /> Jízdní řády mimo ČR: oficiální data dopravců a organizátorů jednotlivých států{cs.length ? ' (' + cs.map(d => countryName(d.c)).join(', ') + ')' : ''}.
   {ns.map(k => <React.Fragment key={k}> {MG.tf(NAT_SRC[k].area)}: <a href={NAT_SRC[k].url} target="_blank" rel="noopener">{NAT_SRC[k].name}</a>.</React.Fragment>)}
-  {' '}Spojuje <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> · <a href={EU_SOURCES} target="_blank" rel="noopener">zdroje dat</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>;
+  {ns.length && !cs.length ? null : <>{' '}Spojuje <a href="https://transitous.org/" target="_blank" rel="noopener">Transitous</a> · <a href={EU_SOURCES} target="_blank" rel="noopener">zdroje dat</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></>}</p>;
 };
 /* „🇦🇹 Rakousko · Railway Current Reference Data“ */
 const DsTag = ({ds, nat}) => nat && NAT_SRC[nat] ? <span className="eu-ds" title={MG.tf('Spojení přímo z oficiálního zdroje: {0}', NAT_SRC[nat].name)}><Ic n="fa-circle-check" /> {NAT_SRC[nat].name}</span> :
@@ -132,7 +132,7 @@ export default function EuConnDetail({it: it0, from, to}) {
  const map = () => nav.openMap({eu: {it, from, to}});
  const shift = async (li, dir) => {
   setBusy(li);
-  let n = null; try { n = await euShift(it, li, dir); } catch (_) {}
+  let n = null; try { n = (await natShift(it, li, dir)) || await euShift(it, li, dir); } catch (_) {}
   setBusy(null);
   if (!n) { setFlash(li + ':' + dir); setTimeout(() => setFlash(null), 900); MG.toast && MG.toast(dir > 0 ? 'Pozdější spoj odsud se nenašel' : 'Dřívější spoj odsud se nenašel', 2500); return; }
   setIt(n);

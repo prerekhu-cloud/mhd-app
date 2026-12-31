@@ -1,0 +1,32 @@
+youGO është aplikacion i pavarur. Nuk është aplikacion i ndonjë qeverie, ministrie, rajoni, bashkie apo operatori dhe nuk përfaqëson asnjë autoritet. Burimet zyrtare të të dhënave jepen më poshtë.
+
+Udhërrëfyes i transportit publik për gjithë Çekinë, me udhëtime drejt vendeve të tjera evropiane: nisje nga stacionet pranë jush, kërkim me ndërrime, vonesa kur janë të disponueshme, mjete drejtpërdrejt në harta 2D dhe 3D, njoftime udhëtimi, miniaplikacione, aplikacion për Wear OS dhe orare pa internet. Pa reklama dhe pa gjurmim.
+
+Këshilltari me IA Zoti Linjë u përgjigjet pyetjeve për udhëtimet. Përgjigjet krijohen nga IA, mund të kenë gabime dhe mund të raportohen.
+
+BURIMET E TË DHËNAVE
+• CIS JŘ: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy (CZ): https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+• Transitous: https://transitous.org/sources/
+• Entur (NO): https://entur.no/
+• Powered by TfL Open Data (London): https://tfl.gov.uk/info-for/open-data-users/
+• Swiss public transport: https://transport.opendata.ch/
+• iRail (BE): https://irail.be/
+• DE: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
+• Linz AG (AT): https://www.linzag.at/
+
+© OpenStreetMap, © Mapbox, Open-Meteo.
+
+Të dhënat janë informuese; detyruese janë ato të operatorëve. youGO nuk shet bileta.

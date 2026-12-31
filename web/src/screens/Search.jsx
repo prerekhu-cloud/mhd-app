@@ -15,8 +15,8 @@ import {CarrierBtn} from './Trip.jsx';
 import {shareSearch, sameRides, rebuildConn} from '../share.js';
 import {loadDisrupt, disruptFor} from '../disrupt.js';
 import {townStops} from '../towns.js';
-import {needsEU, euPlan, euOn, inCZ} from '../eu.js';
-import {natPlan, mergeIts} from '../nat.js';
+import {needsEU, euOn, inCZ} from '../eu.js';
+import {natFirst} from '../nat.js';
 import {EuResults, EuNearby} from './Europe.jsx';
 
 /* souhrn chůze a čekání: „3 min na zastávku • 2 min na přestup + 2 min čekání • 6 min do cíle“ */
@@ -124,11 +124,9 @@ function ConnSearch() {
    /* cesta mimo ČR: evropské jízdní řády (Transitous) */
    if (needsEU(from, S.to)) {
     setEu(null); set(s => ({...s, from, res: null}));
-    /* Transitous + oficiální národní zdroj země (Švýcarsko, Norsko, Belgie, Londýn) najednou */
-    const [r0, nat] = await Promise.all([euPlan(from, S.to, ymd, t).catch(e => ({its: [], next: null, prev: null, err: e})), natPlan(from, S.to, ymd, t).catch(() => null)]);
+    /* oficiální zdroj země nebo svazu; Transitous jen jako poslední možnost */
+    const r = await natFirst(from, S.to, ymd, t);
     if (stale()) return;
-    if (r0.err && !(nat && nat.its.length)) throw r0.err;
-    const r = {...r0, its: mergeIts(r0.its, nat && nat.its), nat: nat && nat.its.length ? nat.src : null};
     if (!opt.append && !S.pick) pushHistory(from, S.to, S.when);
     setEu({...r, from, to: S.to}); ctx.conn = {from, to: S.to}; end();
     if (!r.its.length) setMsg('Spojení nenalezeno. Zkus jiný čas nebo bližší místo.');
@@ -215,7 +213,7 @@ function ConnSearch() {
     <Chip icon="fa-star" on={isFavConn(eu.from, eu.to)} onClick={() => { toggleFavConn(eu.from, eu.to); set(s => ({...s})); }}>{isFavConn(eu.from, eu.to) ? 'V oblíbených' : 'Uložit'}</Chip>
     <Chip icon="fa-share-nodes" onClick={share}>Sdílet</Chip>
    </div> : null}
-   <EuResults r={eu} busy={euBusy} filt={S.filt} onMore={async (cur, dir) => { setEuBusy(true); try { const nx = await euPlan(eu.from, eu.to, null, 0, cur); setEu(e => { const add = nx.its.filter(x => !e.its.some(y => y.key === x.key)); return dir === 'before' ? {...e, its: add.concat(e.its), prev: nx.prev} : {...e, its: e.its.concat(add), next: nx.next}; }); } catch (_) { MG.toast && MG.toast('Další spoje se nepodařilo načíst'); } setEuBusy(false); }} />
+   <EuResults r={eu} busy={euBusy} filt={S.filt} onMore={async (cur, dir) => { setEuBusy(true); try { const nx = await natFirst(eu.from, eu.to, null, 0, cur); setEu(e => { const add = nx.its.filter(x => !e.its.some(y => y.key === x.key)); return dir === 'before' ? {...e, its: add.concat(e.its), prev: nx.prev} : {...e, its: e.its.concat(add), next: nx.next}; }); } catch (_) { MG.toast && MG.toast('Další spoje se nepodařilo načíst'); } setEuBusy(false); }} />
   </> : null}
   {R && R.results.length ? <AnimatedContent distance={24} duration={.5} trigger="mount">
    <div className="results">

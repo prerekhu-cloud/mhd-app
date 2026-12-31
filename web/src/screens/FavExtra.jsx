@@ -1,5 +1,6 @@
 /* Oblíbené linky a spojení (jako v OpavaGO): vždy ukazují nejbližší odjezd z nejbližší zastávky */
-import {needsEU, euPlan, hmTz, minsTo} from '../eu.js';
+import {needsEU, hmTz, minsTo} from '../eu.js';
+import {natFirst} from '../nat.js';
 import React, {useEffect, useMemo, useState} from 'react';
 import {MG, D, C, geo, walkMin, KIND_CZ} from '../core.js';
 import {Ic, LineBadge, Sheet, until, Marquee} from '../ui.jsx';
@@ -131,7 +132,7 @@ export function FavConnCard({f}) {
  useEffect(() => {
   if (!from || !f.to) return; let ok = true; const c = C.clk(), ac = new AbortController();
   /* oblíbené spojení mimo ČR: nejbližší spojení z evropských jízdních řádů */
-  if (needsEU(from, f.to)) euPlan(from, f.to, c.ymd, Math.ceil(c.m)).then(x => { if (ok) setR(x && x.its.length ? {eu: x.its.find(it => minsTo(it.dep) >= 0) || x.its[0]} : null); }).catch(() => ok && setR(null));
+  if (needsEU(from, f.to)) natFirst(from, f.to, c.ymd, Math.ceil(c.m)).then(x => { if (ok) setR(x && x.its.length ? {eu: x.its.find(it => minsTo(it.dep) >= 0) || x.its[0]} : null); }).catch(() => ok && setR(null));
   else C.planTrip(from, f.to, c.ymd, Math.ceil(c.m), 2, {signal: ac.signal, budget: 3000}).then(x => { if (ok) setR(x && !x.err ? x : null); }).catch(() => ok && setR(null));
   return () => { ok = false; ac.abort(); };
  }, [f.id, from && Math.round(from.lat * 500), from && Math.round(from.lon * 500), Math.floor(now / 120000)]);

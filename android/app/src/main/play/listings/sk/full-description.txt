@@ -1,0 +1,32 @@
+mhdGO je nezávislá aplikácia. Nie je aplikáciou štátu, ministerstva, kraja, obce ani dopravcu a nezastupuje žiadny úrad. Oficiálne zdroje údajov sú uvedené nižšie.
+
+Sprievodca verejnou dopravou v celej Českej republike so spojeniami do ďalších európskych krajín: odchody z okolitých zastávok, hľadanie spojení s prestupmi a pešími úsekmi, meškania tam, kde sú dostupné, živé vozidlá na 2D a 3D mape, upozornenia na cestu, widgety, aplikácia pre Wear OS a offline poriadky. Bez reklám a bez sledovania.
+
+AI poradca pán Linka odpovedá na otázky o spojeniach. Odpovede vytvára umelá inteligencia, môžu obsahovať chyby a dajú sa nahlásiť.
+
+ZDROJE ÚDAJOV
+• CIS JŘ: https://portal.cisjr.cz/pub/
+• Ministerstvo dopravy (CZ): https://md.gov.cz/
+• PID (Praha): https://pid.cz/o-systemu/opendata/
+• IDS JMK (Jihomoravský kraj): https://www.idsjmk.cz/
+• Správa železnic: https://www.spravazeleznic.cz/
+• Golemio (Praha): https://golemio.cz/
+• ODIS (Moravskoslezský kraj): https://www.odis.cz/
+• IDOL (Liberecký kraj): https://www.iidol.cz/
+• JIKORD (Jihočeský kraj): https://www.jikord.cz/
+• IDZK (Zlínský kraj): https://www.idzk.cz/
+• Doprava Ústeckého kraje: https://www.dopravaustecka.cz/
+• IREDO (Královéhradecký a Pardubický kraj): https://www.oredo.cz/
+• CestujOK (Olomoucký kraj): https://www.cestujok.cz/
+• MHD Hradec Králové: https://www.dpmhk.cz/
+• Transitous: https://transitous.org/sources/
+• Entur (NO): https://entur.no/
+• Powered by TfL Open Data (London): https://tfl.gov.uk/info-for/open-data-users/
+• Swiss public transport: https://transport.opendata.ch/
+• iRail (BE): https://irail.be/
+• DE: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
+• Linz AG (AT): https://www.linzag.at/
+
+© OpenStreetMap, © Mapbox, Open-Meteo.
+
+Údaje sú informatívne, záväzné sú informácie dopravcov. mhdGO nepredáva lístky.

@@ -13,7 +13,10 @@ const W = () => { const u = (MG.cfg && MG.cfg.AI_WORKER) || ''; return u && !u.e
 const canRecord = () => typeof navigator !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && typeof MediaRecorder !== 'undefined' && !!W();
 
 export const canListen = () => !!(NA() && (NA().voiceStart || NA().liveStart)) || !!SR() || canRecord();
-export const canSpeak = () => !!(NA() && NA().speak) || (typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined');
+/* jednotný hlas pana Linky z workeru (/ai/tts), když je tam nastavený klíč; jinak mužský hlas zařízení */
+let cloudBad = 0;
+const cloud = () => !!(MG.ai && MG.ai.status && MG.ai.status.tts) && !!W() && navigator.onLine !== false && Date.now() - cloudBad > 300000;
+export const canSpeak = () => cloud() || !!(NA() && NA().speak) || (typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined');
 /* živý rozhovor: poslouchání bez systémového okna a čtení nahlas */
 export const canLive = () => canSpeak() && (!!(NA() && NA().liveStart) || !!SR() || canRecord() || !!(NA() && NA().voiceStart));
 
@@ -140,6 +143,7 @@ export function voiceInfo(lang) { if (!voices.length) loadVoices(); const v = be
 export function speak(md, lang, onEnd) {
  const t = speakable(md); if (!t) { onEnd && onEnd(); return; }
  const L = locOf(lang);
+ if (cloud()) { speakStream.start(); speakStream.end(t, lang, onEnd); return; }
  if (NA() && NA().speak) { window.mhdgoSpoke = () => { onEnd && onEnd(); }; try { NA().speak(t, L); } catch (_) { onEnd && onEnd(); } return; }
  if (typeof speechSynthesis === 'undefined') { onEnd && onEnd(); return; }
  try { speechSynthesis.cancel(); } catch (_) {}
@@ -148,13 +152,31 @@ export function speak(md, lang, onEnd) {
  const parts = t.match(/[^.!?]+[.!?]*/g) || [t], v = bestVoice(L), pt = pitchFor(v);
  parts.forEach((p, i) => { const u = new SpeechSynthesisUtterance(p.trim()); u.lang = L; if (v) u.voice = v; u.rate = 1.02; u.pitch = pt; if (i === parts.length - 1) u.onend = u.onerror = () => onEnd && onEnd(); speechSynthesis.speak(u); });
 }
-export function stopSpeak() { sq.stop(); try { if (NA() && NA().speakStop) NA().speakStop(); } catch (_) {} try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch (_) {} }
+export function stopSpeak() { sq.stop(); if (cq.a) { cq.a.pause(); cq.a.onended && cq.a.onended(); } cq.chain = Promise.resolve(); try { if (NA() && NA().speakStop) NA().speakStop(); } catch (_) {} try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch (_) {} }
 
 /* --- čtení odpovědi už během psaní (živý rozhovor): po celých větách, jak přicházejí --- */
 const sq = {gen: 0, said: 0, open: 0, ended: false, done: null, stop() { this.gen++; this.open = 0; this.ended = false; this.done = null; this.buf = ''; }};
 window.mhdgoSpokeId = (id) => { const [g] = String(id || '').split(':'); if (+g !== sq.gen) return; sq.open = Math.max(0, sq.open - 1); if (sq.ended && !sq.open && sq.done) { const d = sq.done; sq.done = null; d(); } };
+/* věty z workeru: stahují se napřed, hrají po sobě; když věta nejde stáhnout, přečte ji hlas zařízení */
+const cq = {a: null, chain: Promise.resolve()};
+function cloudSay(t, L) {
+ const g = sq.gen; sq.open++;
+ const p = fetch(W() + 'ai/tts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: t, lang: L.slice(0, 2)})}).then(r => { if (!r.ok) throw new Error('tts ' + r.status); return r.blob(); }).catch(() => { cloudBad = Date.now(); return null; });
+ cq.chain = cq.chain.then(async () => {
+  const b = await p; if (g !== sq.gen) return;
+  let ok = false;
+  if (b) { const a = cq.a || (cq.a = new Audio()), u = URL.createObjectURL(b); ok = await new Promise(res => { a.onended = () => res(true); a.onerror = () => res(false); a.src = u; const pl = a.play(); if (pl) pl.catch(() => res(false)); }); a.onended = a.onerror = null; URL.revokeObjectURL(u); }
+  if (g !== sq.gen) return;
+  if (!ok) sysSay(t, L);
+  window.mhdgoSpokeId(g + ':c');
+ });
+}
 function enqueue(text, L) {
  const t = speakable(text); if (!t) return;
+ if (!cloud()) return sysSay(t, L);
+ for (const x of t.match(/[^]{1,500}(?=\s|$)|[^]{1,500}/g) || []) if (x.trim()) cloudSay(x.trim(), L);
+}
+function sysSay(t, L) {
  const g = sq.gen; sq.open++;
  if (NA() && NA().speakAdd) { try { NA().speakAdd(t, L, g + ':' + sq.open + ':' + Date.now()); } catch (_) { sq.open--; } return; }
  if (NA() && NA().speak) { sq.buf = (sq.buf || '') + ' ' + t; sq.open--; return; }   /* starší aplikace: přečte se celé na konci */
@@ -173,7 +195,7 @@ export const speakStream = {
  end(full, lang, onDone) {
   const rest = String(full || '').slice(sq.said); sq.said = String(full || '').length;
   if (rest.trim()) enqueue(rest, locOf(lang));
-  if (NA() && NA().speak && !NA().speakAdd) { const t = (sq.buf || '').trim(); sq.buf = ''; if (!t) { onDone && onDone(); return; } window.mhdgoSpoke = () => onDone && onDone(); try { NA().speak(t, locOf(lang)); } catch (_) { onDone && onDone(); } return; }
+  if (NA() && NA().speak && !NA().speakAdd && !cloud()) { const t = (sq.buf || '').trim(); sq.buf = ''; if (!t) { onDone && onDone(); return; } window.mhdgoSpoke = () => onDone && onDone(); try { NA().speak(t, locOf(lang)); } catch (_) { onDone && onDone(); } return; }
   sq.ended = true;
   if (!sq.open) { onDone && onDone(); return; }
   sq.done = onDone || null;

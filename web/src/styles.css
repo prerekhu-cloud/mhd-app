@@ -1043,3 +1043,15 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .card.ntfy .ntfy-steps a:not(.btn){color:var(--acc);font-weight:600}
 .card.ntfy .ntfy-msg{font-size:13px;margin:4px 0 6px}
 .card.ntfy .ntfy-note{font-size:12px;margin-top:6px}
+
+/* uložit polohu, výběr jazyka při prvním spuštění, další aplikace */
+.pinb { position: relative; } .pinb .pinb-p { position: absolute; right: 7px; top: 7px; font-size: 9px; color: var(--acc); }
+.pin-k { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; } .pin-f { display: flex; gap: 8px; margin-bottom: 12px; } .pin-f .inp { flex: 1; min-width: 0; margin: 0; }
+.pin-l { max-height: 38vh; overflow-y: auto; } .pin-r { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); } .pin-r > i { width: 24px; text-align: center; color: var(--acc); }
+.pin-r span { flex: 1; min-width: 0; } .pin-r b, .pin-r small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .pin-r small { color: var(--mut); font-weight: 400; }
+.fl-list { max-height: 46vh; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.fl-b { display: flex; justify-content: space-between; align-items: center; padding: 11px 14px; border-radius: 14px; background: var(--card2); border: 1px solid transparent; text-align: left; color: var(--tx); } .fl-b.on { border-color: var(--acc); font-weight: 500; }
+.more-pr a { color: inherit; text-decoration: none; }
+@media (max-width: 380px) { .topbar .ib { width: 38px; height: 38px; } }
+.advisor .phead h1 { white-space: nowrap; }
+@media (max-width: 420px) { .advisor .phead { gap: 8px; } .advisor .phead h1 { font-size: 18px; } .advisor .phead .eyebrow { display: none; } }

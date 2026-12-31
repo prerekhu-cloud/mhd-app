@@ -5,7 +5,7 @@ import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import {gsap} from 'gsap';
 import {MG, D, C, LV, boot, geo, ctx, setFocus} from './core.js';
-import {Ic, Spinner} from './ui.jsx';
+import {Ic, Spinner, Sheet} from './ui.jsx';
 import Home from './screens/Home.jsx';
 import Search from './screens/Search.jsx';
 import StopBoard from './screens/StopBoard.jsx';
@@ -27,6 +27,8 @@ import {ALERTS} from './alerts.js';
 import {parseShare, openShared, parseSearchShare, openSearchShared} from './share.js';
 import {ACCT} from './account.js';
 import {useMGEvent, useStored, useOffline} from './hooks.js';
+import {brandA, FIRST, LANGS, lang, setLang} from './i18n.js';
+import PinSheet from './screens/Pin.jsx';
 
 export const Nav = createContext(null);
 export const useNav = () => useContext(Nav);
@@ -160,14 +162,26 @@ function BottomNav({tab, onTab, depth}) {
  </nav>;
 }
 
-function TopBar({onSettings, onWx, onAlerts}) {
+/* první spuštění: výběr jazyka (předvybraný je jazyk zařízení) */
+function FirstLang() {
+ const [open, setOpen] = useState(FIRST.on);
+ const done = () => { FIRST.on = false; MG.store.set('lang', lang()); setOpen(false); };
+ const L = lang(), list = [...LANGS].sort((a, b) => (b[0] === L) - (a[0] === L));
+ return <Sheet open={open} onClose={done} title="Jazyk">
+  <div className="fl-list notranslate" data-lenis-prevent>{list.map(([c, n]) => <button key={c} className={'fl-b' + (c === L ? ' on' : '')} aria-pressed={c === L} onClick={() => setLang(c)}><span>{n}</span>{c === L ? <Ic n="fa-check" /> : null}</button>)}</div>
+  <button className="btn pink wide" onClick={done}>Pokračovat</button>
+ </Sheet>;
+}
+
+function TopBar({onSettings, onWx, onAlerts, onPin}) {
  useMGEvent(['wx', 'alerts', 'alerts-tick']);
  /* číslo u zvonečku jen u upozornění, jejichž čas už nastal (odjezd za nastavený počet minut nebo dřív) */
  const off = useOffline();
  const w = MG.app.wx, act = ALERTS.active(), now = Date.now(), n = act.filter(a => now >= a.legs[0].dep - (a.lead || 0) * 6e4 - 30e3).length;
  return <header className="topbar">
-  <button className="brand" onClick={() => window.dispatchEvent(new CustomEvent('mhdgo-home'))} aria-label="mhdGO – domů"><Mark /><span><b>mhd</b><em>GO</em></span></button>
+  <button className="brand" onClick={() => window.dispatchEvent(new CustomEvent('mhdgo-home'))} aria-label="mhdGO – domů"><Mark /><span className="notranslate"><b>{brandA()}</b><em>GO</em></span></button>
   <span className="sp" />
+  <button className="ib pinb" onClick={onPin} aria-label="Uložit moji polohu" title="Uložit moji polohu"><Ic n="fa-location-dot" /><Ic n="fa-plus" className="pinb-p" /></button>
   <button className="ib" onClick={onAlerts} aria-label="Upozornění" title="Upozornění na spojení"><Ic n="fa-bell" s={act.length ? 'solid' : 'regular'} />{n ? <span className="badge">{n}</span> : null}</button>
   {off ? <span className="wxchip offchip" role="status" title={offState().base ? 'Offline – jízdní řády ze zařízení, bez zpoždění' : 'Offline – jen uložená data'}><Ic n="fa-cloud" />Offline</span>
    : w ? <button className="wxchip" onClick={onWx} title={'Počasí: ' + w.txt}><Ic n={w.ic} />{w.t}°</button> : null}
@@ -181,13 +195,15 @@ export default function App() {
  const [tab, setTab] = useState('home');
  const [stack, setStack] = useState([]);
  const [search, setSearch] = useState({mode: 'conn', from: null, to: null, when: null, res: null, sel: 0, filt: {}, stopQ: null});
- const [mapOverlay, setMapOverlay] = useState(null);
+ const [mapOverlay, setMapOverlay] = useState(null), [pin, setPin] = useState(false);
  const [themePref] = useStored('v2-theme2', 'auto');
  const [sysDark, setSysDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
  useEffect(() => { const mq = matchMedia('(prefers-color-scheme: dark)'), f = e => setSysDark(e.matches); mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => { mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f); }; }, []);
  const theme = themePref === 'light' || themePref === 'dark' ? themePref : sysDark ? 'dark' : 'light';
  const lenis = useRef(null), main = useRef(null);
  useMGEvent(['favs', 'me']);
+ const [, langTick] = useState(0);   /* změna jazyka: překreslit i texty, které si obrazovky skládají samy */
+ useEffect(() => { const f = () => langTick(x => x + 1); addEventListener('mhdgo-lang', f); return () => removeEventListener('mhdgo-lang', f); }, []);
  /* úvodní obrazovka s animovaným logem zůstane, dokud nejsou jízdní řády připravené */
  useSplash(ready, stage, err);
 
@@ -293,10 +309,12 @@ export default function App() {
  return <Nav.Provider value={nav}>
   <Wave theme={theme} paused={isMap} />
    <div className={'app' + (isMap ? ' is-map' : '') + (homeLock ? ' is-lock' : '') + (!top && tab === 'home' ? ' is-home' : '')}>
-    {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} /> : null}
+    {!isMap ? <TopBar onSettings={() => push({type: 'set'})} onWx={() => push({type: 'wx'})} onAlerts={() => push({type: 'alerts'})} onPin={() => setPin(true)} /> : null}
     <main ref={main} className={'main' + (isMap ? ' full' : '')}>{ready ? page : null}</main>
     <BottomNav tab={tab} onTab={goTab} depth={stack.length} />
     {ready && !(top && top.type === 'ai') ? <button className="lk-tab" onClick={() => push({type: 'ai'})} aria-label="Zeptat se pana Linky" title="Pan Linka"><Ic n="fa-lightbulb" /></button> : null}
+    <PinSheet open={pin} onClose={() => setPin(false)} />
+    {ready ? <FirstLang /> : null}
    </div>
  </Nav.Provider>;
 }
