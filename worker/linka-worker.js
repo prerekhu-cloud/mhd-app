@@ -51,10 +51,6 @@
  *  Aplikace pro Android posílá místo odběru Web Push sub = {fcm: token} – oznámení pak jdou přes
  *  Firebase Cloud Messaging (HTTP v1). Potřebuje tajemství FCM_SA = JSON servisního účtu Firebase
  *  (wrangler secret put FCM_SA < mhdgo-firebase-adminsdk.json); bez něj se FCM odběry odmítnou.
- *  Bez Firebase a bez prohlížeče: sub = {ntfy: 'https://ntfy.sh/<tajné téma>'} – oznámení jdou do aplikace ntfy
- *  (open source, Android/iPhone, https://ntfy.sh). Posílají se jen hlasitá oznámení (odjezd, přestup, výstup, cíl),
- *  ne minutové obnovy. Volitelně: NTFY_HOSTS = vlastní servery ntfy (https://ntfy.example.cz, čárkou),
- *  NTFY_TOKEN = přístupový token účtu na ntfy.sh (vyšší limity), APP_URL = adresa webu pro klepnutí na oznámení.
  */
 const CF_MODEL = '@cf/zai-org/glm-4.7-flash';
 const AI_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
@@ -516,31 +512,11 @@ export async function sendFcm(env, token, msg, opt, fetchFn) {
  if (r.status === 400) { const t = await r.text().catch(() => ''); if (/registration token|UNREGISTERED/i.test(t)) return 410; }
  return r.status;
 }
-const epOf = sub => sub && sub.fcm ? 'fcm:' + sub.fcm : sub && sub.ntfy ? 'ntfy:' + sub.ntfy : sub && sub.endpoint;
-
-/* ---------- ntfy: oznámení přes aplikaci ntfy (bez Firebase, i při zavřeném prohlížeči i aplikaci mhdGO) ---------- */
-const NTFY_DEF = 'https://ntfy.sh';
-const ntfyHosts = env => [NTFY_DEF].concat(String((env && env.NTFY_HOSTS) || '').split(',').map(x => x.trim().replace(/\/+$/, '').toLowerCase()).filter(x => /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(x)));
-const NTFY_RE = /^(https:\/\/[^/]+)\/([A-Za-z0-9_-]{20,64})$/;
-const ntfyOk = (u, env) => { const m = NTFY_RE.exec(String(u || '')); return !!m && ntfyHosts(env).includes(m[1].toLowerCase()); };
-export function ntfyBody(topic, msg, app) {
- const loud = !msg.silent;
- return {topic, title: String(msg.title || 'mhdGO').slice(0, 200), message: String(msg.body || ' ').slice(0, 1000), priority: loud ? 4 : 2, tags: ['bus'],
-  click: app + '?go=upozorneni', icon: app + 'icon-192.png'};
-}
-async function sendNtfy(env, u, msg, fetchFn) {
- if (msg.silent && msg.tag !== 'mhdgo-test') return 204;   /* minutové obnovy ntfy neumí přepsat – posílat jen hlasitá */
- const m = NTFY_RE.exec(u); if (!m) return 410;
- const hd = {'content-type': 'application/json'};
- if (env.NTFY_TOKEN && m[1].toLowerCase() === NTFY_DEF) hd.authorization = 'Bearer ' + env.NTFY_TOKEN;
- const app = String(env.APP_URL || 'https://mhdgo.vercel.app/').replace(/\/?$/, '/');
- const r = await (fetchFn || fetch)(m[1] + '/', {method: 'POST', headers: hd, body: JSON.stringify(ntfyBody(m[2], msg, app))});
- return r.status === 404 ? 500 : r.status;   /* 404 by smazalo všechna upozornění – u ntfy znamená spíš chybný server */
-}
+const epOf = sub => sub && sub.fcm ? 'fcm:' + sub.fcm : sub && sub.endpoint;
 
 async function sendPush(env, sub, msg, opt) {
  if (sub.fcm) return sendFcm(env, sub.fcm, msg, opt);
- if (sub.ntfy) return sendNtfy(env, sub.ntfy, msg);
+ if (!sub.endpoint) return 410;   /* zrušený způsob doručení – záznam se smaže */
  const body = await encryptPush(sub, JSON.stringify(msg));
  const hd = {'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String((opt && opt.ttl) || 90), Urgency: 'high', Authorization: await vapidAuth(env, sub.endpoint)};
  if (opt && opt.topic) hd.Topic = String(opt.topic).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
@@ -549,7 +525,6 @@ async function sendPush(env, sub, msg, opt) {
 }
 function validSub(s, env) {
  if (s && typeof s.fcm === 'string') return !!(env && env.FCM_SA) && /^[A-Za-z0-9_:\-]{60,600}$/.test(s.fcm);
- if (s && typeof s.ntfy === 'string') return ntfyOk(s.ntfy, env);
  try {
   if (!s || typeof s.endpoint !== 'string' || !s.keys || !s.keys.p256dh || !s.keys.auth) return false;
   const u = new URL(s.endpoint); if (u.protocol !== 'https:' || !PUSH_HOSTS.test(u.hostname)) return false;
@@ -601,7 +576,7 @@ async function aiTts(req, env, ctx, h, fail) {
  let b; try { b = JSON.parse(await req.text()); } catch (_) { return fail(400, 'Špatný požadavek.'); }
  const text = String(b.text || '').replace(/\s+/g, ' ').trim(), lang = String(b.lang || 'cs').slice(0, 2).toLowerCase();
  if (!text || text.length > 600) return fail(400, 'Text chybí nebo je delší než 600 znaků.');
- const voice = /^[A-Za-z0-9]{10,40}$/.test(env.ELEVENLABS_VOICE || '') ? env.ELEVENLABS_VOICE : 'JBFqnCBsd6RMkjVDRYzb';
+ const voice = /^[A-Za-z0-9]{10,40}$/.test(env.ELEVENLABS_VOICE || '') ? env.ELEVENLABS_VOICE : 'JBFqnCBsd6RMkjVDRZzb';
  const model = TTS_FLASH.has(lang) ? 'eleven_flash_v2_5' : 'eleven_v3';
  const dig = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode([voice, model, lang, text].join('|'))))].map(x => x.toString(16).padStart(2, '0')).join('');
  const ck = new Request('https://tts.mhdgo/' + dig), cache = typeof caches !== 'undefined' && caches.default;
@@ -612,7 +587,9 @@ async function aiTts(req, env, ctx, h, fail) {
  if (TTS_DAY.n + text.length > (+env.TTS_DAY_CHARS || 20000)) return fail(429, 'Dnešní limit hlasu je vyčerpaný.');
  TTS_DAY.n += text.length;
  const body = {text, model_id: model}; if (model === 'eleven_flash_v2_5') body.language_code = lang;
- const r = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + voice + '?output_format=mp3_44100_64', {method: 'POST', headers: {'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+ const say = () => fetch('https://api.elevenlabs.io/v1/text-to-speech/' + voice + '?output_format=mp3_44100_64', {method: 'POST', headers: {'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+ let r = await say();
+ for (const ms of [500, 1200]) { if (r.status !== 429) break; await new Promise(z => setTimeout(z, ms)); r = await say(); }   /* účet má omezený počet souběžných vět */
  if (!r.ok) return fail(502, 'Hlas teď nefunguje (' + r.status + ').');
  const buf = await r.arrayBuffer();
  if (cache) ctx.waitUntil(cache.put(ck, new Response(buf, {headers: {'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=2592000'}})));
@@ -620,7 +597,7 @@ async function aiTts(req, env, ctx, h, fail) {
 }
 /* vyhledávače spojení dopravních svazů a zemí (EFA). Jen pevný seznam adres a jen hledání spojení;
    odpověď se 60 s drží v mezipaměti, ať se svazy zbytečně nezatěžují. */
-const EFA = {mvv: 'https://efa.mvv-muenchen.de/ng/', vgn: 'https://efa.vgn.de/vgn/', vrr: 'https://efa.vrr.de/standard/', bw: 'https://www.efa-bw.de/nvbw3L/', gvh: 'https://app.efa.de/mdv_server/app_gvh/', rlp: 'https://mandanten.vrn.de/takt2/', vmv: 'https://fahrplanauskunft-mv.de/vmv3/', linz: 'https://www.linzag.at/linz2/'};
+const EFA = {bay: 'https://mobile.defas-fgi.de/beg/', mvv: 'https://efa.mvv-muenchen.de/ng/', vrr: 'https://efa.vrr.de/standard/', bw: 'https://www.efa-bw.de/nvbw3L/', rlp: 'https://mandanten.vrn.de/takt2/'};
 async function efa(reg, url, req, env, ctx, h, fail) {
  const base = Object.hasOwn(EFA, reg) && EFA[reg], q = url.searchParams, co = k => /^-?\d{1,2}\.\d{1,6}:\d{2}\.\d{1,6}$/.test(q.get(k) || '') ? q.get(k) : null;
  if (!base) return fail(404, 'Neznámá oblast.');
@@ -642,7 +619,7 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
  if (p === '/push/stav') {
   const st = JSON.parse(await kvGet(env, 'stav') || '{}'), n = await env.DB.prepare('SELECT COUNT(*) AS n FROM alerts').first();
   let v = false; try { v = !!(await vapid(env)).pub; } catch (_) {}
-  return json({db: true, vapid: v, fcm: !!env.FCM_SA, ntfy: ntfyHosts(env), cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
+  return json({db: true, vapid: v, fcm: !!env.FCM_SA, cron: st.at ? new Date(st.at).toISOString() : null, cronOk: !!st.at && Date.now() - st.at < 180e3, alerts: n ? n.n : 0, live: st.live || null, odis: st.odis || null, sent: st.sent || 0});
  }
  if (req.method !== 'POST') return fail(405, 'Použij POST.');
  /* zpoždění si aplikace pro Android obnovuje každou minutu cesty – má vlastní, volnější limit */
@@ -657,7 +634,7 @@ async function pushApi(p, req, env, ctx, json, fail, url) {
   await env.DB.prepare('DELETE FROM alerts WHERE ep = ? AND id = ?').bind(b.endpoint, String(b.id || '')).run();
   return json({ok: true});
  }
- if (!validSub(b.sub, env)) return fail(400, b.sub && b.sub.fcm ? 'Server nemá nastavený Firebase (tajemství FCM_SA).' : b.sub && b.sub.ntfy ? 'Neplatná adresa ntfy (server ntfy není povolený).' : 'Neplatný odběr oznámení.');
+ if (!validSub(b.sub, env)) return fail(400, b.sub && b.sub.fcm ? 'Server nemá nastavený Firebase (tajemství FCM_SA).' : 'Neplatný odběr oznámení.');
  const ep = epOf(b.sub);
  if (p === '/push/test') {
   const tx = cleanTx(b.tx), st = await sendPush(env, b.sub, {title: Tx(tx, 'Oznámení mhdGO fungují'), body: Tx(tx, 'Upozornění na odjezd přijde i po zavření aplikace.'), tag: 'mhdgo-test', dark: !!b.dark, until: Date.now() + 10 * 60e3}, {ttl: 300});

@@ -67,10 +67,6 @@ Při testu tady to dalo **2 770 vozidel a 377 vlaků** naráz.
    - `FCM_SA` (Secret): JSON klíč servisního účtu Firebase (projekt mhdgo-94411 → Nastavení projektu → Servisní účty →
      Vygenerovat nový soukromý klíč). Aplikace pro Android pak dostává oznámení i přes Firebase Cloud Messaging,
      každou minutu s živým zpožděním. `/push/stav` pak ukáže `"fcm":true`.
-   - Oznámení přes aplikaci **ntfy** (bez Firebase, i při zavřeném prohlížeči a aplikaci) fungují bez nastavení
-     přes veřejný server ntfy.sh. Volitelně: `NTFY_TOKEN` (Secret) = přístupový token účtu na ntfy.sh (vyšší limity),
-     `NTFY_HOSTS` = vlastní servery ntfy oddělené čárkou (`https://ntfy.example.cz`), `APP_URL` = adresa webu
-     pro klepnutí na oznámení (výchozí `https://mhdgo.vercel.app/`).
    - Přepis řeči pro živý rozhovor s panem Linkou (prohlížeče bez rozpoznávání řeči, např. Firefox) používá stejnou
      vazbu Workers AI `AI` (model Whisper). Volitelně `STT_MODEL` (výchozí `@cf/openai/whisper-large-v3-turbo`)
      a `STT_IP_LIMIT` (kolik nahrávek smí jedna adresa poslat za 10 minut, výchozí 80). Nahrávky se neukládají.
@@ -110,5 +106,5 @@ Po každé nové verzi stačí v projektu **Create deployment** a nahrát nový 
   Volitelně `ELEVENLABS_VOICE` (id jiného hlasu), `TTS_IP_LIMIT` (vět na adresu za 10 min, výchozí 60)
   a `TTS_DAY_CHARS` (přibližný strop znaků za den, výchozí 20000). Kredity čerpají všichni uživatelé dohromady.
   Bez klíče mluví pan Linka mužským hlasem zařízení. Klíč nikdy nepatří do aplikace ani do repozitáře.
-- **Zahraničí:** `/efa/<oblast>` předává hledání spojení vyhledávačům svazů a zemí (bw, mvv, vgn, vrr, gvh, rlp, vmv, linz).
+- **Zahraničí:** `/efa/<oblast>` předává hledání spojení vyhledávačům svazů a zemí (bay = celé Německo a Rakousko, mvv, vrr, rlp, bw).
   Nic se nenastavuje. Adresy jsou z veřejného seznamu public-transport/transport-apis.

@@ -4,7 +4,7 @@ import {MG} from '../core.js';
 import {Ic, Info, PageHead, Empty, Sheet, Chip, Brand} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
-import {ALERTS, LEADS, alertId, euAlertId, ntfy, NTFY_APPS} from '../alerts.js';
+import {ALERTS, LEADS, alertId, euAlertId} from '../alerts.js';
 import {nativeAlerts, nativeExactOk, nativeExactAsk, nativeBatteryOk, nativeBatteryAsk, nativeNotifOk, nativeNotifAsk} from '../native.js';
 
 /* stav povolení oznámení: v aplikaci pro Android je řeší systém (oznámení naplánuje aplikace) */
@@ -74,8 +74,7 @@ export default function Alerts() {
      <div className="al-top"><div className="al-big">{waiting ? <>Upozornění <b>{whenTxt(g0.dep - a.lead * 6e4)}</b></> : s.title}</div>
       <button className="ib sm" aria-label="Zrušit upozornění" title="Zrušit" onClick={() => ALERTS.remove(a.id)}><Ic n="fa-xmark" /></button></div>
      <div className="al-legs">{a.legs.map((g, i) => <div key={i}><span className={'ln' + (g.kind === 'Vlak' ? ' train' : '')} style={{'--lc': g.c || 'var(--acc)', '--lt': g.tc || 'var(--acc-ink)'}}>{g.kind === 'Vlak' ? g.line : g.kind + ' ' + g.line}</span><span><b>{hmOf(g.dep)}</b> {g.from} → <b>{hmOf(g.arr)}</b> {g.to}</span></div>)}</div>
-     <div className="al-meta"><span><Ic n="fa-calendar" s="regular" /> {dayOf(g0.dep)}</span><span><Ic n="fa-bell" s="regular" /> {leadTxt(a.lead)}</span>{a.exit ? <span><Ic n="fa-person-walking-arrow-right" /> i výstup</span> : null}
-      {a.ntfy ? <span><Ic n="fa-tower-broadcast" /> ntfy</span> : null}</div>
+     <div className="al-meta"><span><Ic n="fa-calendar" s="regular" /> {dayOf(g0.dep)}</span><span><Ic n="fa-bell" s="regular" /> {leadTxt(a.lead)}</span>{a.exit ? <span><Ic n="fa-person-walking-arrow-right" /> i výstup</span> : null}</div>
      <span className="mut" style={{fontSize: 12.5}}>{a.from} → {a.to} · příjezd {hmOf(gN.arr)}</span>
     </div>;
    })}</div>}
@@ -86,7 +85,6 @@ export default function Alerts() {
    <NativeRows />
    <div className="set-row"><span><b>Zkušební oznámení</b><small>{testMsg || 'ověří, že oznámení chodí'}</small></span><button className="btn sm" onClick={async () => { setTestMsg('Posílám…'); try { const k = await ALERTS.test(); setTestMsg(k.k === 'later' ? 'Odesláno. Druhé oznámení přijde za minutu, zatím zkuste aplikaci zavřít.' : k.k === 'push' ? 'Odesláno.' : 'Oznámení přišlo, server oznámení ale neodpověděl: ' + k.why); } catch (e) { setTestMsg(String(e.message || e)); } setPerm(notifPerm()); }}><Ic n="fa-paper-plane" /> Poslat</button></div>
   </div>
-  <NtfyCard />
  </div>;
 }
 
@@ -95,29 +93,5 @@ function NativeRows() {
  return <>
    {nativeAlerts() && !nativeExactOk() ? <div className="set-row"><span><b>Přesné časy</b><small>Telefon teď může oznámení odkládat. Povolte aplikaci „Budíky a připomenutí“, ať chodí přesně.</small></span><button className="btn sm" onClick={nativeExactAsk}>Povolit</button></div> : null}
    {nativeAlerts() && !nativeBatteryOk() ? <div className="set-row"><span><b>Běh na pozadí</b><small>Úspora baterie může oznámení zdržet. V nastavení aplikace zvolte Baterie → Bez omezení.</small></span><button className="btn sm" onClick={nativeBatteryAsk}>Otevřít</button></div> : null}
- </>;
-}
-
-/* záložní doručení přes aplikaci ntfy – bez Firebase, i při zavřeném prohlížeči a aplikaci */
-function NtfyCard() {
- useMGEvent('alerts');
- const on = ntfy.on(), [msg, setMsg] = useState(''), ios = /iPhone|iPad/.test(navigator.userAgent);
- const copy = async () => { try { await navigator.clipboard.writeText(ntfy.url()); setMsg('Adresa zkopírována – v aplikaci ntfy ji vložte do „Přihlásit se k tématu“.'); } catch (_) { setMsg(ntfy.url()); } };
- const test = async () => { setMsg('Posílám…'); try { await ntfy.test(); setMsg('Odesláno – mělo by přijít v aplikaci ntfy.'); } catch (e) { setMsg(String(e.message || e)); } };
- return <>
-  <div className="sec-t">Spolehlivé doručení</div>
-  <div className="card ntfy">
-   <div className="set-row"><span><b>Oznámení přes aplikaci ntfy</b><small>Přijdou i při zavřeném prohlížeči a aplikaci, bez účtu a bez Googlu. Posílá se odjezd, přestup a výstup.</small></span>
-    <button className={'tgl' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label="Oznámení přes ntfy" onClick={() => { on ? ntfy.disable() : ntfy.enable(); setMsg(''); }} /></div>
-   {on ? <>
-    <ol className="ntfy-steps">
-     <li>Nainstalujte aplikaci ntfy: {ios ? <a href={NTFY_APPS.ios} target="_blank" rel="noopener">App Store</a> : <><a href={NTFY_APPS.android} target="_blank" rel="noopener">Google Play</a> · <a href={NTFY_APPS.fdroid} target="_blank" rel="noopener">F‑Droid</a></>}</li>
-     <li>Přihlaste se k tématu mhdGO: <a className="btn sm" href={ntfy.appLink()}><Ic n="fa-plus" /> Přidat do ntfy</a> <button className="btn sm ghost" onClick={copy}><Ic n="fa-copy" s="regular" /> Kopírovat adresu</button></li>
-     <li>Pošlete si zkoušku: <button className="btn sm" onClick={test}><Ic n="fa-paper-plane" /> Poslat</button></li>
-    </ol>
-    {msg ? <div className="mut ntfy-msg">{msg}</div> : null}
-    <div className="mut ntfy-note">Téma je náhodné a tajné, zná ho jen toto zařízení. Text oznámení (linka, zastávky, časy) doručí služba ntfy.sh.</div>
-   </> : null}
-  </div>
  </>;
 }

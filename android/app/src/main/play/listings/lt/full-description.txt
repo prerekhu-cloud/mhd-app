@@ -24,8 +24,9 @@ DUOMENŲ ŠALTINIAI
 • Powered by TfL Open Data (London): https://tfl.gov.uk/info-for/open-data-users/
 • Swiss public transport: https://transport.opendata.ch/
 • iRail (BE): https://irail.be/
-• DE: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
-• Linz AG (AT): https://www.linzag.at/
+• DE, AT: https://www.bayern-fahrplan.de/ https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vrr.de/ https://www.rolph.de/
+• EE: https://peatus.ee/
+• Torino: https://www.muoversiatorino.it/
 
 © OpenStreetMap, © Mapbox, Open-Meteo.
 

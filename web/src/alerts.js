@@ -12,27 +12,6 @@ const KIND = {metro: 'Metro', tram: 'Tram', trol: 'Trol', mhd: 'Bus', regio: 'Bu
 const W = () => { const u = MG.cfg.AI_WORKER || ''; return u && !u.endsWith('/') ? u + '/' : u; };
 export const LEADS = [0, 2, 5, 10, 15, 20, 30];
 
-/* ntfy (open source, https://ntfy.sh): oznámení přes aplikaci ntfy – přijdou i při zavřeném prohlížeči
-   a aplikaci mhdGO, bez Firebase. Téma je náhodné tajné jméno uložené jen v tomto zařízení. */
-const NTFY = 'https://ntfy.sh';
-export const NTFY_APPS = {android: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy', fdroid: 'https://f-droid.org/packages/io.heckel.ntfy/', ios: 'https://apps.apple.com/app/ntfy/id1625396347'};
-export const ntfy = {
- url() { const t = MG.store.get('ntfy-topic', ''); return t ? NTFY + '/' + t : ''; },
- on() { return !!MG.store.get('ntfy-on', false) && !!this.url(); },
- appLink() { return 'ntfy://' + this.url().replace(/^https:\/\//, ''); },
- enable() {
-  let t = MG.store.get('ntfy-topic', '');
-  if (!t) { const a = new Uint8Array(20); crypto.getRandomValues(a); t = 'mhdgo-' + Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join(''); MG.store.set('ntfy-topic', t); }
-  MG.store.set('ntfy-on', true); MG.emit('alerts');
-  ALERTS.active().forEach(a => ALERTS.sync(a).catch(() => {}));
- },
- disable() {
-  const u = this.url(); MG.store.set('ntfy-on', false); MG.emit('alerts');
-  if (u && W()) ALERTS.active().forEach(a => post('push/zrusit', {endpoint: 'ntfy:' + u, id: a.id}).catch(() => {}));
- },
- async test() { if (!W()) throw new Error('Chybí adresa serveru oznámení (Více → Nastavení).'); await post('push/test', {sub: {ntfy: this.url()}, dark: sysDark(), tx: txOf()}); },
-};
-
 /* minuty od půlnoci daného dne (Praha) → čas v ms */
 const offCache = new Map();
 const pragueOff = (ms) => { /* o kolik minut je Praha napřed před UTC */
@@ -234,30 +213,20 @@ export const ALERTS = {
    /* + přes Firebase ze serveru: text se každou minutu obnoví se živým zpožděním (budíky v telefonu zůstávají jako záloha) */
    let fcm = false; const tok = nativeFcm();
    if (tok && W()) { try { await post('push/cesta', {sub: {fcm: tok}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: this.delays(a), tx: txOf()}); fcm = true; } catch (e) { MG.err && MG.err('fcm', e); } }
-   const nt = await this.syncNtfy(a);
-   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm ? tok : ''; x.ntfy = nt; x.why = why; this.save(L); } return srv;
+   const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.fcm = fcm ? tok : ''; x.why = why; this.save(L); } return srv;
   }
   try {
    if (!this.pushOk()) throw new Error('Tento prohlížeč neumí push oznámení.');
    const sub = await pushSub();
    await post('push/cesta', {sub, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: this.delays(a), tx: txOf()}); srv = true;
   } catch (e) { why = String(e.message || e); MG.err && MG.err('push', e); }
-  const nt = await this.syncNtfy(a);
-  if (nt && !srv) { srv = true; why = ''; }
-  const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.ntfy = nt; x.why = why; this.save(L); }
+  const L = this.list(), x = L.find(y => y.id === a.id); if (x) { x.srv = srv; x.why = why; this.save(L); }
   return srv;
- },
- /* + přes ntfy (hlasitá oznámení: odjezd, přestup, výstup) */
- async syncNtfy(a) {
-  if (!ntfy.on() || !W()) return false;
-  try { await post('push/cesta', {sub: {ntfy: ntfy.url()}, id: a.id, lead: a.lead, exit: a.exit, dark: sysDark(), legs: a.legs, dl: this.delays(a), tx: txOf()}); return true; }
-  catch (e) { MG.err && MG.err('ntfy', e); return false; }
  },
  async remove(id) {
   this.save(this.list().filter(a => a.id !== id));
   try { nativeAlertCancel(id); } catch (_) {}
   try { const tok = nativeFcm(); if (tok && W()) await post('push/zrusit', {endpoint: 'fcm:' + tok, id}); } catch (_) {}
-  try { if (ntfy.url() && W()) await post('push/zrusit', {endpoint: 'ntfy:' + ntfy.url(), id}); } catch (_) {}
   try { const reg = await swReg(); const s = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (s) await post('push/zrusit', {endpoint: s.endpoint, id}); } catch (_) {}
   try { const reg = await swReg(); const ns = reg ? await reg.getNotifications({tag: 'mhdgo-' + id}) : []; ns.forEach(n => n.close()); } catch (_) {}
  },

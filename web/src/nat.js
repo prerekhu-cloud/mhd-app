@@ -2,12 +2,13 @@
    přímo od dopravců / organizátorů:
    Švýcarsko – transport.opendata.ch (jízdní řády search.ch / opendata.swiss),
    Norsko – Entur (licence NLOD), Belgie – iRail (vlaky SNCB/NMBS), Londýn – TfL Unified API (Powered by TfL Open Data).
-   Německo a Linec – vyhledávače dopravních svazů a zemí (EFA, obdoba IDOLu nebo IREDO u nás); adresy podle
-   veřejného seznamu https://github.com/public-transport/transport-apis (CC0). Volají se přes worker pana Linky (/efa),
-   protože samy neposílají hlavičky CORS.
+   Německo a Rakousko – vyhledávač DEFAS (Bayern-Fahrplan, celé Německo i Rakousko včetně MHD) a vyhledávače
+   svazů MVV, VRR, rolph a bwegt (všechno EFA); adresy podle veřejného seznamu
+   https://github.com/public-transport/transport-apis (CC0). Volají se přes worker pana Linky (/efa), protože samy
+   neposílají hlavičky CORS. Estonsko (peatus.ee) a Turín (5T) – OpenTripPlanner, https://github.com/opentripplanner.
    Transitous se ptá, jen když pro trasu žádný takový zdroj není nebo nic nenajde (viz natFirst).
    Výsledky mají stejný tvar jako spojení z Transitous (eu.js normIt), takže fungují karty, detail, mapa i průlet. */
-import {MG} from './core.js';
+import {MG, D} from './core.js';
 import {lineOf, decodePoly, pragueISO, euPlan, reIt} from './eu.js';
 
 export const NAT_SRC = {
@@ -16,13 +17,12 @@ export const NAT_SRC = {
  be: {name: 'iRail', url: 'https://docs.irail.be/', area: 'Belgie'},
  lon: {name: 'Powered by TfL Open Data', url: 'https://tfl.gov.uk/info-for/open-data-users/', area: 'Londýn'},
  mvv: {name: 'MVV', url: 'https://www.mvv-muenchen.de/', area: 'München', efa: 1},
- vgn: {name: 'VGN', url: 'https://www.vgn.de/', area: 'Nürnberg', efa: 1},
  vrr: {name: 'VRR', url: 'https://www.vrr.de/', area: 'Nordrhein-Westfalen', efa: 1},
  bw: {name: 'bwegt', url: 'https://www.bwegt.de/', area: 'Baden-Württemberg', efa: 1},
- gvh: {name: 'GVH / EFA', url: 'https://www.gvh.de/', area: 'Niedersachsen', efa: 1},
  rlp: {name: 'rolph', url: 'https://www.rolph.de/', area: 'Rheinland-Pfalz', efa: 1},
- vmv: {name: 'VMV', url: 'https://www.fahrplanauskunft-mv.de/', area: 'Mecklenburg-Vorpommern', efa: 1},
- linz: {name: 'Linz AG', url: 'https://www.linzag.at/', area: 'Linz', efa: 1},
+ bay: {name: 'Bayern-Fahrplan', url: 'https://www.bayern-fahrplan.de/', area: 'Německo a Rakousko', efa: 1},
+ ee: {name: 'peatus.ee', url: 'https://peatus.ee/', area: 'Estonsko', otp: 'https://api.peatus.ee/routing/v1/routers/estonia/', tz: 'Europe/Tallinn'},
+ tor: {name: 'MuoversiATorino', url: 'https://www.muoversiatorino.it/', area: 'Torino', otp: 'https://mapi.5t.torino.it/routing/v1/routers/mat/', tz: 'Europe/Rome'},
 };
 /* hrubé obrysy území (lat, lon) – stačí na rozhodnutí, kterého národního zdroje se zeptat */
 const POLY = {
@@ -31,17 +31,23 @@ const POLY = {
  no: [[58.0, 6.5], [57.95, 7.5], [58.9, 9.8], [59.1, 11.0], [59.0, 11.45], [59.8, 11.8], [61.0, 12.4], [62.6, 12.05], [63.6, 12.2], [64.9, 13.9], [65.5, 14.5], [66.0, 14.5], [66.8, 15.5], [67.7, 16.4], [68.4, 17.9], [68.6, 18.1], [68.6, 20.2], [69.0, 21.0], [69.3, 21.6], [69.0, 22.5], [68.6, 23.5], [68.9, 25.0], [69.6, 25.8], [70.0, 27.5], [69.7, 29.0], [69.3, 29.3], [69.0, 28.8], [69.7, 31.2], [70.6, 31.2], [71.3, 27.0], [71.2, 23.0], [70.4, 18.0], [69.2, 14.5], [67.5, 11.5], [65.0, 9.8], [63.0, 6.2], [61.5, 4.6], [59.5, 4.8], [58.0, 5.5]],
  /* svazy a země s vlastním vyhledávačem EFA */
  mvv: [[48.45, 11.15], [48.52, 11.75], [48.35, 12.10], [48.00, 12.15], [47.72, 11.75], [47.75, 11.25], [48.10, 10.95]],
- vgn: [[49.95, 10.55], [50.05, 11.10], [49.85, 11.75], [49.45, 11.80], [49.05, 11.45], [48.95, 10.80], [49.20, 10.25], [49.60, 10.20]],
  vrr: [[51.85, 5.98], [52.25, 6.75], [52.10, 7.10], [52.45, 7.60], [52.45, 8.60], [52.45, 9.05], [51.85, 9.40], [51.40, 9.20], [50.95, 8.45], [50.75, 7.95], [50.60, 7.20], [50.40, 6.75], [50.35, 6.30], [50.75, 6.05], [51.20, 6.10], [51.50, 6.10]],
  bw: [[47.60, 7.60], [48.05, 7.60], [48.60, 7.85], [49.00, 8.30], [49.55, 8.45], [49.58, 8.90], [49.75, 9.60], [49.45, 9.95], [49.10, 10.20], [48.70, 10.40], [48.35, 10.00], [47.95, 10.08], [47.62, 9.80], [47.68, 9.10], [47.72, 8.60], [47.62, 8.20], [47.56, 7.80]],
- gvh: [[52.35, 7.10], [52.80, 7.10], [53.60, 7.10], [53.70, 8.40], [53.80, 8.90], [53.40, 9.95], [53.30, 10.90], [52.90, 11.50], [52.80, 10.80], [52.35, 11.00], [51.85, 10.60], [51.60, 10.50], [51.35, 9.75], [51.65, 9.40], [52.20, 9.15], [52.50, 8.95], [52.50, 7.70]],
  rlp: [[50.90, 7.75], [50.60, 7.15], [50.35, 6.55], [50.10, 6.15], [49.80, 6.55], [49.65, 6.45], [49.45, 7.00], [49.25, 7.35], [49.10, 7.60], [49.00, 8.15], [49.30, 8.42], [49.80, 8.40], [49.98, 8.25], [50.00, 7.90], [50.25, 7.75], [50.40, 8.05], [50.75, 8.05]],
- vmv: [[53.90, 10.95], [54.45, 12.40], [54.68, 13.40], [53.95, 14.20], [53.35, 14.35], [53.25, 13.20], [53.20, 12.20], [53.15, 11.30], [53.40, 10.65]],
- linz: [[48.45, 14.10], [48.45, 14.50], [48.15, 14.50], [48.15, 14.10]],
+ /* Německo + Rakousko, schválně s přesahem: za hranicí zdroj nic nenajde a ptá se další v řadě */
+ bay: [[55.1, 8.2], [54.9, 9.9], [54.5, 11.4], [54.8, 13.6], [53.9, 14.35], [52.9, 14.25], [51.8, 14.8], [50.85, 15.05], [50.6, 13.3], [50.25, 12.0], [48.75, 13.85], [48.65, 14.7], [49.05, 15.1], [48.75, 16.5], [48.75, 17.0], [48.0, 17.2], [47.0, 16.6], [46.55, 16.0], [46.35, 14.5], [46.6, 12.4], [47.0, 11.0], [46.8, 10.3], [47.1, 9.5], [47.5, 9.6], [47.5, 7.5], [49.0, 8.0], [49.1, 6.3], [50.3, 6.0], [51.0, 5.8], [51.9, 5.9], [52.6, 7.0], [53.7, 6.5], [54.5, 7.8]],
+ ee: [[59.8, 23.0], [59.8, 28.3], [57.45, 27.9], [57.5, 25.9], [57.8, 24.2], [57.7, 21.6], [59.1, 21.6]],
+ tor: [[45.25, 7.45], [45.25, 7.90], [44.90, 7.90], [44.90, 7.45]],
  lon: [[51.69, -0.51], [51.69, 0.34], [51.28, 0.34], [51.28, -0.51]],
 };
 const inPoly = (P, lat, lon) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [yi, xi] = P[i], [yj, xj] = P[j]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) c = !c; } return c; };
-export const natRegion = (a, b) => { for (const k of ['lon', 'ch', 'be', 'no', 'mvv', 'vgn', 'linz', 'vrr', 'bw', 'gvh', 'rlp', 'vmv']) if (inPoly(POLY[k], a.lat, a.lon) && inPoly(POLY[k], b.lat, b.lon)) return k; return null; };
+/* zdroje pro dvojici míst v pořadí, jak se zkoušejí: místní svaz, pak celostátní */
+const ORDER = ['lon', 'ch', 'be', 'no', 'ee', 'tor', 'mvv', 'vrr', 'rlp', 'bay', 'bw'];
+const inReg = (k, p) => inPoly(POLY[k], p.lat, p.lon);
+const abroad = p => !D.okresAt || D.okresAt(p.lat, p.lon) < 0;
+export const natRegions = (a, b) => ORDER.filter(k => inReg(k, a) && inReg(k, b) && abroad(a) && abroad(b));
+/* Česko ↔ Německo / Rakousko: záloha, když Transitous neodpoví (zná dálkové vlaky z Česka) */
+const crossDE = (a, b) => (inReg('bay', a) && abroad(a) && !abroad(b)) || (inReg('bay', b) && abroad(b) && !abroad(a));
 
 /* ---------- čas: místní čas dané země ---------- */
 const PF = new Map();
@@ -214,13 +220,13 @@ async function lonPlan(from, to, iso) {
 const TZ_DE = 'Europe/Berlin', efaBase = () => { const u = (MG.cfg && MG.cfg.AI_WORKER) || ''; return u && !u.endsWith('/') ? u + '/' : u; };
 /* třída dopravního prostředku EFA → druh */
 const efaMode = p => { const c = p.class; return c === 1 ? 'SUBURBAN' : c === 2 ? 'SUBWAY' : c === 3 || c === 4 ? 'TRAM' : c === 5 || c === 6 || c === 7 || c === 10 || c === 17 ? 'BUS' : c === 8 ? 'AERIAL_LIFT' : c === 9 ? 'FERRY' : c === 11 ? 'BUS' : 'RAIL'; };
-const efaPl = (x, tz) => place((x.parent && x.parent.name) || x.disassembledName || x.name, x.coord && x.coord[0], x.coord && x.coord[1], tz, (x.properties && (x.properties.platformName || x.properties.platform)) || '');
+const efaPl = (x, tz) => place(((x.parent && x.parent.name) || x.disassembledName || x.name || '').replace(/\s*\[[^\]]*\]/g, ''), x.coord && x.coord[0], x.coord && x.coord[1], tz, (x.properties && (x.properties.platformName || x.properties.platform)) || '');
 export function efaLeg(l) {
  const o = l.origin, d = l.destination, tr = l.transportation || {}, pr = tr.product || {};
  const sdep = o.departureTimePlanned, sarr = d.arrivalTimePlanned, dep = o.departureTimeEstimated || sdep, arr = d.arrivalTimeEstimated || sarr;
  const f = efaPl(o, TZ_DE), t = efaPl(d, TZ_DE), pts = (l.coords || []).filter(c => c && isFinite(c[0]) && isFinite(c[1])).map(c => [c[0], c[1]]);
- if (pr.class === 99 || pr.class === 100 || pr.class === 97 || pr.class === 98 || /footpath|fussweg/i.test(pr.name || '')) return walkLeg(f, t, dep || sdep, arr || sarr, l.distance, pts.length > 1 ? pts : null);
- const mode = efaMode(pr), lab = (tr.disassembledName || tr.number || tr.name || '').replace(/^(Bus|Straßenbahn|Tram|Stadtbahn|U-Bahn|S-Bahn)\s+/i, '').trim();
+ if (pr.class === 105 || pr.class === 99 || pr.class === 100 || pr.class === 97 || pr.class === 98 || /footpath|fussweg/i.test(pr.name || '')) return walkLeg(f, t, dep || sdep, arr || sarr, l.distance, pts.length > 1 ? pts : null);
+ const mode = efaMode(pr), pp = tr.properties || {}, lab = (tr.disassembledName || (/[A-Za-z]/.test(tr.number || '') && tr.number) || (pp.trainType && pp.trainNumber ? pp.trainType + ' ' + pp.trainNumber : '') || tr.number || tr.name || '').replace(/^(Bus|Regionalbus|Straßenbahn|Tram|Stadtbahn|U-Bahn|S-Bahn|R-Bahn|Zug)\s+/i, '').replace(/^([A-Z]{2,4} \d+) .+$/, '$1').trim();
  const st = (l.stopSequence || []).slice(1, -1).map(s => { const p = efaPl(s, TZ_DE); return {name: p.name, lat: p.lat, lon: p.lon, tz: TZ_DE, track: p.track, t: s.departureTimeEstimated || s.departureTimePlanned || s.arrivalTimeEstimated || s.arrivalTimePlanned || ''}; }).filter(s => isFinite(s.lat));
  return {walk: false, mode, L: lineOf({mode, routeShortName: lab}), head: (tr.destination && tr.destination.name) || '', agency: (tr.operator && tr.operator.name) || '', url: '',
   from: f, to: t, dep, arr, sdep, sarr, rt: !!(o.departureTimeEstimated || l.isRealtimeControlled), dDep: Math.round((new Date(dep) - new Date(sdep)) / 60000), dArr: Math.round((new Date(arr) - new Date(sarr)) / 60000),
@@ -233,39 +239,58 @@ const efaPlan = reg => async (from, to, iso) => {
  return (j.journeys || []).map(x => { try { const legs = (x.legs || []).map(efaLeg).filter(l => !l.walk || l.dur > 0), z = legs.length - 1; if (legs[0].walk) legs[0].from.name = ''; if (legs[z].walk) legs[z].to.name = ''; return itOf(withAccess(legs, from, to), reg); } catch (_) { return null; } }).filter(Boolean);
 };
 
+/* ---------- OpenTripPlanner (Estonsko, Turín): jeden adaptér ---------- */
+const OTP_Q = 'query($a:InputCoordinates!,$b:InputCoordinates!,$d:String,$t:String){plan(from:$a,to:$b,date:$d,time:$t,numItineraries:6){itineraries{legs{mode startTime endTime departureDelay arrivalDelay realTime distance trip{tripHeadsign} ' +
+ 'from{name lat lon stop{platformCode}} to{name lat lon stop{platformCode}} route{shortName longName color textColor} agency{name url} legGeometry{points} intermediatePlaces{name lat lon departureTime}}}}}';
+export function otpLeg(l, i, all, tz) {
+ const w = !l.route, pl = (x, edge) => place(w && edge ? '' : x.name, x.lat, x.lon, tz, x.stop && x.stop.platformCode), f = pl(l.from, i === 0), t = pl(l.to, i === all.length - 1);
+ const ms = v => new Date(v).toISOString(), g = l.legGeometry && l.legGeometry.points ? decodePoly(l.legGeometry.points, 5) : [];
+ if (w) return walkLeg(f, t, ms(l.startTime), ms(l.endTime), l.distance, g.length > 1 ? g : null);
+ const r = l.route, dd = l.departureDelay || 0, da = l.arrivalDelay || 0, st = (l.intermediatePlaces || []).map(s => ({name: s.name, lat: s.lat, lon: s.lon, tz, t: s.departureTime ? ms(s.departureTime) : ''}));
+ return {walk: false, mode: l.mode, L: lineOf({mode: l.mode, routeShortName: r.shortName || r.longName || '', routeColor: r.color, routeTextColor: r.textColor}), head: (l.trip && l.trip.tripHeadsign) || '', agency: (l.agency && l.agency.name) || '', url: (l.agency && l.agency.url) || '',
+  from: f, to: t, dep: ms(l.startTime), arr: ms(l.endTime), sdep: ms(l.startTime - dd * 1000), sarr: ms(l.endTime - da * 1000), rt: !!l.realTime, dDep: Math.round(dd / 60), dArr: Math.round(da / 60), dur: mins(l.startTime, l.endTime), dist: l.distance || 0,
+  cancelled: false, stops: st, pts: g.length > 2 ? g : [[f.lat, f.lon], ...st.map(s => [s.lat, s.lon]), [t.lat, t.lon]]};
+}
+const otpPlan = k => async (from, to, iso) => {
+ const {otp, tz} = NAT_SRC[k], p = partsIn(Date.parse(iso), tz), c = q => ({lat: +(+q.lat).toFixed(6), lon: +(+q.lon).toFixed(6)});
+ const j = await getJSON(otp + 'index/graphql', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query: OTP_Q, variables: {a: c(from), b: c(to), d: p.y + '-' + p.mo + '-' + p.d, t: p.h + ':' + p.mi}})}, 20000);
+ return (((j.data || {}).plan || {}).itineraries || []).map(x => { try { return itOf(x.legs.map((l, i, a) => otpLeg(l, i, a, tz)).filter(l => !l.walk || l.dur > 0), k); } catch (_) { return null; } }).filter(Boolean);
+};
+
 const PLAN = {ch: chPlan, no: noPlan, be: bePlan, lon: lonPlan};
-for (const k in NAT_SRC) if (NAT_SRC[k].efa) PLAN[k] = efaPlan(k);
+for (const k in NAT_SRC) PLAN[k] = PLAN[k] || (NAT_SRC[k].efa ? efaPlan(k) : otpPlan(k));
 const CACHE = new Map();
-/* spojení od národního zdroje (když oba body leží v jeho zemi); null = pro tuto trasu žádný není */
-export const natPlan = (from, to, ymd, t) => natAt(from, to, pragueISO(ymd, t));
-export async function natAt(from, to, iso) {
- const k = natRegion(from, to); if (!k) return null;
+/* spojení z jednoho zdroje (minutu z mezipaměti); stejné spojení jen jednou */
+export async function natAt(k, from, to, iso) {
  const key = k + [from.lat, from.lon, to.lat, to.lon].map(v => (+v).toFixed(4)).join(',') + iso;
  if (CACHE.has(key) && Date.now() - CACHE.get(key).at < 60000) return CACHE.get(key).r;
- const its = (await PLAN[k](from, to, iso)).filter(it => it && it.legs.every(l => isFinite(l.from.lat) && isFinite(l.to.lat)));
- const r = {src: k, its}; CACHE.set(key, {at: Date.now(), r}); if (CACHE.size > 20) CACHE.delete(CACHE.keys().next().value);
- return r;
+ const r = new Map(); for (const it of await PLAN[k](from, to, iso)) if (it && !r.has(it.key) && it.legs.every(l => isFinite(l.from.lat) && isFinite(l.to.lat))) r.set(it.key, it);
+ const its = [...r.values()]; CACHE.set(key, {at: Date.now(), r: its}); if (CACHE.size > 20) CACHE.delete(CACHE.keys().next().value);
+ return its;
 }
 /* použitelné spojení: k nástupu a od výstupu se nejde déle než půl hodiny (vlakový zdroj neporadí s MHD) */
 const usable = it => [0, it.legs.length - 1].every(k => { const l = it.legs[k]; return !l.walk || l.dur <= 30; });
-const page = r => { const it = r.its, D0 = x => new Date(x.dep).getTime(); return {...r, nat: r.src, next: 'nat:' + (D0(it[it.length - 1]) + 60000), prev: 'nat:' + (D0(it[0]) - 75 * 60000)}; };
-/* spojení mimo Česko: nejdřív oficiální zdroj země nebo dopravního svazu, Transitous jen když žádný není,
-   nic nenašel nebo neodpovídá. cursor = pokračování (dřívější / další spoje) ze stejného zdroje. */
+const page = (src, its) => { const D0 = x => new Date(x.dep).getTime(), c = ms => 'nat:' + src + ':' + ms; return {src, nat: src, its, next: c(D0(its[its.length - 1]) + 60000), prev: c(D0(its[0]) - 75 * 60000)}; };
+const ask = async (k, from, to, iso, far) => { const r = (await natAt(k, from, to, iso).catch(() => [])).slice().sort((a, b) => new Date(a.dep) - new Date(b.dep)), ok = r.filter(usable); if (!ok.length && r.length && far) far.push([k, r]); return ok; };
+/* spojení mimo Česko: nejdřív oficiální zdroj svazu, pak celé země, Transitous jen když žádný není, nic nenašel
+   nebo neodpovídá. cursor = pokračování (dřívější / další spoje) ze stejného zdroje. */
 export async function natFirst(from, to, ymd, t, cursor) {
- const own = cursor ? /^nat:/.test(cursor) : !!natRegion(from, to);
- if (own) {
-  const r = await natAt(from, to, cursor ? new Date(+cursor.slice(4)).toISOString() : pragueISO(ymd, t)).catch(() => null);
-  const its = r ? r.its.filter(usable).sort((a, b) => new Date(a.dep) - new Date(b.dep)) : [];
-  if (its.length) return page({src: r.src, its});
-  if (cursor) return {its: [], next: null, prev: null};
- }
- return euPlan(from, to, ymd, t, cursor);
+ const c = /^nat:(\w+):(-?\d+)$/.exec(cursor || '');
+ if (c) { const far = []; let its = PLAN[c[1]] ? await ask(c[1], from, to, new Date(+c[2]).toISOString(), far) : []; if (!its.length && far.length) its = far[0][1]; return its.length ? page(c[1], its) : {its: [], next: null, prev: null}; }
+ if (cursor) return euPlan(from, to, ymd, t, cursor);
+ const iso = pragueISO(ymd, t), far = [];
+ for (const k of natRegions(from, to)) { const its = await ask(k, from, to, iso, far); if (its.length) return page(k, its); }
+ let r = null, err = null; try { r = await euPlan(from, to, ymd, t, cursor); } catch (e) { err = e; }
+ if ((!r || !r.its.length) && crossDE(from, to)) { const its = await ask('bay', from, to, iso); if (its.length) return page('bay', its); }
+ if ((!r || !r.its.length) && far.length) return page(far[0][0], far[0][1]);   /* jen s delší chůzí – lepší než nic */
+ if (err) throw err;
+ return r;
 }
 /* dřívější / pozdější spoj jedné jízdy ze stejného zdroje; null = tento zdroj ho nemá */
 export async function natShift(it, li, dir) {
  const l = it.legs[li]; if (!it.src || !l || l.walk) return null;
- const t0 = new Date(l.dep).getTime(), r = await natAt(l.from, l.to, new Date(dir > 0 ? t0 + 60000 : t0 - 75 * 60000).toISOString()).catch(() => null);
- const c = (r ? r.its : []).filter(x => x.rides.length === 1).map(x => x.rides[0]).filter(x => MG.dist(x.from.lat, x.from.lon, l.from.lat, l.from.lon) < 450 && MG.dist(x.to.lat, x.to.lon, l.to.lat, l.to.lon) < 450)
+ const t0 = new Date(l.dep).getTime(), r = await natAt(it.src, l.from, l.to, new Date(dir > 0 ? t0 + 60000 : t0 - 75 * 60000).toISOString()).catch(() => []);
+ const c = r.filter(x => x.rides.length === 1).map(x => x.rides[0]).filter(x => MG.dist(x.from.lat, x.from.lon, l.from.lat, l.from.lon) < 450 && MG.dist(x.to.lat, x.to.lon, l.to.lat, l.to.lon) < 450)
   .filter(x => dir > 0 ? new Date(x.dep).getTime() > t0 + 30000 : new Date(x.dep).getTime() < t0 - 30000).sort((a, b) => new Date(a.dep) - new Date(b.dep));
  const n = dir > 0 ? c[0] : c[c.length - 1]; return n ? reIt(it, it.legs.map((x, i) => i === li ? n : x)) : null;
 }

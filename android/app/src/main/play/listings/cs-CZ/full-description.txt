@@ -54,8 +54,9 @@ Zahraničí:
 • Londýn, Powered by TfL Open Data: https://tfl.gov.uk/info-for/open-data-users/
 • Švýcarsko: https://transport.opendata.ch/
 • Belgie, iRail: https://irail.be/
-• Německo: https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vgn.de/ https://www.vrr.de/ https://www.gvh.de/ https://www.rolph.de/ https://www.fahrplanauskunft-mv.de/
-• Rakousko, Linz AG: https://www.linzag.at/
+• Německo a Rakousko: https://www.bayern-fahrplan.de/ https://www.bwegt.de/ https://www.mvv-muenchen.de/ https://www.vrr.de/ https://www.rolph.de/
+• Estonsko: https://peatus.ee/
+• Turín: https://www.muoversiatorino.it/
 
 Mapy © OpenStreetMap a © Mapbox, počasí Open-Meteo.
 

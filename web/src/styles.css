@@ -1033,16 +1033,6 @@ body.kb .lk-bar { bottom: calc(10px + var(--safe-b)); }
 .lkl-mic.on i { background: #3f7fd6; box-shadow: 0 0 0 6px rgba(63,127,214,.3); }
 .lkl-end i { background: #d9415f !important; }
 @media (prefers-reduced-motion: reduce) { .lkl-ring, .lkl-face img, .lk-live { animation: none !important; } }
-/* ntfy – záložní doručení oznámení */
-.card.ntfy .set-row{flex-wrap:nowrap;align-items:center;gap:12px}
-.card.ntfy .set-row .tgl{flex-shrink:0}
-.card.ntfy .set-row>span{flex:1;min-width:0}
-.card.ntfy .ntfy-steps{margin:6px 0 4px;padding-left:20px;display:grid;gap:10px;font-size:14px}
-.card.ntfy .ntfy-steps li{line-height:1.5}
-.card.ntfy .ntfy-steps .btn{margin:2px 4px 2px 0;vertical-align:middle}
-.card.ntfy .ntfy-steps a:not(.btn){color:var(--acc);font-weight:600}
-.card.ntfy .ntfy-msg{font-size:13px;margin:4px 0 6px}
-.card.ntfy .ntfy-note{font-size:12px;margin-top:6px}
 
 /* uložit polohu, výběr jazyka při prvním spuštění, další aplikace */
 .pinb { position: relative; } .pinb .pinb-p { position: absolute; right: 7px; top: 7px; font-size: 9px; color: var(--acc); }

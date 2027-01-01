@@ -39,7 +39,7 @@ android {
         minSdk 24
         targetSdk 36
         versionCode((System.getenv('MHDGO_VERSION_CODE') ?: '5') as int)   // telefon: 1–99999
-        versionName '2026.12.29'
+        versionName '2027.01.01'
         buildConfigField 'String', 'FCM_APP', "\"${fcm.app}\""
         buildConfigField 'String', 'FCM_KEY', "\"${fcm.key}\""
         buildConfigField 'String', 'FCM_PROJECT', "\"${fcm.project}\""
@@ -83,6 +83,9 @@ android {
 dependencies {
     /* předávání dat do hodinek (Wear OS) */
     implementation 'com.google.android.gms:play-services-wearable:18.2.0'
+    /* knihovny Googlu si samy táhnou zastaralé activity 1.0.0 a fragment 1.1.0 (upozornění v Play Console) */
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.fragment:fragment:1.8.9'
     /* oznámení ze serveru přes Firebase Cloud Messaging */
     implementation 'com.google.firebase:firebase-messaging:24.1.0'
     /* pojistka upozornění na pozadí */

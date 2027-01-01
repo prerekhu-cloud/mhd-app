@@ -298,7 +298,7 @@ Osobní účty založené po 13. 11. 2023 potřebují uzavřený test: **aspoň 
 
 ### F1. Uzavřený test
 **Testování a vydání → Testování → Uzavřené testování → Alfa → Spravovat skupinu**
-1. **Země/oblasti → Přidat** → Česko, případně Slovensko → **Uložit**.
+1. **Země/oblasti → Přidat** → přidej všechny země, odkud tester může být (jen s Českem se k testu z ciziny nikdo nedostane) → **Uložit**.
 2. **Testeři** → vyber seznam nebo Skupinu Google → e-mail pro zpětnou vazbu → **Uložit**. Pozvi raději 15 až 20 lidí.
 3. **Vydání → Vytvořit nové vydání → Přidat z knihovny** → **Další → Uložit**.
 4. **Přehled publikování → Odeslat změny ke kontrole**.
@@ -306,6 +306,14 @@ Osobní účty založené po 13. 11. 2023 potřebují uzavřený test: **aspoň 
 ```
 Ahoj, testuji aplikaci mhdGO pro veřejnou dopravu. Otevři prosím odkaz, klikni na „Stát se testerem“ a nainstaluj ji z Google Play. Aspoň 14 dní zůstaň přihlášený a aplikaci občas použij. Co nefunguje, mi napiš.
 ```
+   Anglicky pro vývojáře a lidi z ciziny:
+```
+Hi, I'm testing youGO, a public transport app (Czechia and Europe). Please open the link, tap "Become a tester" and install it from Google Play. Stay opted in for at least 14 days, use it now and then and tell me what doesn't work. Happy to test your app in return.
+```
+   **Kde testery najít:** rodina, spolužáci, kolegové a lidé z místních skupin o dopravě, potom vývojáři, kteří si testují aplikace navzájem:
+   https://groups.google.com/g/testers-community a https://groups.google.com/g/get12testers.
+   Musí to být skuteční lidé, kteří aplikaci opravdu zkoušejí. Falešné účty by mohly vést k zamítnutí nebo zablokování účtu.
+   Hodinky mají vlastní stopu testování: stejný seznam testerů přidej i u ní (vpravo nahoře **Jen Wear OS**).
 6. Zapisuj si připomínky a co jsi podle nich opravil. Budeš to potřebovat v F2.
 
 ### F2. Žádost o produkci
@@ -346,7 +354,7 @@ Doporučuji nejdřív dostat ven telefon a hodinky přidat potom. Případné za
 # H. Další verze
 
 - **Změna webu:** nahraj ZIP na Vercel. Nové AAB není potřeba.
-- **Změna Android části:** použij část J (kód verze zadáš při spuštění), nebo ručně zvyš `versionCode` v `android/app/build.gradle` (teď 5) nebo `android/wear/build.gradle` (teď 100005),
+- **Změna Android části:** použij část J (kód verze zadáš při spuštění), nebo ručně zvyš `versionCode` v `android/app/build.gradle` (teď 5, příště 6) nebo `android/wear/build.gradle` (teď 100006, příště 100007),
   nech balíček sestavit na GitHubu a vytvoř nové vydání.
 - **Nový zdroj dat:** přidej jeho odkaz do popisu v Play i do aplikace (*O aplikaci → Zdroje*).
 - **Firebase:** worker `mhdgo-linka` potřebuje tajemství `FCM_SA`, viz `worker/NASAZENI.md`.
@@ -420,8 +428,8 @@ Mac:                   base64 -i mhdgo.jks | pbcopy
 |---|---|---|
 | zkouška spojení | nic | ověří přístup a vypíše název z obchodu, nic nezmění |
 | popis v obchodě | nic | nahraje krátký a úplný popis, název, video a obrázky nechá |
-| telefon: nový balíček | stopa, kód (např. `5`, vždy vyšší než minule), poznámky | sestaví, podepíše a nahraje |
-| hodinky: nový balíček | stopa, kód (např. `100006`), poznámky | totéž pro hodinky, až po části G |
+| telefon: nový balíček | stopa, kód (např. `6`, vždy vyšší než minule), poznámky | sestaví, podepíše a nahraje |
+| hodinky: nový balíček | stopa, kód (např. `100007`), poznámky | totéž pro hodinky, až po části G |
 | posunout vydání do jiné stopy | odkud, cílová stopa | např. z `internal` do `alpha` bez nového sestavení |
 
 Stopy: `internal` = interní test, `alpha` = uzavřený test, `beta` = otevřený test, `production` = produkce. U hodinek workflow místo `alpha` samo použije stopu `Hodinky1`.

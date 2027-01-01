@@ -202,10 +202,10 @@ public class MainActivity extends Activity {
     /* ---------- obrazovky ---------- */
     /* připojení k telefonu: kód, který uživatel zadá v mhdGO v telefonu (Nastavení → Připojit zařízení) */
     void pairScreen() {
-        title("mhdGO");
+        title(getString(R.string.app_name));
         TextView t = new TextView(this); t.setText("Propojte hodinky s telefonem"); t.setTextSize(13); t.setTextColor(TX); t.setTypeface(Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(t);
-        note("V telefonu otevřete mhdGO → Nastavení → Připojit zařízení a zadejte kód:");
+        note(("V telefonu otevřete " + getString(R.string.app_name) + " → Nastavení → Připojit zařízení a zadejte kód:"));
         String k = Store.code(this);
         TextView c = new TextView(this); c.setText(k.substring(0, 3) + " " + k.substring(3)); c.setTextSize(26); c.setTextColor(TX);
         c.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)); c.setLetterSpacing(.12f); c.setGravity(Gravity.CENTER);
@@ -224,7 +224,7 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         if (screen == NEAR) near(d, now); else if (screen == FAV) fav(d, now); else home(d, now);
         long got = getSharedPreferences("mhdgo-wear", 0).getLong("got", 0);
-        if (d == null) note("Otevřete mhdGO v telefonu – data se sem přenesou sama.");
+        if (d == null) note(("Otevřete " + getString(R.string.app_name) + " v telefonu – data se sem přenesou sama."));
         else note("data z telefonu " + hm(d.optLong("at", got)) + (now - d.optLong("at", got) > 3600000 ? " · offline, bez nových zpoždění" : ""));
     }
 
@@ -244,7 +244,7 @@ public class MainActivity extends Activity {
     }
 
     void home(JSONObject d, long now) {
-        title("mhdGO");
+        title(getString(R.string.app_name));
         List<JSONObject> st = nearStops(d);
         bigButton("Odjezdy z okolí", st.isEmpty() ? "" : st.get(0).optString("name"), () -> { screen = NEAR; render(); sv.scrollTo(0, 0); });
         int nl = d != null && d.optJSONArray("lines") != null ? d.optJSONArray("lines").length() : 0, nt = d != null && d.optJSONArray("trips") != null ? d.optJSONArray("trips").length() : 0;
@@ -302,10 +302,10 @@ public class MainActivity extends Activity {
             JSONObject tr = t.optJSONObject(i); if (tr == null) continue;
             JSONArray cs = tr.optJSONArray("conns"); JSONObject x = null, y = null;
             for (int j = 0; cs != null && j < cs.length(); j++) { JSONObject q = cs.optJSONObject(j); if (q == null || q.optLong("board") < now - 30000) continue; if (x == null) x = q; else { y = q; break; } }
-            if (x == null) { row(null, tr.optString("name"), "otevřete mhdGO v telefonu", "", ""); continue; }
+            if (x == null) { row(null, tr.optString("name"), ("otevřete " + getString(R.string.app_name) + " v telefonu"), "", ""); continue; }
             JSONArray ls = x.optJSONArray("lines"); JSONObject b0 = ls != null && ls.length() > 0 ? ls.optJSONObject(0) : null;
             row(b0, tr.optString("name"), hm(x.optLong("board")) + " z " + x.optString("from") + " · cíl " + hm(x.optLong("arr")), until(x.optLong("board"), now), y != null ? until(y.optLong("board"), now) : "");
         }
-        if ((a == null || a.length() == 0) && (t == null || t.length() == 0)) note("Oblíbené linky a trasy si přidáte v mhdGO v telefonu.");
+        if ((a == null || a.length() == 0) && (t == null || t.length() == 0)) note(("Oblíbené linky a trasy si přidáte v " + getString(R.string.app_name) + " v telefonu."));
     }
 }
