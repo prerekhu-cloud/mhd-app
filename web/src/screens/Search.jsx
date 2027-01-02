@@ -1,7 +1,7 @@
 /* Hledat – stejně jako v OpavaGO: Spojení (odkud/kam, odjezd, jen pěšky, filtry, dřívější/další) a Zastávky */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {MG, D, C, geo, fmtDist, walkMin, fmtDur, setFocus, ctx, hm, czN} from '../core.js';
-import {Ic, LineBadge, DelayPill, Seg, Chip, Empty, Spinner, Sheet, useStagger, VehBadgeIc} from '../ui.jsx';
+import {Ic, LineBadge, DelayPill, Plat, Seg, Chip, Empty, Spinner, Sheet, useStagger, VehBadgeIc} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
@@ -82,7 +82,7 @@ export function ConnCard({res, c, onClick, sel}) {
   <div className="cc-legs">
    {lv.map((x, i) => <div key={i} className="cc-leg">
     {i > 0 ? <div className="cc-xfer"><Ic n={x.guar && x.guar.t === 4 ? 'fa-couch' : 'fa-arrow-right-arrow-left'} /> {x.guar && x.guar.t === 4 ? 'vůz pokračuje – zůstat sedět' : 'přestup'} {x.risk ? <b className="bad">– ohrožen zpožděním</b> : x.guar && x.guar.t !== 4 ? <span className="xg">– spoj počká</span> : null}</div> : null}
-    <div className="cc-ride"><VehBadgeIc k={(D.ln.get(x.l.p.l) || {}).k} size="sm" /><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} bare /><span className="cc-rt">{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span><DelayPill x={x.x} plan /></div>
+    <div className="cc-ride"><VehBadgeIc k={(D.ln.get(x.l.p.l) || {}).k} size="sm" /><LineBadge L={D.ln.get(x.l.p.l)} p={x.l.p} j={x.l.j} bare /><span className="cc-rt">{hm(x.t.dep)} {D.stName(D.pl.get(x.l.p.s[x.l.bi]).st)} <Plat p={x.l.p} j={x.l.j} day={x.l.day} k={x.l.bi} /> <Ic n="fa-arrow-right" /> {hm(x.t.arr)} {D.stName(D.pl.get(x.l.p.s[x.l.ai]).st)}</span><DelayPill x={x.x} plan /></div>
     {disruptFor(res, x.l).slice(0, 2).map((a, k) => <div key={'d' + k} className={'cc-al' + (a.type === 'výluka' ? ' plan' : '')}><Ic n="fa-triangle-exclamation" /><span><b>{a.type === 'výluka' ? 'Výluka' : 'Mimořádnost'}</b> {a.title}</span></div>)}
    </div>)}
    <div className="cc-foot">{sm ? <span className="cc-walk"><Ic n="fa-person-walking" /> {sm}</span> : <span />}<span className="cc-btns"><CarrierBtn rides={rides} res={res} /><BellBtn R={res} c={c} /></span></div>

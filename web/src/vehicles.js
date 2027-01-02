@@ -70,6 +70,9 @@ export function vehiclesIn(b, center, cap, opt) {
  const ex = [];
  for (const t of LV.trains.values()) {
   if (used.has(t) || !inB(t)) continue;
+  /* velké zpoždění nebo odklon mimo výřez: spoj dohledat podle čísla vlaku */
+  const ti = C.trainInst(t);
+  if (ti) { const x = ti.running || t.delay != null ? C.delayOf(ti, t) : {d: null, est: false, v: t}, dl = x && x.d > 0 ? x.d : 0; its.push(Object.assign(ti, {lat: t.lat, lon: t.lon, pos: D.tripPos(ti.p, ti.prof, ti.m - ti.start - dl), x, live: t, dl})); continue; }
   ex.push({key: 'xT' + t.num, extra: true, L: {k: 'vlak', n: '', cat: t.cat || '', c: '#5f6b7a', tc: '#fff'}, p: {n: [t.num]}, j: 0, lat: t.lat, lon: t.lon, head: t.head || '', x: {d: t.delay == null ? null : +t.delay, est: false, v: t}, live: t});
  }
  /* týž vůz bývá ve více zdrojích (ODIS i celostátní data) – nespárovaný duplikát nekreslit */

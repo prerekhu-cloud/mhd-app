@@ -5,7 +5,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {gsap} from 'gsap';
 import {MG, D, C, geo, ctx, fmtDist, hm, lineLabel, shortName, mbToken} from '../core.js';
-import {Ic, LineBadge, DelayPill, Spinner, Empty} from '../ui.jsx';
+import {Ic, LineBadge, DelayPill, Plat, Spinner, Empty} from '../ui.jsx';
 import {walkMin} from '../core.js';
 import {t as tt} from '../i18n.js';
 import {locOf} from '../voice.js';
@@ -214,7 +214,7 @@ function VehTrip({it, onClose, nav}) {
    const pl = D.pl.get(pg), pt = (k === 0 ? t.dep[k] : t.arr[k]) + off, past = pos.end ? true : k < at || (k === at && moving), nx = !pos.end && (moving ? k === at + 1 : k === at);
    return <React.Fragment key={k}>
     <button className={'ta ride' + (past ? ' past' : '') + (k === 0 ? ' on' : '') + (k === p.s.length - 1 ? ' off' : '') + (nx ? ' next' : '')} style={{'--lc': L_.c}} onClick={() => pl && nav.openStop(pl.st)}>
-     <span className="ta-dot" /><span className="ta-n">{pl ? D.stName(pl.st) : '?'}{k > 0 && k < p.s.length - 1 && D.isRequest(p, k) ? <Ic n="fa-hand" className="req" title="na znamení" /> : null}</span>
+     <span className="ta-dot" /><span className="ta-n">{pl ? D.stName(pl.st) : '?'}{k > 0 && k < p.s.length - 1 && D.isRequest(p, k) ? <Ic n="fa-hand" className="req" title="na znamení" /> : null}<Plat p={p} j={it.j} day={it.day} k={k} /></span>
      <b className="num">{d >= 1 && !past ? <><s>{hm(pt)}</s> {hm(pt + d)}</> : hm(pt)}</b>
     </button>
     {moving && k === at ? <div className="ta ride veh" style={{'--lc': L_.c}}><span className="ta-dot" /><span className="ta-n">vozidlo je teď tady</span></div> : null}

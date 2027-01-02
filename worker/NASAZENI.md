@@ -20,6 +20,7 @@ ani oznámení). Proto je potřeba je nahrát znovu.
 3. Ostatní zdroje jsou zapnuté. Volitelně v **Settings → Variables and Secrets**:
    - `GOLEMIO_TOKEN` (Secret): Praha přes Golemio API místo veřejné mapy PID. Token je zdarma po registraci na api.golemio.cz.
    - Jakýkoli zdroj vypneš proměnnou s hodnotou `0`: `JDF`, `RAIL`, `PID`, `SZ`, `IREDO`, `IDSOK`, `DPMHK`, `ODIS`, `VDV`, `IDPK`, `DUK`, `ALERTS`, `CD`, `DUK_ALERTS`, `ODIS_ALERTS`, `IDSJMK_ALERTS`.
+   Nástupiště vlaků podle nádražních tabulí ověříš na `https://mhdgo-live.prerekhu.workers.dev/?platforms=1` (má vypsat `"p":{…}`).
 4. **Ověření**: otevři `https://mhdgo-live.prerekhu.workers.dev/?bbox=17.8,49.85,18.0,50.0` (Opava).
    Ve `vehicles` mají být autobusy se `src: "CHAPS"`. Ve `stats` má být `jdf` kolem 2000, `rail` kolem 400
    a ve dne `vdv`, `idpk` a `duk` po desítkách až stovkách (`merged` = vozy DÚK/VDV/IDPK, které jen doplnily zpoždění).

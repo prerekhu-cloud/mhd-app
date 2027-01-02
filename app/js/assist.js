@@ -363,8 +363,27 @@
   const m = c.m + (c.day - day) * 1440, end = start + p.arr[prof][n - 1];
   const it = {key: p.i + ':' + j + ':' + day, p, j, day, prof, start, m, L: L_, spoj: p.c ? p.c[j] : 0, num: p.n ? p.n[j] : '', head: D.headsign(p, j), end};
   const pos = D.tripPos(p, prof, m - start); it.lat = pos.lat; it.lon = pos.lon;
-  it.running = m >= start - 15 && m <= end + 40;   /* i vůz čekající na výchozí zastávce a spoj se zpožděním po konci */
+  /* i vůz čekající na výchozí zastávce a spoj se zpožděním po konci; vlak s hlášeným zpožděním tak dlouho, dokud může jet */
+  it.running = m >= start - 15 && m <= end + 40 + (it.num ? trainLate(it.num) : 0);
   return it;
+ };
+ const trainLate = (num) => { const t = LV.on && LV.trains.get(String(num)); return t && t.delay > 0 ? Math.min(1200, +t.delay) : 0; };
+ /* živý vlak → jeho spoj v jízdním řádu podle čísla vlaku, bez ohledu na výřez mapy a velikost zpoždění */
+ let tIdx = null, tIdxN = -1;
+ C.trainInst = (t) => {
+  if (tIdxN !== D.pt.size) {
+   tIdx = new Map(); tIdxN = D.pt.size;
+   for (const p of D.pt.values()) { const L_ = D.ln.get(p.l); if (!p.n || !L_ || L_.k !== 'vlak') continue; p.n.forEach((n, j) => { if (n) (tIdx.get(String(n)) || tIdx.set(String(n), []).get(String(n))).push([p, j]); }); }
+  }
+  const c = C.clk(), dl = t.delay > 0 ? +t.delay : 0; let best = null, bd = Infinity;
+  for (const [p, j] of tIdx.get(String(t.num)) || []) for (const day of [c.day, c.day - 1]) {
+   if (!D.svcOn(p.T[3 * j + 2], day)) continue;
+   /* číslo vlaku je v daném dni jedinečné, proto široké okno: souprava čekající na odjezd i zpoždění, které zdroj nehlásí */
+   const it = C.mkInst(p, j, day); if (it.m < it.start - 120 || it.m > it.end + 360 + dl) continue;
+   const q = D.tripPos(p, it.prof, it.m - it.start - dl), d = MG.dist(t.lat, t.lon, q.lat, q.lng != null ? q.lng : q.lon) + (it.running ? 0 : 1e6);
+   if (d < bd) { bd = d; best = it; }
+  }
+  return best;
  };
  C.liveOf = (insts) => {
   const out = new Map(); if (!LV.on) return out;

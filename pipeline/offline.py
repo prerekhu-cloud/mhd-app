@@ -11,7 +11,7 @@ import json, os, sys
 
 D = sys.argv[1] if len(sys.argv) > 1 else 'data'
 sz = lambda p: os.path.getsize(os.path.join(D, p))
-BASE = ['core.json', 'geo.json', 'stops.json', 'cz.json', 'nv.json', 'trolej.json', 'mista/cz.json']
+BASE = ['core.json', 'geo.json', 'stops.json', 'cz.json', 'nv.json', 'nastupiste.json', 'trolej.json', 'mista/cz.json']
 core = json.load(open(os.path.join(D, 'core.json'), encoding='utf-8'))
 ok = {}
 for o in core['okresy']:

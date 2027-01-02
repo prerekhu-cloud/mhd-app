@@ -145,7 +145,7 @@
      for (const l of cn.legs) {
       if (l.walk) { if (l.from >= 0 && l.dur > 0) legs.push({type: 'walk_transfer', minutes: l.dur, from_stop: nm(l.from), to_stop: nm(l.to)}); continue; }
       const L_ = D.ln.get(l.p.l), x = byL.get(l), pb = D.pl.get(l.p.s[l.bi]), pa = D.pl.get(l.p.s[l.ai]);
-      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined, transfer_note: x.guar ? A.xferTxt(x.guar, l) : undefined}, liveOut(x.x)));
+      legs.push(Object.assign({type: 'ride', line: lineName(L_, l.p, l.j), kind: kindCz(L_.k), direction: D.headsign(l.p, l.j), board: D.stName(pb.st), platform: D.platText(D.plat(l.p, l.j, l.day, l.bi)) || pb.lab || undefined, departs: MG.hm2(x.t.dep), alight: D.stName(pa.st), arrives: MG.hm2(x.t.arr), stops: l.ai - l.bi, transfer_at_risk: x.risk || undefined, transfer_note: x.guar ? A.xferTxt(x.guar, l) : undefined}, liveOut(x.x)));
      }
      if (cn.egress > 0) legs.push({type: 'walk', minutes: cn.egress, to: to.name});
      return {leave_at: MG.hm2(dep), arrive_at: MG.hm2(arr), duration_min: Math.round(arr - dep), transfers: rides.length - 1, legs};

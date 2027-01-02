@@ -1,7 +1,7 @@
 /* Celý spoj (jako v OpavaGO) a dopravce spoje („D“) */
 import React, {useState} from 'react';
 import {D, C, hm} from '../core.js';
-import {Ic, LineBadge, Sheet} from '../ui.jsx';
+import {Ic, LineBadge, Plat, Sheet} from '../ui.jsx';
 import {useNav} from '../App.jsx';
 import {useNow} from '../hooks.js';
 
@@ -48,7 +48,7 @@ export function TripSheet({open, onClose, res, l, dl}) {
    const pl = D.pl.get(pg), t = st0 + (k === 0 ? dep[k] : arr[k]), ride = k >= l.bi && k <= l.ai, past = today && k <= at && !(k === at && !moving);
    return <React.Fragment key={k}>
     <div className={'ta' + (ride ? ' ride' : '') + (past ? ' past' : '') + (k === l.bi ? ' on' : '') + (k === l.ai ? ' off' : '')} style={{'--lc': L.c}}>
-     <span className="ta-dot" /><span className="ta-n">{pl ? D.stName(pl.st) : '?'}{D.isRequest(p, k) ? <Ic n="fa-hand" className="req" /> : null}{k === l.bi ? <em>nástup</em> : k === l.ai ? <em>výstup</em> : null}</span>
+     <span className="ta-dot" /><span className="ta-n">{pl ? D.stName(pl.st) : '?'}{D.isRequest(p, k) ? <Ic n="fa-hand" className="req" /> : null}{k === l.bi ? <em>nástup</em> : k === l.ai ? <em>výstup</em> : null}<Plat p={p} j={l.j} day={l.day} k={k} /></span>
      <b className="num">{d >= 1 && !past ? <><s>{hm(t)}</s> {hm(t + d)}</> : hm(t)}</b>
     </div>
     {moving && k === at ? <div className="ta veh" style={{'--lc': L.c}}><span className="ta-dot" /><span className="ta-n">{today ? 'vozidlo je teď tady' : ''}</span></div> : null}

@@ -35,6 +35,14 @@ export function LineBadge({L, p, j, big, onClick, icon, bare}) {   /* bare: bez 
 }
 
 /* zpoždění: hlášené, odhad („asi“), živě bez údaje, nebo „plán“ */
+/* nástupiště vlaku: podle jízdního řádu, v den jízdy podle nádražních tabulí (i se změnou) */
+export function Plat({p, j, day, k}) {
+ useMGEvent('plat');
+ const train = !!(p && p.n && p.n[j] && (D.ln.get(p.l) || {}).k === 'vlak'), near = train && Math.abs(D.dayIdx() - day) <= 1;
+ React.useEffect(() => { if (!near) return; D.livePlat(); const t = setInterval(() => { if (!document.hidden) D.livePlat(); }, 65000); return () => clearInterval(t); }, [near]);
+ const v = train ? D.plat(p, j, day, k) : null; if (!v) return null;
+ return <span className={'plat' + (v.chg ? ' chg' : '')}>{v.chg ? MG.tf('změna nástupiště') + ': ' : ''}{D.platText(v)}</span>;
+}
 export function DelayPill({x, plan}) {
  if (!x) return plan ? <span className="dp plan" title="Bez živých dat – podle jízdního řádu">plán</span> : null;
  if (x.d == null) return <span className="dp live" title="vozidlo je na trase, zpoždění zdroj nehlásí"><Ic n="fa-tower-broadcast" /> živě</span>;

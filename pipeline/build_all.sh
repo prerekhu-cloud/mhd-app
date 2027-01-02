@@ -12,6 +12,8 @@ curl -fsSL -o "$W/src/pid/PID_GTFS.zip" "https://data.pid.cz/PID_GTFS.zip"
 curl -fsSL -o "$W/src/kordis_gtfs.zip" "https://kordis-jmk.cz/gtfs/gtfs.zip" || true
 # druh linek (městská/regionální) z celostátních dat JDF – Oběhy, CC0
 curl -fsSL -o "$W/src/jdf_filtered.zip" "https://motis.obehy.cz/get-feeds/cz-jdf-filtered-gtfs.zip" || true
+# pravidelná nástupiště vlaků – Oběhy (CZPTT), CC0
+curl -fsSL -o "$W/src/czptt.zip" "https://motis.obehy.cz/get-feeds/cz-czptt-gtfs.zip" || true
 if [ ! -s "$W/src/osm/cz.osm.pbf" ] || [ -n "${OSM_REFRESH:-}" ]; then
   curl -fsSL -o "$W/src/osm/cz.osm.pbf" "https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf" \
   || curl -fsSL -o "$W/src/osm/cz.osm.pbf" "https://download.openstreetmap.fr/extracts/europe/czech_republic-latest.osm.pbf"
@@ -44,6 +46,7 @@ python3 "$P/netmerge.py" "$W/out"
 python3 "$P/national.py" "$W/out" "$W/out"   # celá ČR najednou: cz.json + dlaždice tras shp/
 python3 "$P/osm_routes.py" "$W/src/osm/cz.osm.pbf" "$W/out"   # trasy po relacích OSM, bez zrušených a polních cest
 python3 "$P/navaznosti.py" "$W/src/cisjr" "$W/out"   # návaznosti spojů (spoj počká / vůz pokračuje) -> nv.json
+python3 "$P/nastupiste.py" "$W/src/czptt.zip" "$W/src/cisjr" "$W/out" || echo "nástupiště vlaků přeskočena"
 python3 "$P/mista.py" "$W/src/osm/cz.osm.pbf" "$W/out" "$W/out/mista"   # instituce a ulice po okresech pro našeptávač
 python3 "$P/mista_cz.py" "$W/out/mista"   # významná místa celé ČR v jednom souboru (Národní muzeum i z Opavy)
 python3 "$P/adresy.py" "$W/src/osm/cz.osm.pbf" "$W/out" "$W/out/adresy"   # adresy s čísly domů po okresech a písmenech

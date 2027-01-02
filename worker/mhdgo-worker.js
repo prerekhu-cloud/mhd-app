@@ -62,6 +62,11 @@ export default {
    else if (Date.now() - AL_AT > 300000) { const p = fresh(); if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(() => {})); }
    return new Response(JSON.stringify({updated: al.updated, alerts: al.alerts, stats: al.stats, errors: al.errors}), {headers: {...cors(), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}});
   }
+  if (url.searchParams.get('platforms')) {
+   /* nástupiště vlaků: nejvýš minutu stará; při výpadku zdroje nejvýš 15 minut stará */
+   const pl = await railPlatforms().catch(() => null);
+   return new Response(JSON.stringify(pl || {updated: 0, p: {}}), {status: pl ? 200 : 502, headers: {...cors(), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'}});
+  }
   const bbox = parseBbox(url.searchParams.get('bbox')) || CZ;
   /* polohy nejvýš 9 s staré; starší se vrátí hned a obnoví na pozadí (sběr ze všech zdrojů trvá i několik sekund –
      aplikace by jinak čekala, a když jeden zdroj nestihne odpovědět, vozy by z mapy zmizely) */
@@ -296,11 +301,48 @@ async function jdfRT() {
  return out;
 }
 /* ---------- GTFS-RT: vlaky (Oběhy, celostátní data CZPTT) – jen polohy, zpoždění dopočítá aplikace podle jízdního řádu ---------- */
+let RAIL = null, RAIL_AT = 0, RAIL_PEND = null;
+/* soubor se stahuje nejvýš jednou za 20 s (polohy i nástupiště jsou v jednom) */
+function railFeed() {
+ if (RAIL && Date.now() - RAIL_AT < 20000) return Promise.resolve(RAIL);
+ return RAIL_PEND || (RAIL_PEND = (async () => {
+  const r = await fetch('https://motis.obehy.cz/get-feeds/cz-czptt-gtfs-rt.pb');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  RAIL = new Uint8Array(await r.arrayBuffer()); RAIL_AT = Date.now(); return RAIL;
+ })().finally(() => { RAIL_PEND = null; }));
+}
+/* nástupiště podle nádražních tabulí: {"<trasa PA>@<den>": {"<SR70>": "<nástupiště>/<kolej>"}} */
+let PLAT = null, PLAT_AT = 0;
+async function railPlatforms() {
+ if (PLAT && Date.now() - PLAT_AT < 60000) return PLAT;
+ try { PLAT = {updated: Date.now(), p: gtfsrtPlatforms(await railFeed())}; PLAT_AT = Date.now(); }
+ catch (e) { if (!PLAT || Date.now() - PLAT_AT > 900000) throw e; }
+ return PLAT;
+}
+function gtfsrtPlatforms(u) {
+ const td = new TextDecoder(), out = {};
+ const vint = (c) => { let x = 0, m = 1, b; do { b = u[c.i++]; x += (b & 127) * m; m *= 128; } while (b & 128); return x; };
+ /* projde zprávu od a do b; on(pole, začátek, konec) dostane jen vnořené zprávy a texty */
+ const walk = (a, b, on) => { const c = {i: a}; while (c.i < b) { const t = vint(c), w = t & 7; if (w === 2) { const l = vint(c); on(Math.floor(t / 8), c.i, c.i + l); c.i += l; } else if (w === 0) vint(c); else if (w === 1) c.i += 8; else if (w === 5) c.i += 4; else throw new Error('pb wt ' + w); } };
+ const str = (a, b) => td.decode(u.subarray(a, b));
+ walk(0, u.length, (f, a, b) => { if (f !== 2) return;                        /* FeedMessage.entity */
+  walk(a, b, (f2, a2, b2) => { if (f2 !== 3) return;                          /* FeedEntity.trip_update */
+   let trip = '', date = ''; const st = {}; let n = 0;
+   walk(a2, b2, (f3, a3, b3) => {
+    if (f3 === 1) walk(a3, b3, (f4, a4, b4) => { if (f4 === 1) trip = str(a4, b4); else if (f4 === 3) date = str(a4, b4); });
+    else if (f3 === 2) walk(a3, b3, (f4, a4, b4) => { if (f4 === 6) walk(a4, b4, (f5, a5, b5) => {   /* stop_time_properties.assigned_stop_id */
+     if (f5 !== 1) return; const m = /^czptt:stop:CZ:(\d+):board:([^:]*):([^:]*)$/.exec(str(a5, b5)); if (!m) return;
+     st[m[1]] = (m[2] === '-' ? '' : m[2]) + '/' + (m[3] === '-' ? '' : m[3]); n++; }); });
+   });
+   const m = /^czptt:trip:([^:]+)/.exec(trip); if (!n || !m || !date) return;
+   const q = decodeURIComponent(m[1]).split(':'), k = (q[2] || '').replace(/^-+/, '') + ':' + q[3] + '@' + date;
+   out[k] = Object.assign(out[k] || {}, st);
+  }); });
+ return out;
+}
 async function railRT() {
- const r = await fetch('https://motis.obehy.cz/get-feeds/cz-czptt-gtfs-rt.pb');
- if (!r.ok) throw new Error('HTTP ' + r.status);
  const out = [], now = Date.now() / 1000;
- for (const v of gtfsrtVehicles(new Uint8Array(await r.arrayBuffer()))) {
+ for (const v of gtfsrtVehicles(await railFeed())) {
   const m = /^train:(\d{1,6})$/.exec(v.vid); if (!m || !isFinite(v.lat) || !isFinite(v.lon)) continue;
   if (v.ts && now - v.ts > 600) continue;            /* poloha starší než 10 min */
   out.push({src: 'Oběhy', num: String(+m[1]), cat: '', lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), delay: null, az: isFinite(v.bearing) ? Math.round(v.bearing) : null});

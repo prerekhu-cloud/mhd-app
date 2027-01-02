@@ -71,7 +71,7 @@ export const boot = (onStage) => bootP || (bootP = (async () => {
  onStage && onStage('Hotovo', 1);
  D.loadIdx().catch(() => {});
  /* hledání spojení připravit předem ve volné chvíli (síť, návaznosti, spoje dne) – po kouscích, aplikace nezamrzne */
- const warm = () => { D.loadNav().catch(() => {}); MG.raptor.warm().catch(e => MG.err('warm', e)); };
+ const warm = () => { D.loadNav().catch(() => {}); D.loadPlat().catch(e => MG.err('plat', e)); MG.raptor.warm().catch(e => MG.err('warm', e)); };
  if ('requestIdleCallback' in window) requestIdleCallback(warm, {timeout: 4000}); else setTimeout(warm, 2000);
  /* živé polohy a zpoždění jsou v mhdGO 2 vždy zapnuté */
  LV.on = true; MG.store.set('live', true);

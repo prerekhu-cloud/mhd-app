@@ -1,7 +1,7 @@
 /* Odjezdy ze zastávky – jako v OpavaGO: hledání zastávky, Moje místa, čas a den, živý stav, filtr linek, odpočet */
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {MG, D, C, LV, geo, fmtDist, walkMin, setFocus, ctx, hm, KIND_CZ, shortName, stIcon} from '../core.js';
-import {Ic, Info, LineBadge, DelayPill, PageHead, Chip, Empty, Spinner, useStagger, until, Brand} from '../ui.jsx';
+import {Ic, Info, LineBadge, DelayPill, Plat, PageHead, Chip, Empty, Spinner, useStagger, until, Brand} from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import {useNav} from '../App.jsx';
 import {useMGEvent, useNow} from '../hooks.js';
@@ -40,7 +40,7 @@ function TripStops({d, dl, ymd}) {
  const p = d.p, arr = p.arr[d.prof], st0 = p.T[3 * d.j], city = d.L.city || '', qd = D.dayIdx(ymd);
  const n = p.s.length;
  return <div className="trip">
-  <div className="trip-list">{Array.from({length: n - d.k - 1}, (_, i) => d.k + 1 + i).map(k => { const pl = D.pl.get(p.s[k]); const t = st0 + arr[k] + (d.day - qd) * 1440; return <div key={k} className={'tr' + (k === n - 1 ? ' last' : '')}><span className="tr-dot" /><span className="tr-n">{shortName(pl ? D.stName(pl.st) : '?', city)}{D.isRequest(p, k) ? <Ic n="fa-hand" className="req" /> : null}</span><b>{MG.hm2(t + dl)}</b></div>; })}</div>
+  <div className="trip-list">{Array.from({length: n - d.k - 1}, (_, i) => d.k + 1 + i).map(k => { const pl = D.pl.get(p.s[k]); const t = st0 + arr[k] + (d.day - qd) * 1440; return <div key={k} className={'tr' + (k === n - 1 ? ' last' : '')}><span className="tr-dot" /><span className="tr-n">{shortName(pl ? D.stName(pl.st) : '?', city)}{D.isRequest(p, k) ? <Ic n="fa-hand" className="req" /> : null}<Plat p={p} j={d.j} day={d.day} k={k} /></span><b>{MG.hm2(t + dl)}</b></div>; })}</div>
   <div className="trip-acts">
    <button className="btn sm" onClick={() => nav.openMap({trip: {pi: p.i, j: d.j, day: d.day, from: d.k}})}><Ic n="fa-map" /> Trasa na mapě</button>
    <button className="btn sm ghost" onClick={() => { const last = D.pl.get(p.s[n - 1]); const s = D.st.get(last.st); nav.connTo({kind: 'stop', name: s.name, lat: s.lat, lon: s.lon, st: s.g}, (() => { const b = D.st.get(D.pl.get(p.s[d.k]).st); return {kind: 'stop', name: b.name, lat: b.lat, lon: b.lon, st: b.g}; })()); }}><Ic n="fa-route" /> Spojení do cíle</button>
@@ -122,7 +122,7 @@ export default function StopBoard({g, near: nearMode}) {
     return <div key={k} className={'dep' + (op ? ' open' : '') + (x ? ' live' : '')}>
      <button className="dep-row" onClick={() => setOpen(op ? null : k)}>
       <LineBadge L={L} p={d.p} j={d.j} big />
-      <span className="dep-tx"><b><Ic n="fa-arrow-right" /> {shortName(hs, L.city)}</b><small>{KIND_CZ[L.k] || ''}{dl >= 1 ? <> · <s>{MG.hm2(d.t)}</s></> : null}</small></span>
+      <span className="dep-tx"><b><Ic n="fa-arrow-right" /> {shortName(hs, L.city)}</b><small>{KIND_CZ[L.k] || ''}{dl >= 1 ? <> · <s>{MG.hm2(d.t)}</s></> : null} <Plat p={d.p} j={d.j} day={d.day} k={d.k} /></small></span>
       <DelayPill x={x} />
       <span className="dep-t">{today ? <Countdown exp={exp} /> : <b className="cd far">{MG.hm2(exp)}</b>}<small>{MG.hm2(d.t)}{dl >= 1 ? ' → ' + MG.hm2(exp) : ''}</small></span>
       <Ic n="fa-chevron-down" className="chev" />

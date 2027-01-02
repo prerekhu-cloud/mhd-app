@@ -46,6 +46,35 @@
  /* vzory bez návazností se odbydou bez skládání klíče (hledání spojení se ptá u každého přestupu) */
  D.navP = new Set();
  D.navOf = (p, j) => (D.nav && p && D.navP.has(p.i) && D.nav.get(p.i * 65536 + j)) || NONAV;
+ /* ---------- nástupiště vlaků (nastupiste.json, pipeline/nastupiste.py) + živá nástupiště z tabulí (worker) ---------- */
+ let PL = null, plP = null, plLive = new Map(), plAt = 0, plTry = 0;
+ D.loadPlat = () => PL ? Promise.resolve(PL) : plP || (plP = MG.fetchJSON('nastupiste.json').then(j => {
+  const by = new Map(), pa = new Map();
+  for (const g in j.s) for (const k in j.s[g]) for (const n of j.s[g][k].split(' ')) by.set(n + ':' + g, k);
+  for (const n in j.t || {}) for (const k of j.t[n].split(' ')) pa.set(k, n);
+  PL = {by, pa, r: j.r || {}}; MG.emit('plat'); return PL;
+ }).catch(e => { plP = null; throw e; }));
+ /* živá nástupiště: volá se, jen když je na obrazovce vlak; nejvýš jednou za minutu */
+ D.livePlat = async () => {
+  if (!MG.cfg.WORKER || Date.now() - plTry < 60000) return; plTry = Date.now();
+  try {
+   const P = await D.loadPlat(), ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000); let j;
+   try { const r = await fetch(MG.cfg.WORKER + (MG.cfg.WORKER.includes('?') ? '&' : '?') + 'platforms=1', {signal: ctl.signal, cache: 'no-store'}); if (!r.ok) return; j = await r.json(); } finally { clearTimeout(to); }
+   if (!j.p) return;
+   const m = new Map();
+   for (const k in j.p) { const [t, d] = k.split('@'), n = P.pa.get(t); if (!n) continue; const day = D.dayIdx(d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6)); for (const s in j.p[k]) if (P.r[s] != null) m.set(n + ':' + P.r[s] + ':' + day, j.p[k][s]); }
+   plLive = m; plAt = Date.now(); MG.emit('plat');
+  } catch (e) { /* bez živých dat zůstává plán */ }
+ };
+ /* nástupiště vlaku na k-té zastávce: {n: nástupiště, t: kolej, chg: změna proti plánu} nebo null */
+ D.plat = (p, j, day, k) => {
+  const n = p && p.n && p.n[j]; if (!PL || !n || (D.ln.get(p.l) || {}).k !== 'vlak') return null;
+  const q = D.pl.get(p.s[k]); if (!q) return null;
+  const a = PL.by.get(n + ':' + q.st), b = Date.now() - plAt < 900000 ? plLive.get(n + ':' + q.st + ':' + day) : null, v = b || a; if (!v) return null;
+  const [x, t] = v.split('/'), x0 = a ? a.split('/')[0] : '';
+  return {n: x, t, chg: !!(b && x && x0 && x !== x0)};
+ };
+ D.platText = (v) => !v ? '' : (a => v.n && v.t ? a.join(', ') : v.n ? a[0] : a[1])(MG.tf('nástupiště {0}, kolej {1}', v.n, v.t).split(', '));
  /* ---------- kalendář ---------- */
  D.dayIdx = (ymd) => MG.dayDiff(D.core.d0, ymd || MG.pragueParts(MG.now()).ymd);
  D.svcOn = (svc, day) => { if (day < 0 || day >= D.core.nd) return false; const u = D.svc[svc]; return !!(u && (u[day >> 3] >> (day & 7) & 1)); };
