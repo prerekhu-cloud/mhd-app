@@ -571,8 +571,12 @@ async function aiStt(req, env, json, fail) {
    TTS_DAY_CHARS = přibližný strop znaků za den (počítá se zvlášť v každé instanci workeru). Stejná věta se bere z mezipaměti. */
 const TTS_FLASH = new Set('en de pl es it fr pt hr sk cs uk ru bg ro el fi sv da no hu nl tr'.split(' '));
 let TTS_DAY = {d: '', n: 0};
+/* klíč se do Cloudflare často vloží i s mezerou, koncem řádku, uvozovkami nebo názvem proměnné */
+const elKey = env => String(env.ELEVENLABS_API_KEY || '').replace(/^\s*(ELEVENLABS_API_KEY|xi-api-key)\s*[=:]/i, '').replace(/[^\x21-\x7e]|["'`]/g, '');
+const EL_WHY = {invalid_api_key: 'klíč je neplatný nebo neúplný', missing_permissions: 'klíč nemá právo Text to Speech', quota_exceeded: 'došly kredity', voice_not_found: 'hlas ELEVENLABS_VOICE neexistuje', detected_unusual_activity: 'ElevenLabs zablokoval bezplatný účet na sdíleném serveru'};
 async function aiTts(req, env, ctx, h, fail) {
- if (!env.ELEVENLABS_API_KEY) return fail(501, 'Hlas není nastavený (chybí ELEVENLABS_API_KEY).');
+ const key = elKey(env);
+ if (!key) return fail(501, 'Hlas není nastavený (chybí ELEVENLABS_API_KEY).');
  let b; try { b = JSON.parse(await req.text()); } catch (_) { return fail(400, 'Špatný požadavek.'); }
  const text = String(b.text || '').replace(/\s+/g, ' ').trim(), lang = String(b.lang || 'cs').slice(0, 2).toLowerCase();
  if (!text || text.length > 600) return fail(400, 'Text chybí nebo je delší než 600 znaků.');
@@ -587,10 +591,14 @@ async function aiTts(req, env, ctx, h, fail) {
  if (TTS_DAY.n + text.length > (+env.TTS_DAY_CHARS || 20000)) return fail(429, 'Dnešní limit hlasu je vyčerpaný.');
  TTS_DAY.n += text.length;
  const body = {text, model_id: model}; if (model === 'eleven_flash_v2_5') body.language_code = lang;
- const say = () => fetch('https://api.elevenlabs.io/v1/text-to-speech/' + voice + '?output_format=mp3_44100_64', {method: 'POST', headers: {'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+ const say = () => fetch('https://api.elevenlabs.io/v1/text-to-speech/' + voice + '?output_format=mp3_44100_64', {method: 'POST', headers: {'xi-api-key': key, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
  let r = await say();
  for (const ms of [500, 1200]) { if (r.status !== 429) break; await new Promise(z => setTimeout(z, ms)); r = await say(); }   /* účet má omezený počet souběžných vět */
- if (!r.ok) return fail(502, 'Hlas teď nefunguje (' + r.status + ').');
+ if (!r.ok) {
+  /* jen kód chyby, nikdy celá odpověď ani klíč */
+  let c = ''; try { const d = (await r.json()).detail || {}; c = [d.status, d.code, d.type].find(x => /^[a-z_]{3,60}$/.test(x || '')) || ''; } catch (_) {}
+  return fail(502, 'Hlas teď nefunguje (' + r.status + (c ? ' ' + c : '') + (EL_WHY[c] ? ': ' + EL_WHY[c] : '') + (/^(sk_[0-9a-f]{40,}|[0-9a-f]{32})$/i.test(key) ? '' : '; klíč v ELEVENLABS_API_KEY nemá obvyklý tvar sk_…') + ').');
+ }
  const buf = await r.arrayBuffer();
  if (cache) ctx.waitUntil(cache.put(ck, new Response(buf, {headers: {'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=2592000'}})));
  return out(buf, 'MISS');
